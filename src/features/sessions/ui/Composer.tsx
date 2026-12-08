@@ -117,6 +117,8 @@ import { NoteMiniCard } from "../../notes/ui/NoteMiniCard";
 import { HandoffMiniCard } from "./HandoffMiniCard";
 import { ModelControlPills, ModelPicker } from "./ModelPicker";
 import { RaceModelsButton } from "./RaceModelsButton";
+import { VoicePill } from "../../../shared/ui/VoicePill";
+import { useVoiceDictation } from "../model/useVoiceDictation";
 import type { RaceCandidateTarget } from "../model/abRace";
 import { QuestionForm } from "./QuestionForm";
 import { MessageQueue } from "./MessageQueue";
@@ -130,8 +132,10 @@ import {
   loadComposerRunner,
   loadModelControls,
   loadNotesEnabled,
+  loadVoiceDictation,
   subscribeModelControls,
   subscribeNotesEnabled,
+  subscribeVoiceDictation,
 } from "../../settings/model/settings";
 import {
   isNoteMentionPath,
@@ -521,6 +525,11 @@ export function Composer({
     loadNotesEnabled,
     () => true,
   );
+  const voiceDictationEnabled = useSyncExternalStore(
+    subscribeVoiceDictation,
+    loadVoiceDictation,
+    () => true,
+  );
   const modelControls = useSyncExternalStore(
     subscribeModelControls,
     loadModelControls,
@@ -533,6 +542,29 @@ export function Composer({
   const [resendEdited, setResendEdited] = useState(false);
   const [runnerEnabled, setRunnerEnabled] = useState(loadComposerRunner);
   const autocorrect = useComposerAutocorrect();
+  const voice = useVoiceDictation({
+    getText: () => ref.current?.value ?? "",
+    getSelection: () => ({
+      start: ref.current?.selectionStart ?? (ref.current?.value.length ?? 0),
+      end: ref.current?.selectionEnd ?? (ref.current?.value.length ?? 0),
+    }),
+    setText: (nextText, caret) => {
+      const textarea = ref.current;
+      if (textarea) {
+        textarea.value = nextText;
+        textarea.style.height = "auto";
+        textarea.style.height = `${Math.min(textarea.scrollHeight, 240)}px`;
+        try {
+          textarea.setSelectionRange(caret, caret);
+        } catch {
+          // ignore
+        }
+      }
+      setDraft(nextText);
+      onDraftChange?.(nextText);
+      syncHasValue(nextText, attachmentsRef.current);
+    },
+  });
   const [runnerLive, setRunnerLive] = useState(
     () => busy && loadComposerRunner(),
   );
@@ -2469,6 +2501,27 @@ export function Composer({
                     syncHasValue("", attachmentsRef.current);
                     onStartRace(text, targets);
                   }}
+                />
+              ) : null}
+              {voiceDictationEnabled ? (
+                <VoicePill
+                  accentColor="var(--color-accent, #22C55E)"
+                  iconColor="currentColor"
+                  background="color-mix(in srgb, currentColor 10%, transparent)"
+                  size={28}
+                  shape="rounded"
+                  reach={8}
+                  showTime
+                  waveform
+                  slideToCancel
+                  cancelDistance={64}
+                  mode="auto"
+                  holdAfter={300}
+                  reactive="mic"
+                  disabled={disabled || worktreeRemoved}
+                  ariaLabel="Voice dictation"
+                  onStart={() => voice.start()}
+                  onStop={({ reason }) => voice.stop(reason)}
                 />
               ) : null}
               <ComposerAction

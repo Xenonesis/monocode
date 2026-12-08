@@ -6,7 +6,7 @@ import {
 } from "../../features/inbox/model/githubTasks";
 import { Loader, Star, X } from "../../shared/ui/icons";
 
-const PULSECODE_GITHUB_URL = "https://github.com/hardbeat920/monocode";
+const PULSECODE_GITHUB_URL = "https://github.com/Xenonesis/monocode";
 const DISMISSED_STORAGE_KEY = "pulsecode.githubStarPrompt.dismissed.v1";
 
 type PromptSnapshot = "loading" | "visible" | "starring" | "hidden";

@@ -418,6 +418,12 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     keywords: "spelling spell check autocorrect typo macos composer",
   },
   {
+    id: "composer-voice-dictation",
+    section: "chat",
+    label: "Voice dictation",
+    keywords: "voice mic microphone speech dictation dictate composer",
+  },
+  {
     id: "composer-mascot",
     section: "chat",
     label: "Composer mascot",
@@ -819,6 +825,32 @@ export const COMPOSER_RUNNER_DEFAULT = true;
 
 /** Fired on `window` when the composer mascot setting flips. */
 export const COMPOSER_RUNNER_CHANGE_EVENT = "monocode:composer-runner-change";
+
+const VOICE_DICTATION_KEY = "pulsecode.voiceDictationEnabled";
+
+export const VOICE_DICTATION_DEFAULT = true;
+
+/** Fired on `window` when the composer voice dictation setting flips. */
+export const VOICE_DICTATION_CHANGE_EVENT = "pulsecode:voice-dictation-change";
+
+export function loadVoiceDictation(): boolean {
+  return readFlag(VOICE_DICTATION_KEY) ?? VOICE_DICTATION_DEFAULT;
+}
+
+export function saveVoiceDictation(value: boolean) {
+  writeFlag(VOICE_DICTATION_KEY, value);
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent<boolean>(VOICE_DICTATION_CHANGE_EVENT, { detail: value }),
+  );
+}
+
+export function subscribeVoiceDictation(onStoreChange: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(VOICE_DICTATION_CHANGE_EVENT, onStoreChange);
+  return () =>
+    window.removeEventListener(VOICE_DICTATION_CHANGE_EVENT, onStoreChange);
+}
 
 export function loadComposerRunner(): boolean {
   return readFlag(COMPOSER_RUNNER_KEY) ?? COMPOSER_RUNNER_DEFAULT;
