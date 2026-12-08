@@ -1,12 +1,5 @@
-import {
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Gauge,
-  Search,
-  Star,
-  Zap,
-} from "../../../shared/ui/icons";
+import { Check, ChevronDown, ChevronRight, Gauge, Search, Star, Zap } from "../../../shared/ui/icons";
+import { EffortSlider } from "./EffortSlider";
 import {
   Fragment,
   useEffect,
@@ -950,7 +943,12 @@ export function ModelPicker({
               side="right"
               align={side === "top" ? "end" : "start"}
               gap={SUBMENU_OVERLAP}
-              width={SETTING_MENU_WIDTH}
+              width={
+                isEffortSetting(submenu.setting) &&
+                submenu.setting.options.length > 1
+                  ? 256
+                  : SETTING_MENU_WIDTH
+              }
               layer={LAYER.submenu}
               role="menu"
               aria-label={settingLabel(submenu.setting)}
@@ -958,40 +956,52 @@ export function ModelPicker({
               data-model-picker
               className="p-1 font-sans"
             >
-              {submenu.setting.options.map((option, index) => {
-                const selected =
-                  option.value === settingValue(submenu.setting, values);
-                const highlighted = index === activeSetting;
-                const tileTone = effortTileTone(submenu.setting, option.value);
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={selected}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onMouseEnter={() => setActiveSetting(index)}
-                    onClick={() => pickSetting(submenu.setting, option.value)}
-                    className={`flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] ${
-                      highlighted
-                        ? "bg-selection text-content"
-                        : "text-content hover:bg-content/5"
-                    } ${tileTone ? "codex-effort-option" : ""}`}
-                    data-effort-tone={tileTone}
-                  >
-                    {tileTone ? <EffortTileShimmer /> : null}
-                    <span className="min-w-0 flex-1 truncate">
-                      {option.label}
-                    </span>
-                    {selected ? (
-                      <Check
-                        className="size-3.5 shrink-0 text-content/50"
-                        strokeWidth={2}
-                      />
-                    ) : null}
-                  </button>
-                );
-              })}
+              {isEffortSetting(submenu.setting) &&
+              submenu.setting.options.length > 1 ? (
+                <EffortSlider
+                  title={settingLabel(submenu.setting)}
+                  options={submenu.setting.options}
+                  value={settingValue(submenu.setting, values)}
+                  onChange={(nextVal) =>
+                    pickSetting(submenu.setting, nextVal)
+                  }
+                />
+              ) : (
+                submenu.setting.options.map((option, index) => {
+                  const selected =
+                    option.value === settingValue(submenu.setting, values);
+                  const highlighted = index === activeSetting;
+                  const tileTone = effortTileTone(submenu.setting, option.value);
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onMouseEnter={() => setActiveSetting(index)}
+                      onClick={() => pickSetting(submenu.setting, option.value)}
+                      className={`flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] ${
+                        highlighted
+                          ? "bg-selection text-content"
+                          : "text-content hover:bg-content/5"
+                      } ${tileTone ? "codex-effort-option" : ""}`}
+                      data-effort-tone={tileTone}
+                    >
+                      {tileTone ? <EffortTileShimmer /> : null}
+                      <span className="min-w-0 flex-1 truncate">
+                        {option.label}
+                      </span>
+                      {selected ? (
+                        <Check
+                          className="size-3.5 shrink-0 text-content/50"
+                          strokeWidth={2}
+                        />
+                      ) : null}
+                    </button>
+                  );
+                })
+              )}
             </Popover>
           ) : null}
 
@@ -1385,7 +1395,13 @@ function SelectPill({
         <Popover
           anchor={button}
           side={side}
-          width={SETTING_MENU_WIDTH}
+          width={
+            menuSettings.some(
+              (item) => isEffortSetting(item) && item.options.length > 1,
+            )
+              ? 256
+              : SETTING_MENU_WIDTH
+          }
           autoFocus
           onDismiss={(reason) => dismiss(reason === "escape")}
           role="menu"
@@ -1424,44 +1440,54 @@ function SelectPill({
                     {settingLabel(menuSetting)}
                   </div>
                 ) : null}
-                {menuSetting.options.map((option) => {
-                  const index = menuOptions.findIndex(
-                    (item) =>
-                      item.setting.id === menuSetting.id &&
-                      item.option.value === option.value,
-                  );
-                  const selected =
-                    option.value === settingValue(menuSetting, values);
-                  const highlighted = index === active;
-                  const tileTone = effortTileTone(menuSetting, option.value);
-                  return (
-                    <button
-                      key={option.value}
-                      id={`${menuId}-${index}`}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={selected}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onMouseEnter={() => setActive(index)}
-                      onClick={() => pick(menuSetting, option.value)}
-                      className={`flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] text-content ${
-                        highlighted ? "bg-selection" : "hover:bg-content/5"
-                      } ${tileTone ? "codex-effort-option" : ""}`}
-                      data-effort-tone={tileTone}
-                    >
-                      {tileTone ? <EffortTileShimmer /> : null}
-                      <span className="min-w-0 flex-1 truncate">
-                        {option.label}
-                      </span>
-                      {selected ? (
-                        <Check
-                          className="size-3.5 shrink-0 text-content/50"
-                          strokeWidth={2}
-                        />
-                      ) : null}
-                    </button>
-                  );
-                })}
+                {isEffortSetting(menuSetting) &&
+                menuSetting.options.length > 1 ? (
+                  <EffortSlider
+                    title={settingLabel(menuSetting)}
+                    options={menuSetting.options}
+                    value={settingValue(menuSetting, values)}
+                    onChange={(nextVal) => pick(menuSetting, nextVal)}
+                  />
+                ) : (
+                  menuSetting.options.map((option) => {
+                    const index = menuOptions.findIndex(
+                      (item) =>
+                        item.setting.id === menuSetting.id &&
+                        item.option.value === option.value,
+                    );
+                    const selected =
+                      option.value === settingValue(menuSetting, values);
+                    const highlighted = index === active;
+                    const tileTone = effortTileTone(menuSetting, option.value);
+                    return (
+                      <button
+                        key={option.value}
+                        id={`${menuId}-${index}`}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onMouseEnter={() => setActive(index)}
+                        onClick={() => pick(menuSetting, option.value)}
+                        className={`flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] text-content ${
+                          highlighted ? "bg-selection" : "hover:bg-content/5"
+                        } ${tileTone ? "codex-effort-option" : ""}`}
+                        data-effort-tone={tileTone}
+                      >
+                        {tileTone ? <EffortTileShimmer /> : null}
+                        <span className="min-w-0 flex-1 truncate">
+                          {option.label}
+                        </span>
+                        {selected ? (
+                          <Check
+                            className="size-3.5 shrink-0 text-content/50"
+                            strokeWidth={2}
+                          />
+                        ) : null}
+                      </button>
+                    );
+                  })
+                )}
               </div>
             </Fragment>
           ))}

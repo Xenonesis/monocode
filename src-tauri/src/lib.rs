@@ -59,10 +59,13 @@ mod tool_detail;
 mod trackpad_zoom;
 #[cfg(target_os = "windows")]
 mod tray;
+mod voice_dictation;
 mod window;
 mod window_transfer;
 #[cfg(windows)]
 mod windows;
+#[cfg(target_os = "windows")]
+mod windows_permissions;
 mod worktree_hooks;
 mod worktree_lifecycle;
 mod worktrees;
@@ -283,6 +286,7 @@ pub fn run() {
         .manage(daemon::DaemonHost::new())
         .manage(remote::RemoteConnections::default())
         .manage(window_transfer::WindowTransferState::new())
+        .manage(voice_dictation::VoiceDictationState::default())
         .setup(|app| {
             harness::reap_orphaned_harness_processes();
             session_store::init(app.handle())?;
@@ -308,6 +312,8 @@ pub fn run() {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.set_decorations(false);
                     let _ = window.set_shadow(true);
+                    #[cfg(target_os = "windows")]
+                    windows_permissions::install_mic_permission(&window);
                 }
             }
             Ok(())
@@ -444,6 +450,8 @@ pub fn run() {
             jira::jira_issue_thread,
             jira::jira_issue_comment,
             link_preview::fetch_link_preview,
+            voice_dictation::voice_dictation_start,
+            voice_dictation::voice_dictation_stop,
             fs::git_branches,
             fs::git_checkout,
             fs::git_create_branch,

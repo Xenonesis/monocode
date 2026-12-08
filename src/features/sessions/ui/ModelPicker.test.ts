@@ -217,9 +217,9 @@ describe("model picker", () => {
       ...container.querySelectorAll<HTMLButtonElement>("button"),
     ].find((button) => button.textContent?.startsWith("Effort"))!;
     hover(effortRow);
-    const extraHigh = [
-      ...container.querySelectorAll<HTMLButtonElement>("button"),
-    ].find((button) => button.textContent === "Extra High")!;
+    const extraHigh = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Extra High"]',
+    )!;
     act(() => extraHigh.click());
 
     expect(onSettingsChange).toHaveBeenCalledWith({ effort: "xhigh" });
@@ -606,8 +606,9 @@ describe("model picker", () => {
       '[role="menu"][aria-label="Effort"]',
     )!;
     expect(effortMenu).not.toBeNull();
-    keyDown(effortMenu, "ArrowUp");
-    keyDown(effortMenu, "Enter");
+    const effortSlider = effortMenu.querySelector<HTMLElement>('[role="slider"]')!;
+    expect(effortSlider).not.toBeNull();
+    keyDown(effortSlider, "ArrowLeft");
     expect(onSettingsChange).toHaveBeenCalledWith({ effort: "xhigh" });
   });
 
@@ -926,27 +927,7 @@ describe("model picker", () => {
       expect(
         container.querySelectorAll('[data-effort-tone="ultra"]'),
       ).toHaveLength(1);
-      expect(
-        container.querySelector('[data-effort-tone="max"] .codex-effort-tile'),
-      ).not.toBeNull();
-      if (harness === "codex") {
-        expect(
-          container.querySelectorAll(
-            '[data-effort-tone="max"] .codex-effort-tile',
-          ),
-        ).toHaveLength(160);
-        const filledTiles = container.querySelectorAll(
-          '[data-effort-tone="max"] .codex-effort-tile--filled',
-        );
-        expect(filledTiles.length).toBeGreaterThanOrEqual(96);
-        expect(filledTiles.length).toBeLessThanOrEqual(112);
-      }
-      const high = [
-        ...container.querySelectorAll<HTMLButtonElement>(
-          '[role="menuitemradio"]',
-        ),
-      ].find((button) => button.textContent === "High")!;
-      expect(high.classList.contains("codex-effort-option")).toBe(false);
+      expect(container.querySelector('[role="slider"]')).not.toBeNull();
     },
   );
 

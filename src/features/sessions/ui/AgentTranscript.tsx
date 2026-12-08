@@ -1883,6 +1883,11 @@ function InitialThinking({
   live: boolean;
   embedded?: boolean;
 }) {
+  const [wasLive, setWasLive] = useState(live);
+  useEffect(() => {
+    if (live) setWasLive(true);
+  }, [live]);
+
   return (
     <div
       className={`min-w-0 pt-3 pb-1 font-sans text-content/70 ${embedded ? "" : "px-4"}`}
@@ -1893,7 +1898,7 @@ function InitialThinking({
         doneLabel="Thought for"
         glyph="pulsecode"
         collapsible={false}
-        showTimer={live}
+        showTimer={live || wasLive}
         fontSize={13.5}
         breathPeriod={1.6}
         breathDepth={0.4}
@@ -4417,6 +4422,10 @@ function ActivityThinkingRow({
 }) {
   const text = proseSummary(block.text) || "Thinking";
   const streaming = Boolean(block.streaming);
+  const [wasStreaming, setWasStreaming] = useState(streaming);
+  useEffect(() => {
+    if (streaming) setWasStreaming(true);
+  }, [streaming]);
 
   if (!expandable) {
     return (
@@ -4430,7 +4439,7 @@ function ActivityThinkingRow({
           doneLabel={text}
           glyph={bare ? "none" : "pulsecode"}
           collapsible={false}
-          showTimer={streaming}
+          showTimer={streaming || wasStreaming}
           fontSize={13.5}
           breathPeriod={1.6}
           breathDepth={0.38}
@@ -4450,7 +4459,7 @@ function ActivityThinkingRow({
         collapsible
         defaultOpen={false}
         collapseOnSettle
-        showTimer={streaming}
+        showTimer={streaming || wasStreaming}
         fontSize={13.5}
         breathPeriod={1.6}
         breathDepth={0.38}

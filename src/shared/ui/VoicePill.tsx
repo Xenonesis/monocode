@@ -1,11 +1,13 @@
 import {
   useEffect,
+  useImperativeHandle,
   useRef,
   useState,
   type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
+  type RefObject,
 } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowLeft01Icon, Mic01Icon } from "@hugeicons/core-free-icons";
@@ -47,9 +49,15 @@ export interface VoicePillProps {
   reactive?: VoicePillSource;
   disabled?: boolean;
   ariaLabel?: string;
+  beforeStart?: () => boolean;
+  pillRef?: RefObject<VoicePillHandle | null>;
   onStart?: (info: { source: VoicePillSource }) => void;
   onStop?: (info: { reason: VoicePillStopReason; duration: number }) => void;
   className?: string;
+}
+
+export interface VoicePillHandle {
+  start: () => void;
 }
 
 interface AudioBits {
@@ -91,6 +99,7 @@ interface Cfg {
   slideToCancel: boolean;
   cancelDistance: number;
   accentColor: string;
+  beforeStart?: VoicePillProps["beforeStart"];
   onStart?: VoicePillProps["onStart"];
   onStop?: VoicePillProps["onStop"];
 }
@@ -253,6 +262,8 @@ export function VoicePill({
   reactive = "simulated",
   disabled = false,
   ariaLabel = "Dictate",
+  beforeStart,
+  pillRef,
   onStart,
   onStop,
   className = "",
@@ -294,6 +305,7 @@ export function VoicePill({
     slideToCancel,
     cancelDistance,
     accentColor,
+    beforeStart,
     onStart,
     onStop,
   };
@@ -339,6 +351,7 @@ export function VoicePill({
     const s = st.current;
     const c = cfg.current;
     if (s.listening || disabled) return;
+    if (c.beforeStart && !c.beforeStart()) return;
     s.listening = true;
     s.hist = [];
     s.tick = 0;
@@ -354,6 +367,10 @@ export function VoicePill({
     c.onStart?.({ source: c.reactive });
     if (c.reactive === "mic") openMic(s).catch(() => end("mic-denied"));
   };
+
+  useImperativeHandle(pillRef, () => ({
+    start: () => begin("pointer"),
+  }));
 
   const settleSlide = () => {
     const s = st.current;

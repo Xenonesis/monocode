@@ -1,3 +1,5 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { VoicePillStopReason } from "../../../shared/ui/VoicePill";
 
@@ -34,6 +36,13 @@ interface SpeechRecognitionLike {
 
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
+type NativeVoiceEvent =
+  | { type: "ready" }
+  | { type: "interim"; text: string }
+  | { type: "final"; text: string }
+  | { type: "error"; message: string }
+  | { type: "stopped" };
+
 declare global {
   interface Window {
     SpeechRecognition?: SpeechRecognitionCtor;
@@ -55,7 +64,11 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | undefined {
   return window.SpeechRecognition ?? window.webkitSpeechRecognition;
 }
 
-function joinSegments(prefix: string, spoken: string, suffix: string): {
+function joinSegments(
+  prefix: string,
+  spoken: string,
+  suffix: string,
+): {
   text: string;
   caret: number;
 } {
@@ -65,8 +78,7 @@ function joinSegments(prefix: string, spoken: string, suffix: string): {
   }
   const needsLeadingSpace =
     prefix.length > 0 && !/\s$/.test(prefix) && !/^[,.;:!?)]/.test(trimmedSpoken);
-  const needsTrailingSpace =
-    suffix.length > 0 && !/^\s/.test(suffix);
+  const needsTrailingSpace = suffix.length > 0 && !/^\s/.test(suffix);
   const head = prefix + (needsLeadingSpace ? " " : "") + trimmedSpoken;
   return {
     text: head + (needsTrailingSpace ? " " : "") + suffix,
@@ -81,6 +93,8 @@ export function useVoiceDictation({
 }: UseVoiceDictationOptions) {
   const [error, setError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const nativeUnlistenRef = useRef<UnlistenFn | null>(null);
+  const nativeActiveRef = useRef(false);
   const snapshotRef = useRef<{
     prefix: string;
     suffix: string;
@@ -90,7 +104,7 @@ export function useVoiceDictation({
   } | null>(null);
   const activeRef = useRef(false);
 
-  const stopRecognizer = useCallback((abort: boolean) => {
+  const stopWebRecognizer = useCallback((abort: boolean) => {
     const rec = recognitionRef.current;
     recognitionRef.current = null;
     if (!rec) return;
@@ -104,6 +118,79 @@ export function useVoiceDictation({
       // ignore
     }
   }, []);
+
+  const stopNativeRecognizer = useCallback(() => {
+    const unlisten = nativeUnlistenRef.current;
+    nativeUnlistenRef.current = null;
+    if (unlisten) {
+      try {
+        unlisten();
+      } catch {
+        // ignore
+      }
+    }
+    if (nativeActiveRef.current) {
+      nativeActiveRef.current = false;
+      if (isTauri()) {
+        void invoke("voice_dictation_stop").catch(() => {});
+      }
+    }
+  }, []);
+
+  const startNativeRecognizer = useCallback(
+    async (lang: string) => {
+      if (!isTauri() || !activeRef.current) return;
+      stopNativeRecognizer();
+      nativeActiveRef.current = true;
+      try {
+        const unlisten = await listen<NativeVoiceEvent>(
+          "voice-dictation:event",
+          (ev) => {
+            const snap = snapshotRef.current;
+            if (!snap || !activeRef.current) return;
+            const payload = ev.payload;
+            if (!payload) return;
+            if (payload.type === "interim") {
+              const combined = [snap.finalText, payload.text.trim()]
+                .filter(Boolean)
+                .join(" ");
+              const next = joinSegments(snap.prefix, combined, snap.suffix);
+              setText(next.text, next.caret);
+            } else if (payload.type === "final") {
+              const chunk = payload.text.trim();
+              if (chunk) {
+                snap.finalText = [snap.finalText, chunk]
+                  .filter(Boolean)
+                  .join(" ");
+                const next = joinSegments(
+                  snap.prefix,
+                  snap.finalText,
+                  snap.suffix,
+                );
+                setText(next.text, next.caret);
+              }
+            } else if (payload.type === "error") {
+              setError(payload.message || "Native speech recognition failed.");
+            }
+          },
+        );
+        if (!activeRef.current) {
+          unlisten();
+          return;
+        }
+        nativeUnlistenRef.current = unlisten;
+        await invoke("voice_dictation_start", { lang });
+      } catch (err) {
+        nativeActiveRef.current = false;
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Could not start speech dictation.",
+        );
+      }
+    },
+    [setText, stopNativeRecognizer],
+  );
 
   const start = useCallback(() => {
     setError(null);
@@ -121,17 +208,26 @@ export function useVoiceDictation({
       finalText: "",
     };
 
+    const lang =
+      typeof navigator !== "undefined" && navigator.language
+        ? navigator.language
+        : "en-US";
+
     const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor) return;
+    if (!Ctor) {
+      if (isTauri()) {
+        void startNativeRecognizer(lang);
+      } else {
+        setError("Speech recognition is not supported in this environment.");
+      }
+      return;
+    }
 
     try {
       const rec = new Ctor();
       rec.continuous = true;
       rec.interimResults = true;
-      rec.lang =
-        typeof navigator !== "undefined" && navigator.language
-          ? navigator.language
-          : "en-US";
+      rec.lang = lang;
 
       rec.onresult = (event) => {
         const snap = snapshotRef.current;
@@ -154,6 +250,14 @@ export function useVoiceDictation({
       };
 
       rec.onerror = (event) => {
+        if (
+          (event.error === "service-not-allowed" || event.error === "network") &&
+          isTauri()
+        ) {
+          stopWebRecognizer(true);
+          void startNativeRecognizer(lang);
+          return;
+        }
         if (event.error === "not-allowed" || event.error === "service-not-allowed") {
           setError("Microphone permission denied.");
         } else if (event.error !== "aborted" && event.error !== "no-speech") {
@@ -168,9 +272,13 @@ export function useVoiceDictation({
       recognitionRef.current = rec;
       rec.start();
     } catch {
-      // Waveform & timer still work gracefully even if SpeechRecognition throws.
+      if (isTauri()) {
+        void startNativeRecognizer(lang);
+      } else {
+        setError("Could not start speech recognition.");
+      }
     }
-  }, [getSelection, getText, setText]);
+  }, [getSelection, getText, setText, startNativeRecognizer, stopWebRecognizer]);
 
   const stop = useCallback(
     (reason: VoicePillStopReason) => {
@@ -178,7 +286,8 @@ export function useVoiceDictation({
       const snap = snapshotRef.current;
       snapshotRef.current = null;
       const cancelled = reason === "cancel" || reason === "escape";
-      stopRecognizer(cancelled);
+      stopWebRecognizer(cancelled);
+      stopNativeRecognizer();
 
       if (reason === "mic-denied") {
         setError("Microphone access denied or unavailable.");
@@ -188,15 +297,16 @@ export function useVoiceDictation({
         setText(snap.originalText, snap.originalCaret);
       }
     },
-    [setText, stopRecognizer],
+    [setText, stopNativeRecognizer, stopWebRecognizer],
   );
 
   useEffect(() => {
     return () => {
       activeRef.current = false;
-      stopRecognizer(true);
+      stopWebRecognizer(true);
+      stopNativeRecognizer();
     };
-  }, [stopRecognizer]);
+  }, [stopNativeRecognizer, stopWebRecognizer]);
 
   return {
     start,

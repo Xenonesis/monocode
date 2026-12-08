@@ -117,8 +117,17 @@ import { NoteMiniCard } from "../../notes/ui/NoteMiniCard";
 import { HandoffMiniCard } from "./HandoffMiniCard";
 import { ModelControlPills, ModelPicker } from "./ModelPicker";
 import { RaceModelsButton } from "./RaceModelsButton";
-import { VoicePill } from "../../../shared/ui/VoicePill";
+import { VoicePill, type VoicePillHandle } from "../../../shared/ui/VoicePill";
 import { useVoiceDictation } from "../model/useVoiceDictation";
+import {
+  MicPermissionModal,
+  type MicPermissionModalMode,
+} from "./MicPermissionModal";
+import {
+  ComposerSparks,
+  isMaxEffortSelected,
+  type TypingEnergy,
+} from "./ComposerSparks";
 import type { RaceCandidateTarget } from "../model/abRace";
 import { QuestionForm } from "./QuestionForm";
 import { MessageQueue } from "./MessageQueue";
@@ -541,6 +550,12 @@ export function Composer({
   const [mentionActive, setMentionActive] = useState(0);
   const [resendEdited, setResendEdited] = useState(false);
   const [runnerEnabled, setRunnerEnabled] = useState(loadComposerRunner);
+  const [micModalMode, setMicModalMode] = useState<MicPermissionModalMode | null>(
+    null,
+  );
+  const voicePillRef = useRef<VoicePillHandle | null>(null);
+  const typingEnergyRef = useRef<TypingEnergy>({ energy: 0, strokes: 0 });
+  const maxEffortActive = isMaxEffortSelected(harness, model, modelSettings);
   const autocorrect = useComposerAutocorrect();
   const voice = useVoiceDictation({
     getText: () => ref.current?.value ?? "",
@@ -1862,6 +1877,21 @@ export function Composer({
           compactDisabled={busy}
         />
       </div>
+      {micModalMode ? (
+        <MicPermissionModal
+          mode={micModalMode}
+          onAllow={() => {
+            try {
+              localStorage.setItem("pulsecode.voiceMicPermission", "granted");
+            } catch {
+              // ignore storage errors
+            }
+            setMicModalMode(null);
+            queueMicrotask(() => voicePillRef.current?.start());
+          }}
+          onDeny={() => setMicModalMode(null)}
+        />
+      ) : null}
     </div>
   );
   return (
@@ -2071,7 +2101,8 @@ export function Composer({
           ref={boxRef}
           data-composer-box
           data-composer-editing={resendEdited ? "" : undefined}
-          className={`relative z-10 border ${
+          data-effort-max={maxEffortActive ? "" : undefined}
+          className={`relative isolate z-10 border ${
             resendEdited
               ? "edit-last-turn-composer rounded-lg"
               : "rounded-lg border-content/10 has-focus:border-content/20"
@@ -2083,6 +2114,10 @@ export function Composer({
                 : "border-content/10 has-focus:border-content/20"
           }`}
         >
+          <ComposerSparks
+            active={maxEffortActive}
+            typingRef={typingEnergyRef}
+          />
           {fileDrag ? (
             <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center rounded-[inherit] bg-accent/8 text-[12px] text-content/70">
               Drop files to attach
@@ -2176,6 +2211,14 @@ export function Composer({
               onSelect={(e) => syncTokensFromTextarea(e.currentTarget)}
               onInput={(e) => {
                 const el = e.currentTarget;
+                typingEnergyRef.current.energy = Math.min(
+                  1.6,
+                  typingEnergyRef.current.energy + 0.22,
+                );
+                typingEnergyRef.current.strokes = Math.min(
+                  4,
+                  typingEnergyRef.current.strokes + 1,
+                );
                 if (enterBtwFromPrefix(el)) return;
                 resizeComposer(el);
                 draftRevisionRef.current += 1;
@@ -2505,6 +2548,7 @@ export function Composer({
               ) : null}
               {voiceDictationEnabled ? (
                 <VoicePill
+                  pillRef={voicePillRef}
                   accentColor="var(--color-accent, #22C55E)"
                   iconColor="currentColor"
                   background="color-mix(in srgb, currentColor 10%, transparent)"
@@ -2520,8 +2564,27 @@ export function Composer({
                   reactive="mic"
                   disabled={disabled || worktreeRemoved}
                   ariaLabel="Voice dictation"
+                  beforeStart={() => {
+                    try {
+                      if (
+                        localStorage.getItem("pulsecode.voiceMicPermission") ===
+                        "granted"
+                      ) {
+                        return true;
+                      }
+                    } catch {
+                      // ignore storage errors
+                    }
+                    setMicModalMode("prompt");
+                    return false;
+                  }}
                   onStart={() => voice.start()}
-                  onStop={({ reason }) => voice.stop(reason)}
+                  onStop={({ reason }) => {
+                    voice.stop(reason);
+                    if (reason === "mic-denied") {
+                      setMicModalMode("blocked");
+                    }
+                  }}
                 />
               ) : null}
               <ComposerAction
@@ -2536,6 +2599,22 @@ export function Composer({
             </div>
           </div>
         </div>
+        {voice.error ? (
+          <div
+            role="status"
+            className="mx-3 mb-2 flex items-center justify-between gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-2.5 py-1 text-[11.5px] text-red-400"
+          >
+            <span className="truncate">{voice.error}</span>
+            <button
+              type="button"
+              onClick={voice.clearError}
+              aria-label="Dismiss voice error"
+              className="shrink-0 rounded p-0.5 text-red-400/80 hover:bg-red-500/15 hover:text-red-300"
+            >
+              <X className="size-3" strokeWidth={1.8} />
+            </button>
+          </div>
+        ) : null}
         {workspaceBarOutside ? workspaceBar : null}
         {runnerLive && runnerEnabled && !remote ? (
           <ComposerRunner
@@ -2547,6 +2626,21 @@ export function Composer({
           />
         ) : null}
       </div>
+      {micModalMode ? (
+        <MicPermissionModal
+          mode={micModalMode}
+          onAllow={() => {
+            try {
+              localStorage.setItem("pulsecode.voiceMicPermission", "granted");
+            } catch {
+              // ignore storage errors
+            }
+            setMicModalMode(null);
+            queueMicrotask(() => voicePillRef.current?.start());
+          }}
+          onDeny={() => setMicModalMode(null)}
+        />
+      ) : null}
     </div>
   );
 }

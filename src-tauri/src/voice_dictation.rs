@@ -1,0 +1,184 @@
+use serde::Serialize;
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+
+#[derive(Default)]
+pub struct VoiceDictationState {
+    #[cfg(target_os = "windows")]
+    child: Mutex<Option<Child>>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum VoiceDictationEvent {
+    Ready,
+    Interim { text: String },
+    Final { text: String },
+    Error { message: String },
+    Stopped,
+}
+
+#[cfg(target_os = "windows")]
+const POWERSHELL_DICTATION_SCRIPT: &str = r#"
+$OutputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Speech
+function Emit($obj) {
+  Write-Output ($obj | ConvertTo-Json -Compress)
+}
+try {
+  $culture = if ($env:PULSECODE_SPEECH_LANG) {
+    try { [System.Globalization.CultureInfo]::GetCultureInfo($env:PULSECODE_SPEECH_LANG) } catch { $null }
+  } else { $null }
+  $rec = $null
+  if ($culture) {
+    try { $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine($culture) } catch { $rec = $null }
+  }
+  if (-not $rec) {
+    $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine
+  }
+  $rec.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
+  $rec.SetInputToDefaultAudioDevice()
+  $rec.BabbleTimeout = [TimeSpan]::FromSeconds(0)
+  $rec.InitialSilenceTimeout = [TimeSpan]::FromSeconds(0)
+  $rec.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(450)
+  $rec.EndSilenceTimeoutAmbiguous = [TimeSpan]::FromMilliseconds(600)
+
+  Register-ObjectEvent -InputObject $rec -EventName SpeechHypothesized -Action {
+    $t = $EventArgs.Result.Text
+    if ($t) { Emit @{ type = "interim"; text = $t } }
+  } | Out-Null
+
+  Register-ObjectEvent -InputObject $rec -EventName SpeechRecognized -Action {
+    $t = $EventArgs.Result.Text
+    if ($t) { Emit @{ type = "final"; text = $t } }
+  } | Out-Null
+
+  $rec.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
+  Emit @{ type = "ready" }
+
+  while ($true) {
+    $line = [Console]::In.ReadLine()
+    if ($null -eq $line -or $line -eq "STOP") { break }
+  }
+  $rec.RecognizeAsyncCancel()
+  $rec.Dispose()
+} catch {
+  Emit @{ type = "error"; message = $_.Exception.Message }
+}
+"#;
+
+#[cfg(target_os = "windows")]
+fn stop_active_child(state: &VoiceDictationState) {
+    if let Ok(mut guard) = state.child.lock() {
+        if let Some(mut child) = guard.take() {
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = writeln!(stdin, "STOP");
+                let _ = stdin.flush();
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+#[tauri::command]
+pub fn voice_dictation_start(
+    app: AppHandle,
+    window: WebviewWindow,
+    lang: Option<String>,
+) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+        let state = app.state::<VoiceDictationState>();
+        stop_active_child(&state);
+
+        let mut cmd = Command::new("powershell.exe");
+        cmd.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            POWERSHELL_DICTATION_SCRIPT,
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .creation_flags(CREATE_NO_WINDOW);
+
+        if let Some(lang) = lang.filter(|s| !s.trim().is_empty()) {
+            cmd.env("PULSECODE_SPEECH_LANG", lang);
+        }
+
+        let mut child = cmd
+            .spawn()
+            .map_err(|err| format!("Failed to start Windows speech engine: {err}"))?;
+
+        let stdout = child.stdout.take();
+        if let Ok(mut guard) = state.child.lock() {
+            *guard = Some(child);
+        }
+
+        let label = window.label().to_string();
+        if let Some(stdout) = stdout {
+            std::thread::spawn(move || {
+                let reader = BufReader::new(stdout);
+                for line in reader.lines().map_while(Result::ok) {
+                    let trimmed = line.trim();
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) {
+                        let kind = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                        let text = val
+                            .get("text")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let message = val
+                            .get("message")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let payload = match kind {
+                            "ready" => Some(VoiceDictationEvent::Ready),
+                            "interim" => Some(VoiceDictationEvent::Interim { text }),
+                            "final" => Some(VoiceDictationEvent::Final { text }),
+                            "error" => Some(VoiceDictationEvent::Error { message }),
+                            _ => None,
+                        };
+                        if let Some(payload) = payload {
+                            let _ = app.emit_to(&label, "voice-dictation:event", payload);
+                        }
+                    }
+                }
+                let _ = app.emit_to(&label, "voice-dictation:event", VoiceDictationEvent::Stopped);
+            });
+        }
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, window, lang);
+        Err("Native desktop speech dictation is handled by Web Speech API on this platform.".into())
+    }
+}
+
+#[tauri::command]
+pub fn voice_dictation_stop(app: AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        let state = app.state::<VoiceDictationState>();
+        stop_active_child(&state);
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = app;
+    Ok(())
+}
