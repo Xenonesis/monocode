@@ -2,6 +2,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { hslToRgb, isHexColor, type Rgb } from "../../../shared/lib/colorUtils";
 import { IS_LINUX, IS_MAC } from "../../../platform/tauri/platform";
 import { readFlag, writeFlag } from "./storageFlags";
+import { schedulePreferencesMirror } from "./kvPreferences";
 import { applyUiScale, loadUiScale } from "./uiScale";
 import {
   WORKSPACE_THEME_DEFAULT,
@@ -16,37 +17,37 @@ import {
   clearPreparedNewThreadBackground,
 } from "./newThreadBackgroundEffects";
 
-const ACCENT_COLOR_KEY = "monocode.accentColor";
-const THEME_HUE_KEY = "monocode.themeHue";
-const THEME_SATURATION_KEY = "monocode.themeSaturation";
-const THEME_DARK_LIGHTNESS_KEY = "monocode.themeDarkLightness";
-const OPACITY_KEY = "monocode.sidebarOpacity";
-const BLUR_KEY = "monocode.sidebarBlur";
-const PROJECT_RAIL_OPEN_KEY = "monocode.projectRailOpen";
-const SESSION_SIDEBAR_OPEN_KEY = "monocode.sessionSidebarOpen";
-const RIGHT_PANEL_OPEN_KEY = "monocode.rightPanelOpen";
-const RIGHT_PANEL_TAB_KEY = "monocode.rightPanelTab";
-const RIGHT_PANEL_TAB_ORDER_KEY = "monocode.rightPanelTabOrder";
-const RIGHT_PANEL_WIDTH_KEY = "monocode.rightPanelWidth";
-const BODY_KEY = "monocode.bodyGlass";
-const INSET_LAYOUT_KEY = "monocode.insetLayout";
-const INSET_GLASS_KEY = "monocode.insetGlass";
-const SCHEME_KEY = "monocode.colorScheme";
-const WORKSPACE_THEME_KEY = "monocode.workspaceTheme";
-const SIDEBAR_TAB_ORDER_KEY = "monocode.sidebarTabOrder";
-const PROJECT_RAIL_WIDTH_KEY = "monocode.projectRailWidth";
-const TRANSCRIPT_LAYOUT_KEY = "monocode.transcriptLayout";
-const TRANSCRIPT_ANCHOR_KEY = "monocode.transcriptAnchor";
-const CHAT_BACKGROUND_PATH_KEY = "monocode.chatBackgroundPath";
-const CHAT_BACKGROUND_OPACITY_KEY = "monocode.chatBackgroundOpacity";
-const CHAT_BACKGROUND_EMPTY_OPACITY_KEY = "monocode.chatBackgroundEmptyOpacity";
+const ACCENT_COLOR_KEY = "pulsecode.accentColor";
+const THEME_HUE_KEY = "pulsecode.themeHue";
+const THEME_SATURATION_KEY = "pulsecode.themeSaturation";
+const THEME_DARK_LIGHTNESS_KEY = "pulsecode.themeDarkLightness";
+const OPACITY_KEY = "pulsecode.sidebarOpacity";
+const BLUR_KEY = "pulsecode.sidebarBlur";
+const PROJECT_RAIL_OPEN_KEY = "pulsecode.projectRailOpen";
+const SESSION_SIDEBAR_OPEN_KEY = "pulsecode.sessionSidebarOpen";
+const RIGHT_PANEL_OPEN_KEY = "pulsecode.rightPanelOpen";
+const RIGHT_PANEL_TAB_KEY = "pulsecode.rightPanelTab";
+const RIGHT_PANEL_TAB_ORDER_KEY = "pulsecode.rightPanelTabOrder";
+const RIGHT_PANEL_WIDTH_KEY = "pulsecode.rightPanelWidth";
+const BODY_KEY = "pulsecode.bodyGlass";
+const INSET_LAYOUT_KEY = "pulsecode.insetLayout";
+const INSET_GLASS_KEY = "pulsecode.insetGlass";
+const SCHEME_KEY = "pulsecode.colorScheme";
+const WORKSPACE_THEME_KEY = "pulsecode.workspaceTheme";
+const SIDEBAR_TAB_ORDER_KEY = "pulsecode.sidebarTabOrder";
+const PROJECT_RAIL_WIDTH_KEY = "pulsecode.projectRailWidth";
+const TRANSCRIPT_LAYOUT_KEY = "pulsecode.transcriptLayout";
+const TRANSCRIPT_ANCHOR_KEY = "pulsecode.transcriptAnchor";
+const CHAT_BACKGROUND_PATH_KEY = "pulsecode.chatBackgroundPath";
+const CHAT_BACKGROUND_OPACITY_KEY = "pulsecode.chatBackgroundOpacity";
+const CHAT_BACKGROUND_EMPTY_OPACITY_KEY = "pulsecode.chatBackgroundEmptyOpacity";
 const CHAT_BACKGROUND_SESSION_OPACITY_KEY =
-  "monocode.chatBackgroundSessionOpacity";
-const CHAT_BACKGROUND_SCOPE_KEY = "monocode.chatBackgroundScope";
-const NEW_THREAD_BACKGROUND_EFFECT_KEY = "monocode.newThreadBackgroundEffect";
-const CHANGES_VIEW_KEY = "monocode.changesView";
-const DIFF_PALETTE_KEY = "monocode.diffPalette";
-const SHOW_EXCLUDED_FILES_KEY = "monocode.showExcludedFiles";
+  "pulsecode.chatBackgroundSessionOpacity";
+const CHAT_BACKGROUND_SCOPE_KEY = "pulsecode.chatBackgroundScope";
+const NEW_THREAD_BACKGROUND_EFFECT_KEY = "pulsecode.newThreadBackgroundEffect";
+const CHANGES_VIEW_KEY = "pulsecode.changesView";
+const DIFF_PALETTE_KEY = "pulsecode.diffPalette";
+const SHOW_EXCLUDED_FILES_KEY = "pulsecode.showExcludedFiles";
 let chatBackgroundRevision = Date.now();
 let nativeGlassReady = false;
 let glassFadeTimer: number | undefined;
@@ -204,6 +205,7 @@ function readNumber(key: string): number | null {
 function writeNumber(key: string, value: number) {
   try {
     localStorage.setItem(key, String(value));
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -240,6 +242,7 @@ export function saveAccentColor(value: string | null) {
     const next = normalizeAccentColor(value);
     if (next == null) localStorage.removeItem(ACCENT_COLOR_KEY);
     else localStorage.setItem(ACCENT_COLOR_KEY, next);
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -367,6 +370,7 @@ export function saveWorkspaceTheme(value: WorkspaceThemeId) {
     if (value === WORKSPACE_THEME_DEFAULT)
       localStorage.removeItem(WORKSPACE_THEME_KEY);
     else localStorage.setItem(WORKSPACE_THEME_KEY, value);
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -456,6 +460,7 @@ export function loadThemePreference(): ThemePreference {
 export function saveThemePreference(value: ThemePreference) {
   try {
     localStorage.setItem(SCHEME_KEY, value);
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -558,9 +563,7 @@ export function syncNativeGlass(scheme: ColorScheme) {
   const inset = insetLayoutActive() || loadInsetLayout();
   const enabled =
     scheme === "dark" &&
-    (inset
-      ? !IS_LINUX && loadInsetGlass()
-      : !IS_LINUX || loadBodyGlass());
+    (inset ? !IS_LINUX && loadInsetGlass() : IS_MAC || loadBodyGlass());
   const root = document.documentElement;
   const generation = ++glassSyncGeneration;
   const setWindow = () =>
@@ -730,6 +733,7 @@ export function saveChatBackgroundPath(value: string | null) {
   try {
     if (value) localStorage.setItem(CHAT_BACKGROUND_PATH_KEY, value);
     else localStorage.removeItem(CHAT_BACKGROUND_PATH_KEY);
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -787,6 +791,7 @@ export function saveNewThreadBackgroundEffect(
 ) {
   try {
     localStorage.setItem(NEW_THREAD_BACKGROUND_EFFECT_KEY, effect);
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -917,6 +922,7 @@ export function loadChatBackgroundScope(): ChatBackgroundScope {
 export function saveChatBackgroundScope(value: ChatBackgroundScope) {
   try {
     localStorage.setItem(CHAT_BACKGROUND_SCOPE_KEY, value);
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -948,6 +954,7 @@ export function loadDiffPalette(): DiffPalette {
 export function saveDiffPalette(value: DiffPalette) {
   try {
     localStorage.setItem(DIFF_PALETTE_KEY, value);
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -1013,6 +1020,7 @@ export function loadRightPanelTab(): RightPanelTab {
 export function saveRightPanelTab(value: RightPanelTab) {
   try {
     localStorage.setItem(RIGHT_PANEL_TAB_KEY, value);
+    schedulePreferencesMirror();
   } catch {
     /* storage unavailable */
   }
@@ -1044,6 +1052,7 @@ export function loadRightPanelTabOrder(): RightPanelTab[] {
 export function saveRightPanelTabOrder(value: RightPanelTab[]) {
   try {
     localStorage.setItem(RIGHT_PANEL_TAB_ORDER_KEY, JSON.stringify(value));
+    schedulePreferencesMirror();
   } catch {
     /* storage unavailable */
   }
@@ -1087,6 +1096,7 @@ export function loadSidebarTabOrder(): SidebarTabId[] {
 export function saveSidebarTabOrder(order: SidebarTabId[]) {
   try {
     localStorage.setItem(SIDEBAR_TAB_ORDER_KEY, JSON.stringify(order));
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -1126,6 +1136,7 @@ export function saveTranscriptLayout(value: TranscriptLayout) {
   const next = isTranscriptLayout(value) ? value : TRANSCRIPT_LAYOUT_DEFAULT;
   try {
     localStorage.setItem(TRANSCRIPT_LAYOUT_KEY, next);
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -1153,6 +1164,7 @@ export function loadChangesView(): ChangesView {
 export function saveChangesView(value: ChangesView) {
   try {
     localStorage.setItem(CHANGES_VIEW_KEY, value);
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }

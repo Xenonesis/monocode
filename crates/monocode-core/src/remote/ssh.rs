@@ -157,7 +157,7 @@ impl Job {
             std::thread::sleep(Duration::from_millis(50));
         }
     }
-    pub fn askpass(self: &Arc<Self>) -> Result<Askpass, String> {
+    pub(crate) fn askpass(self: &Arc<Self>) -> Result<Askpass, String> {
         let job = self.clone();
         Askpass::start(move |message, confirm| job.prompt(message, confirm))
     }
@@ -239,11 +239,11 @@ pub enum HostPlatform {
     Windows,
 }
 
-const PLATFORM_PROBE: &[&str] = &["echo", "MONOCODE_PLATFORM", "$env:OS", "%OS%", "$OS"];
+const PLATFORM_PROBE: &[&str] = &["echo", "PULSECODE_PLATFORM", "$env:OS", "%OS%", "$OS"];
 
 fn parse_platform(output: &str) -> Result<HostPlatform, String> {
     let marker = output
-        .rsplit_once("MONOCODE_PLATFORM")
+        .rsplit_once("PULSECODE_PLATFORM")
         .ok_or("Could not identify the remote shell. Use cmd.exe, PowerShell, or a Unix shell.")?
         .1;
     Ok(
@@ -416,10 +416,10 @@ pub fn upgrade_script(platform: HostPlatform, port: u16) -> String {
     let script = bootstrap_script(platform);
     match platform {
         HostPlatform::Unix => {
-            format!("MONOCODE_HOST_FORCE_UPGRADE=1\nMONOCODE_HOST_PORT={port}\n{script}")
+            format!("PULSECODE_HOST_FORCE_UPGRADE=1\nPULSECODE_HOST_PORT={port}\n{script}")
         }
         HostPlatform::Windows => format!(
-            "$env:MONOCODE_HOST_FORCE_UPGRADE = '1'\n$env:MONOCODE_HOST_PORT = '{port}'\n{script}"
+            "$env:PULSECODE_HOST_FORCE_UPGRADE = '1'\n$env:PULSECODE_HOST_PORT = '{port}'\n{script}"
         ),
     }
 }
@@ -446,7 +446,11 @@ impl Tunnel {
     fn alive(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(None))
     }
-    pub fn start(
+    pub fn connect(target: &SshTarget) -> Result<Self, String> {
+        Self::start(target, None, None)
+    }
+
+    pub(crate) fn start(
         target: &SshTarget,
         job: Option<&Arc<Job>>,
         askpass: Option<&Askpass>,
@@ -703,9 +707,9 @@ mod tests {
     fn loopback_transport_preserves_host_and_reconnects() {
         let required = |key| std::env::var(key).expect("Run scripts/test-remote-ssh.py");
         let target = SshTarget {
-            target: required("MONOCODE_TEST_SSH_TARGET"),
-            port: Some(required("MONOCODE_TEST_SSH_PORT").parse().unwrap()),
-            remote_port: required("MONOCODE_TEST_HOST_PORT").parse().unwrap(),
+            target: required("PULSECODE_TEST_SSH_TARGET"),
+            port: Some(required("PULSECODE_TEST_SSH_PORT").parse().unwrap()),
+            remote_port: required("PULSECODE_TEST_HOST_PORT").parse().unwrap(),
         };
         let make_command = || {
             let mut command = command(&target, false);
@@ -713,13 +717,13 @@ mod tests {
                 "-F",
                 "/dev/null",
                 "-i",
-                &required("MONOCODE_TEST_SSH_KEY"),
+                &required("PULSECODE_TEST_SSH_KEY"),
                 "-o",
                 "IdentitiesOnly=yes",
                 "-o",
                 &format!(
                     "UserKnownHostsFile={}",
-                    required("MONOCODE_TEST_KNOWN_HOSTS")
+                    required("PULSECODE_TEST_KNOWN_HOSTS")
                 ),
             ]);
             command
@@ -745,13 +749,13 @@ mod tests {
         )
         .unwrap();
         assert_eq!(output.trim(), "remote-script-ok");
-        let environment = required("MONOCODE_TEST_ENVIRONMENT");
+        let environment = required("PULSECODE_TEST_ENVIRONMENT");
         for _ in 0..2 {
             let tunnel = Tunnel::start_with_command(&target, None, None, make_command()).unwrap();
             let response = ureq::post(&format!("http://127.0.0.1:{}/rpc", tunnel.port))
                 .set(
                     "Authorization",
-                    &format!("Bearer {}", required("MONOCODE_TEST_TOKEN")),
+                    &format!("Bearer {}", required("PULSECODE_TEST_TOKEN")),
                 )
                 .send_string(r#"{"version":1,"method":"environment.describe"}"#)
                 .unwrap();
@@ -810,24 +814,24 @@ mod tests {
         assert!(script.contains("\"$FORCE_UPGRADE\" = 1"));
         assert!(script.contains("service uninstall"));
         assert!(
-            upgrade_script(HostPlatform::Unix, 3774).starts_with("MONOCODE_HOST_FORCE_UPGRADE=1")
+            upgrade_script(HostPlatform::Unix, 3774).starts_with("PULSECODE_HOST_FORCE_UPGRADE=1")
         );
         assert!(!upgrade_script(HostPlatform::Unix, 3774).contains('\r'));
         assert!(upgrade_script(HostPlatform::Windows, 3774)
-            .starts_with("$env:MONOCODE_HOST_FORCE_UPGRADE = '1'"));
+            .starts_with("$env:PULSECODE_HOST_FORCE_UPGRADE = '1'"));
     }
     #[test]
     fn remote_platform_probe_handles_cmd_powershell_and_unix() {
         assert_eq!(
-            parse_platform("MONOCODE_PLATFORM $env:OS Windows_NT $OS\r\n").unwrap(),
+            parse_platform("PULSECODE_PLATFORM $env:OS Windows_NT $OS\r\n").unwrap(),
             HostPlatform::Windows
         );
         assert_eq!(
-            parse_platform("MONOCODE_PLATFORM\r\nWindows_NT\r\n%OS%\r\n").unwrap(),
+            parse_platform("PULSECODE_PLATFORM\r\nWindows_NT\r\n%OS%\r\n").unwrap(),
             HostPlatform::Windows
         );
         assert_eq!(
-            parse_platform("MONOCODE_PLATFORM :OS %OS%\n").unwrap(),
+            parse_platform("PULSECODE_PLATFORM :OS %OS%\n").unwrap(),
             HostPlatform::Unix
         );
         assert!(parse_platform("unrecognized shell").is_err());

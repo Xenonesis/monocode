@@ -250,7 +250,7 @@ fn window_saves_never_rewrite_or_drop_turns_before_it() {
 #[test]
 fn desktop_sidebar_recovers_only_hidden_launches_of_listed_callers_without_history_reads() {
     let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("monocode.db");
+    let path = directory.path().join("pulsecode.db");
     let store = Store::open_monocode(&path).unwrap();
     store.conn.execute_batch("CREATE TABLE orchestration_workers(session_id TEXT PRIMARY KEY, lead_id TEXT NOT NULL)").unwrap();
     for (id, cwd, hidden, user) in [
@@ -313,7 +313,7 @@ fn desktop_sidebar_recovers_only_hidden_launches_of_listed_callers_without_histo
         schema_version
     );
     assert_eq!(std::fs::read(&path).unwrap(), original);
-    assert!(!path.with_file_name("monocode.db.gpui.json").exists());
+    assert!(!path.with_file_name("pulsecode.db.gpui.json").exists());
 }
 
 #[test]
@@ -353,7 +353,7 @@ fn desktop_workspace_snapshot_restores_existing_ids_and_keeps_native_override() 
 #[test]
 fn search_connections_share_the_same_read_only_preference_snapshot() {
     let directory = tempfile::tempdir().unwrap();
-    let store = Store::open_monocode(&directory.path().join("monocode.db")).unwrap();
+    let store = Store::open_monocode(&directory.path().join("pulsecode.db")).unwrap();
     let reader = store.search_reader().unwrap().unwrap();
     assert!(std::ptr::eq(
         store.desktop_preferences().unwrap(),
@@ -365,7 +365,7 @@ fn search_connections_share_the_same_read_only_preference_snapshot() {
 #[test]
 fn original_desktop_schema_opens_without_schema_or_history_migration() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("monocode.db");
+    let path = dir.path().join("pulsecode.db");
     let source = include_str!("../../../../../src-tauri/src/session_store.rs");
     let schema = source
         .split("const MIGRATION_V1: &str = r#\"")
@@ -394,7 +394,7 @@ fn original_desktop_schema_opens_without_schema_or_history_migration() {
         version
     );
     assert_eq!(std::fs::read(&path).unwrap(), original);
-    assert!(!path.with_file_name("monocode.db.gpui.json").exists());
+    assert!(!path.with_file_name("pulsecode.db.gpui.json").exists());
 }
 
 #[test]
@@ -478,7 +478,7 @@ fn indexed_mono_history_stays_in_its_desktop_tables_with_block_ids_intact() {
 #[test]
 fn desktop_open_uses_existing_records_and_does_not_rewrite_the_database() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("monocode.db");
+    let path = dir.path().join("pulsecode.db");
     let store = Store::open_monocode(&path).unwrap();
     let row = store.create("codex", "/project").unwrap();
     let id = store.persisted_session_id(row.id).unwrap();
@@ -543,7 +543,7 @@ fn desktop_model_and_effort_decode_and_round_trip_without_rewriting_the_title() 
 #[test]
 fn writes_are_visible_in_desktop_tables_and_preserve_rich_history() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("monocode.db");
+    let path = dir.path().join("pulsecode.db");
     let mut store = Store::open_monocode(&path).unwrap();
     let original = json!([
         {"id":"prompt","role":"user","text":"Original 🙂","startedAt":100,
@@ -619,7 +619,7 @@ fn writes_are_visible_in_desktop_tables_and_preserve_rich_history() {
 #[test]
 fn concurrent_desktop_changes_are_never_overwritten() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("monocode.db");
+    let path = dir.path().join("pulsecode.db");
     let mut store = Store::open_monocode(&path).unwrap();
     let (id, source) = saved(&store, json!([{"id":"u","role":"user","text":"Original"}]));
     let t = store.load(id).unwrap();
@@ -665,7 +665,7 @@ fn configuring_the_same_provider_preserves_its_resume_id() {
 #[test]
 fn concurrent_queue_changes_are_preserved_and_transaction_is_rolled_back() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("monocode.db");
+    let path = dir.path().join("pulsecode.db");
     let store = Store::open_monocode(&path).unwrap();
     let (id, source) = saved(&store, json!([]));
     let mut state = store.follow_ups(id).unwrap();
@@ -700,7 +700,7 @@ fn concurrent_queue_changes_are_preserved_and_transaction_is_rolled_back() {
 #[test]
 fn drafts_queues_and_receipts_keep_desktop_metadata_and_do_not_replay() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("monocode.db");
+    let path = dir.path().join("pulsecode.db");
     let mut store = Store::open_monocode(&path).unwrap();
     let (id, source) = saved(
         &store,
@@ -765,7 +765,7 @@ fn drafts_queues_and_receipts_keep_desktop_metadata_and_do_not_replay() {
 #[test]
 fn notes_reminders_search_and_read_only_connections_use_the_same_data() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("monocode.db");
+    let path = dir.path().join("pulsecode.db");
     let mut store = Store::open_monocode(&path).unwrap();
     let (id, source) = saved(
         &store,

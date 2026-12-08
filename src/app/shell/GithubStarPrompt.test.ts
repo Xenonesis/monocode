@@ -65,7 +65,7 @@ it("stars MonoCode directly when the active account has not starred it", async (
   await renderPrompt("notStarred");
 
   const button = container.querySelector<HTMLButtonElement>(
-    '[aria-label="Star MonoCode on GitHub"]',
+    '[aria-label="Star PulseCode on GitHub"]',
   );
   expect(button?.textContent).toContain("Star on GitHub");
 
@@ -82,7 +82,7 @@ it("falls back to GitHub when the authenticated API action fails", async () => {
   await act(async () =>
     container
       .querySelector<HTMLButtonElement>(
-        '[aria-label="Star MonoCode on GitHub"]',
+        '[aria-label="Star PulseCode on GitHub"]',
       )
       ?.click(),
   );
@@ -103,7 +103,7 @@ it("shows progress and ignores duplicate clicks while the star is pending", asyn
   );
   await renderPrompt("notStarred");
   const button = container.querySelector<HTMLButtonElement>(
-    '[aria-label="Star MonoCode on GitHub"]',
+    '[aria-label="Star PulseCode on GitHub"]',
   )!;
 
   act(() => {
@@ -142,7 +142,7 @@ it("stays dismissed across remounts without checking GitHub again", async () => 
       ?.click();
   });
 
-  expect(localStorage.getItem("monocode.githubStarPrompt.dismissed.v1")).toBe(
+  expect(localStorage.getItem("pulsecode.githubStarPrompt.dismissed.v1")).toBe(
     "1",
   );
   expect(container.querySelector("[data-github-star-prompt]")).toBeNull();

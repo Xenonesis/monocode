@@ -101,7 +101,7 @@ mod tests {
     #[test]
     fn isolated_account_names_and_selections_survive_restart() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("monocode.db");
+        let path = directory.path().join("pulsecode.db");
         let store = Store::open_monocode(&path).unwrap();
         assert!(store.shared_desktop_accounts().is_none());
         let mut book = Book::default();

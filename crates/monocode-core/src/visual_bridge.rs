@@ -17,10 +17,10 @@ use std::{
 
 const MAX_WIRE_BYTES: usize = 1_048_576;
 const MAX_SOURCE_BYTES: usize = visual::MAX_SOURCE_BYTES;
-const ENV_ENDPOINT: &str = "MONOCODE_VISUAL_ENDPOINT";
-const ENV_TOKEN: &str = "MONOCODE_VISUAL_TOKEN";
-const ENV_SESSION: &str = "MONOCODE_VISUAL_SESSION";
-const ENV_EXECUTABLE: &str = "MONOCODE_VISUAL_EXECUTABLE";
+const ENV_ENDPOINT: &str = "PULSECODE_VISUAL_ENDPOINT";
+const ENV_TOKEN: &str = "PULSECODE_VISUAL_TOKEN";
+const ENV_SESSION: &str = "PULSECODE_VISUAL_SESSION";
+const ENV_EXECUTABLE: &str = "PULSECODE_VISUAL_EXECUTABLE";
 
 /// Loaded through visual_docs or the CLI only when authoring a visual. Keep the
 /// SDK out of ordinary prompts, server instructions and tool descriptions; only
@@ -119,7 +119,7 @@ pub fn requested_prompt(request: &str) -> String {
     };
     format!(
         "Create and publish at least one native inline visual in this conversation during this turn. The user invoked the visualization command, so a visual is required even if you would normally answer only in prose.\n\n\
-         Read `visual_docs`, build the visual, run `visual_check`, fix any errors, and call `visual_show` before finishing. The monocode_visual MCP tools may be deferred; load them with ToolSearch if needed. If these tools are unavailable, use the executable in MONOCODE_VISUAL_EXECUTABLE: run `\"$MONOCODE_VISUAL_EXECUTABLE\" visual docs`, write the JavaScript source to a file, then run `\"$MONOCODE_VISUAL_EXECUTABLE\" visual check --input FILE` and `\"$MONOCODE_VISUAL_EXECUTABLE\" visual show --input FILE --title TITLE`.\n\n\
+         Read `visual_docs`, build the visual, run `visual_check`, fix any errors, and call `visual_show` before finishing. The monocode_visual MCP tools may be deferred; load them with ToolSearch if needed. If these tools are unavailable, use the executable in PULSECODE_VISUAL_EXECUTABLE: run `\"$PULSECODE_VISUAL_EXECUTABLE\" visual docs`, write the JavaScript source to a file, then run `\"$PULSECODE_VISUAL_EXECUTABLE\" visual check --input FILE` and `\"$PULSECODE_VISUAL_EXECUTABLE\" visual show --input FILE --title TITLE`.\n\n\
          Use the native visual SDK, never a server, browser or HTML file. Include the embed line returned by visual_show in your reply, alongside concise supporting prose. If publication fails, explain the failure; do not claim a visual was shown. Never print capability environment variables.\n\n\
          User request:\n{request}"
     )
@@ -845,7 +845,7 @@ mod tests {
             assert!(prompt.contains("visual_docs"));
             assert!(prompt.contains("visual_check"));
             assert!(prompt.contains("visual_show"));
-            assert!(prompt.contains("MONOCODE_VISUAL_EXECUTABLE"));
+            assert!(prompt.contains("PULSECODE_VISUAL_EXECUTABLE"));
             assert!(prompt.ends_with(if request.is_empty() {
                 "Visualize the current topic using the conversation so far."
             } else {

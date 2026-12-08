@@ -1,0 +1,1411 @@
+//! Standalone headless MonoCode daemon with JSON-RPC 2.0 over WebSocket.
+pub mod orchestrator;
+pub mod pty;
+pub mod relay_client;
+pub mod relay_e2ee;
+pub mod relay_server;
+pub use monocode_core::remote;
+
+use base64::engine::general_purpose::STANDARD as BASE64;
+use base64::Engine as _;
+use futures_util::{SinkExt, StreamExt};
+use monocode_core::files::document::{read_document, Document};
+use monocode_core::files::{create_path, delete_path, list_dir, rename_path};
+use monocode_core::notes::NoteUpsert;
+use monocode_core::remote::path_map::{
+    resolve_mapped_path, PathMapDirection, WorkspacePathMapping,
+};
+use monocode_core::store::kv_board::{
+    delete_board_state, delete_kv_preference, ensure_board_state_table,
+    ensure_kv_preferences_table, ensure_shared_schema, get_session_from_conn,
+    link_board_state_session, list_board_state, list_kv_preferences, list_sessions_from_conn,
+    now_millis, set_board_state_column, set_kv_preferences_batch, KvPreferenceWrite,
+};
+use monocode_core::store::notes::{
+    delete_note_in_conn, ensure_notes_table, get_note_from_conn, list_notes_from_conn,
+    upsert_note_in_conn,
+};
+use monocode_core::worktree_hooks::{
+    discover_hooks_for_repo, ensure_trusted_worktree_hooks_table, revoke_trusted_hook_sha,
+    run_trusted_hook, set_trusted_hook_sha, HookPhase,
+};
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{broadcast, watch};
+use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tokio_tungstenite::tungstenite::http::StatusCode;
+use tokio_tungstenite::tungstenite::Message;
+
+use orchestrator::{
+    enqueue_task, ensure_orchestrator_table, get_task, list_tasks, update_task_status,
+    EnqueueTaskParams, OrchestratorTaskStatus, UpdateTaskStatusParams,
+};
+use pty::{DaemonNotification, DaemonPtyHost, PtySpawnParams};
+use relay_client::DaemonRelayHost;
+
+const SUPPORTED_METHODS: &[&str] = &[
+    "system.health",
+    "system.capabilities",
+    "kv.list",
+    "kv.setBatch",
+    "kv.delete",
+    "board.list",
+    "board.setColumn",
+    "board.linkSession",
+    "board.delete",
+    "worktreeHooks.discover",
+    "worktreeHooks.trust",
+    "worktreeHooks.revoke",
+    "worktreeHooks.run",
+    "sessions.list",
+    "sessions.get",
+    "notes.list",
+    "notes.get",
+    "notes.upsert",
+    "notes.delete",
+    "paths.resolve",
+    "fs.listDir",
+    "fs.readDocument",
+    "fs.writeFile",
+    "fs.createPath",
+    "fs.renamePath",
+    "fs.deletePath",
+    "pty.spawn",
+    "pty.write",
+    "pty.resize",
+    "pty.read",
+    "pty.kill",
+    "relay.status",
+    "relay.connect",
+    "relay.disconnect",
+    "orchestrator.enqueue",
+    "orchestrator.list",
+    "orchestrator.get",
+    "orchestrator.updateStatus",
+    "orchestrator.cancel",
+];
+
+#[derive(Debug, Clone)]
+pub struct DaemonConfig {
+    pub bind: String,
+    pub port: u16,
+    pub data_dir: PathBuf,
+    pub auth_token: String,
+    pub gui_pid: Option<u32>,
+    pub service_mode: bool,
+}
+
+impl Default for DaemonConfig {
+    fn default() -> Self {
+        Self {
+            bind: "127.0.0.1".to_string(),
+            port: 0,
+            data_dir: default_data_dir(),
+            auth_token: uuid::Uuid::new_v4().to_string(),
+            gui_pid: None,
+            service_mode: false,
+        }
+    }
+}
+
+pub fn default_data_dir() -> PathBuf {
+    if let Ok(dir) = std::env::var("PULSECODE_DATA_DIR") {
+        let trimmed = dir.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
+    #[cfg(windows)]
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+        return PathBuf::from(local_app_data).join("MonoCode");
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        return PathBuf::from(home).join(".pulsecode");
+    }
+    std::env::temp_dir().join("monocode-daemon")
+}
+
+pub struct DaemonState {
+    conn: Mutex<Connection>,
+    config: DaemonConfig,
+    started_at: Instant,
+    pty: DaemonPtyHost,
+    relay: DaemonRelayHost,
+    events: broadcast::Sender<DaemonNotification>,
+}
+
+impl DaemonState {
+    pub fn open(config: DaemonConfig) -> Result<Self, String> {
+        std::fs::create_dir_all(&config.data_dir).map_err(|e| e.to_string())?;
+        let db_path = config.data_dir.join("pulsecode.db");
+        let conn = Connection::open(db_path).map_err(|e| e.to_string())?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))
+            .map_err(|e| e.to_string())?;
+        Self::from_connection(conn, config)
+    }
+
+    pub fn open_in_memory(config: DaemonConfig) -> Result<Self, String> {
+        let conn = Connection::open_in_memory().map_err(|e| e.to_string())?;
+        Self::from_connection(conn, config)
+    }
+
+    fn from_connection(conn: Connection, config: DaemonConfig) -> Result<Self, String> {
+        conn.pragma_update(None, "journal_mode", "WAL")
+            .map_err(|e| e.to_string())?;
+        ensure_shared_schema(&conn)?;
+        ensure_notes_table(&conn).map_err(|e| e.to_string())?;
+        ensure_kv_preferences_table(&conn).map_err(|e| e.to_string())?;
+        ensure_board_state_table(&conn).map_err(|e| e.to_string())?;
+        ensure_trusted_worktree_hooks_table(&conn).map_err(|e| e.to_string())?;
+        ensure_orchestrator_table(&conn).map_err(|e| e.to_string())?;
+        let (events, _) = broadcast::channel(256);
+        Ok(Self {
+            conn: Mutex::new(conn),
+            config,
+            started_at: Instant::now(),
+            pty: DaemonPtyHost::new(events.clone()),
+            relay: DaemonRelayHost::default(),
+            events,
+        })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct JsonRpcRequest {
+    #[allow(dead_code)]
+    jsonrpc: Option<String>,
+    id: Option<Value>,
+    method: String,
+    #[serde(default)]
+    params: Value,
+}
+
+#[derive(Debug, Serialize)]
+struct JsonRpcError {
+    code: i64,
+    message: String,
+}
+
+#[derive(Debug, Serialize)]
+struct JsonRpcResponse {
+    jsonrpc: &'static str,
+    id: Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    result: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<JsonRpcError>,
+}
+
+impl JsonRpcResponse {
+    fn ok(id: Value, result: Value) -> Self {
+        Self {
+            jsonrpc: "2.0",
+            id,
+            result: Some(result),
+            error: None,
+        }
+    }
+
+    fn err(id: Value, code: i64, message: impl Into<String>) -> Self {
+        Self {
+            jsonrpc: "2.0",
+            id,
+            result: None,
+            error: Some(JsonRpcError {
+                code,
+                message: message.into(),
+            }),
+        }
+    }
+}
+
+pub struct RunningDaemon {
+    pub addr: SocketAddr,
+    shutdown_tx: watch::Sender<bool>,
+    join: tokio::task::JoinHandle<()>,
+}
+
+impl RunningDaemon {
+    pub fn ws_url(&self) -> String {
+        format!("ws://{}", self.addr)
+    }
+
+    pub async fn shutdown(self) {
+        let _ = self.shutdown_tx.send(true);
+        let _ = self.join.await;
+    }
+}
+
+pub async fn start_daemon(state: Arc<DaemonState>) -> Result<RunningDaemon, String> {
+    let bind_addr = format!("{}:{}", state.config.bind, state.config.port);
+    let listener = TcpListener::bind(&bind_addr)
+        .await
+        .map_err(|e| format!("Failed to bind {bind_addr}: {e}"))?;
+    let addr = listener.local_addr().map_err(|e| e.to_string())?;
+    let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
+
+    if let Some(gui_pid) = state.config.gui_pid {
+        let tx = shutdown_tx.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                if !is_process_alive(gui_pid) {
+                    let _ = tx.send(true);
+                    break;
+                }
+            }
+        });
+    }
+
+    let join = tokio::spawn(async move {
+        loop {
+            tokio::select! {
+                _ = shutdown_rx.changed() => {
+                    if *shutdown_rx.borrow() {
+                        break;
+                    }
+                }
+                accept_res = listener.accept() => {
+                    match accept_res {
+                        Ok((stream, _peer)) => {
+                            let conn_state = Arc::clone(&state);
+                            tokio::spawn(async move {
+                                let _ = handle_connection(stream, conn_state).await;
+                            });
+                        }
+                        Err(_) => break,
+                    }
+                }
+            }
+        }
+    });
+
+    Ok(RunningDaemon {
+        addr,
+        shutdown_tx,
+        join,
+    })
+}
+
+fn constant_time_eq(a: &str, b: &str) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.bytes().zip(b.bytes()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn extract_query_token(uri: &str) -> Option<&str> {
+    let query = uri.split_once('?')?.1;
+    for pair in query.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            if k == "token" {
+                return Some(v);
+            }
+        }
+    }
+    None
+}
+
+#[allow(clippy::result_large_err)]
+async fn handle_connection(stream: TcpStream, state: Arc<DaemonState>) -> Result<(), String> {
+    let expected = state.config.auth_token.clone();
+    let ws = tokio_tungstenite::accept_hdr_async(stream, move |req: &Request, resp: Response| {
+        let header_token = req
+            .headers()
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.strip_prefix("Bearer "))
+            .map(str::trim);
+        let query_token = req.uri().to_string();
+        let authorized = header_token
+            .map(|tok| constant_time_eq(tok, &expected))
+            .unwrap_or(false)
+            || extract_query_token(&query_token)
+                .map(|tok| constant_time_eq(tok, &expected))
+                .unwrap_or(false);
+
+        if authorized {
+            Ok(resp)
+        } else {
+            let mut err = ErrorResponse::new(Some("Unauthorized".to_string()));
+            *err.status_mut() = StatusCode::UNAUTHORIZED;
+            Err(err)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    let (mut sink, mut source) = ws.split();
+    let mut events_rx = state.events.subscribe();
+    loop {
+        tokio::select! {
+            biased;
+            incoming = source.next() => {
+                let Some(msg) = incoming else { break };
+                let msg = msg.map_err(|e| e.to_string())?;
+                match msg {
+                    Message::Text(text) => {
+                        let response = dispatch_rpc_text(&state, &text);
+                        let payload = serde_json::to_string(&response).map_err(|e| e.to_string())?;
+                        sink.send(Message::Text(payload.into()))
+                            .await
+                            .map_err(|e| e.to_string())?;
+                    }
+                    Message::Ping(data) => {
+                        sink.send(Message::Pong(data))
+                            .await
+                            .map_err(|e| e.to_string())?;
+                    }
+                    Message::Close(_) => break,
+                    _ => {}
+                }
+            }
+            notif = events_rx.recv() => {
+                match notif {
+                    Ok(event) => {
+                        let payload = serde_json::to_string(&json!({
+                            "jsonrpc": "2.0",
+                            "method": event.method,
+                            "params": event.params,
+                        }))
+                        .map_err(|e| e.to_string())?;
+                        sink.send(Message::Text(payload.into()))
+                            .await
+                            .map_err(|e| e.to_string())?;
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn dispatch_rpc_text(state: &Arc<DaemonState>, raw: &str) -> Value {
+    let req: JsonRpcRequest = match serde_json::from_str(raw) {
+        Ok(req) => req,
+        Err(err) => {
+            return serde_json::to_value(JsonRpcResponse::err(
+                Value::Null,
+                -32700,
+                format!("Parse error: {err}"),
+            ))
+            .unwrap_or(Value::Null);
+        }
+    };
+    let id = req.id.clone().unwrap_or(Value::Null);
+    let resp = match handle_rpc_method(state, &req.method, req.params) {
+        Ok(result) => JsonRpcResponse::ok(id, result),
+        Err((code, msg)) => JsonRpcResponse::err(id, code, msg),
+    };
+    serde_json::to_value(resp).unwrap_or(Value::Null)
+}
+
+fn handle_rpc_method(
+    state: &Arc<DaemonState>,
+    method: &str,
+    params: Value,
+) -> Result<Value, (i64, String)> {
+    match method {
+        "system.health" => Ok(json!({
+            "status": "ok",
+            "version": env!("CARGO_PKG_VERSION"),
+            "pid": std::process::id(),
+            "uptimeMs": state.started_at.elapsed().as_millis() as u64,
+            "serviceMode": state.config.service_mode,
+        })),
+        "system.capabilities" => Ok(json!({
+            "methods": SUPPORTED_METHODS,
+        })),
+        "kv.list" => {
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let entries = list_kv_preferences(&conn).map_err(|e| (-32000, e.to_string()))?;
+            serde_json::to_value(entries).map_err(|e| (-32000, e.to_string()))
+        }
+        "kv.setBatch" => {
+            #[derive(Deserialize)]
+            struct Params {
+                entries: Vec<KvPreferenceWrite>,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let mut conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            set_kv_preferences_batch(&mut conn, &p.entries).map_err(|e| (-32000, e))?;
+            Ok(json!({ "ok": true }))
+        }
+        "kv.delete" => {
+            #[derive(Deserialize)]
+            struct Params {
+                key: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            delete_kv_preference(&conn, &p.key).map_err(|e| (-32000, e))?;
+            Ok(json!({ "ok": true }))
+        }
+        "board.list" => {
+            #[derive(Deserialize, Default)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                project_id: Option<String>,
+            }
+            let p: Params = if params.is_null() {
+                Params::default()
+            } else {
+                serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?
+            };
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let items =
+                list_board_state(&conn, p.project_id.as_deref()).map_err(|e| (-32000, e))?;
+            serde_json::to_value(items).map_err(|e| (-32000, e.to_string()))
+        }
+        "board.setColumn" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                item_key: String,
+                source: String,
+                project_id: Option<String>,
+                board_column: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let item = set_board_state_column(
+                &conn,
+                &p.item_key,
+                &p.source,
+                p.project_id,
+                &p.board_column,
+            )
+            .map_err(|e| (-32000, e))?;
+            serde_json::to_value(item).map_err(|e| (-32000, e.to_string()))
+        }
+        "board.linkSession" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                item_key: String,
+                source: String,
+                project_id: Option<String>,
+                board_column: Option<String>,
+                session_id: String,
+                worktree_cwd: Option<String>,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let item = link_board_state_session(
+                &conn,
+                &p.item_key,
+                &p.source,
+                p.project_id,
+                p.board_column.as_deref(),
+                &p.session_id,
+                p.worktree_cwd,
+            )
+            .map_err(|e| (-32000, e))?;
+            serde_json::to_value(item).map_err(|e| (-32000, e.to_string()))
+        }
+        "board.delete" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                item_key: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let deleted = delete_board_state(&conn, &p.item_key).map_err(|e| (-32000, e))?;
+            Ok(json!({ "deleted": deleted }))
+        }
+        "worktreeHooks.discover" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                repo_root: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let root = Path::new(&p.repo_root);
+            let discovered =
+                discover_hooks_for_repo(root, p.repo_root.clone(), &p.repo_root, &conn)
+                    .map_err(|e| (-32000, e))?;
+            serde_json::to_value(discovered).map_err(|e| (-32000, e.to_string()))
+        }
+        "worktreeHooks.trust" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                repo_root: String,
+                sha256: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            set_trusted_hook_sha(&conn, &p.repo_root, &p.sha256, now_millis())
+                .map_err(|e| (-32000, e))?;
+            Ok(json!({ "ok": true }))
+        }
+        "worktreeHooks.revoke" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                repo_root: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let revoked = revoke_trusted_hook_sha(&conn, &p.repo_root).map_err(|e| (-32000, e))?;
+            Ok(json!({ "revoked": revoked }))
+        }
+        "worktreeHooks.run" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                repo_root: String,
+                worktree_root: Option<String>,
+                phase: HookPhase,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let result = run_trusted_hook(
+                &conn,
+                Path::new(&p.repo_root),
+                p.repo_root.clone(),
+                &p.repo_root,
+                p.worktree_root.as_deref().map(Path::new),
+                p.phase,
+            )
+            .map_err(|e| (-32000, e))?;
+            serde_json::to_value(result).map_err(|e| (-32000, e.to_string()))
+        }
+        "sessions.list" => {
+            #[derive(Deserialize, Default)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                cwd: Option<String>,
+                #[serde(default)]
+                include_archived: bool,
+            }
+            let p: Params = if params.is_null() {
+                Params::default()
+            } else {
+                serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?
+            };
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let sessions = list_sessions_from_conn(&conn, p.cwd.as_deref(), p.include_archived)
+                .map_err(|e| (-32000, e))?;
+            serde_json::to_value(sessions).map_err(|e| (-32000, e.to_string()))
+        }
+        "sessions.get" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                session_id: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let session = get_session_from_conn(&conn, &p.session_id).map_err(|e| (-32000, e))?;
+            serde_json::to_value(session).map_err(|e| (-32000, e.to_string()))
+        }
+        "notes.list" => {
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let notes = list_notes_from_conn(&conn).map_err(|e| (-32000, e))?;
+            serde_json::to_value(notes).map_err(|e| (-32000, e.to_string()))
+        }
+        "notes.get" => {
+            #[derive(Deserialize)]
+            struct Params {
+                id: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let note = get_note_from_conn(&conn, &p.id).map_err(|e| (-32000, e))?;
+            serde_json::to_value(note).map_err(|e| (-32000, e.to_string()))
+        }
+        "notes.upsert" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                id: String,
+                #[serde(default)]
+                title: String,
+                #[serde(default)]
+                body: String,
+                #[serde(default)]
+                tags: Vec<String>,
+                #[serde(default, alias = "source_session_id")]
+                source_session_id: Option<String>,
+                #[serde(default, alias = "source_cwd")]
+                source_cwd: Option<String>,
+                #[serde(default, alias = "finalize_slug")]
+                finalize_slug: bool,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let note = NoteUpsert {
+                id: p.id,
+                title: p.title,
+                body: p.body,
+                tags: p.tags,
+                source_session_id: p.source_session_id,
+                source_cwd: p.source_cwd,
+                finalize_slug: p.finalize_slug,
+            };
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let saved = upsert_note_in_conn(&conn, &note).map_err(|e| (-32000, e))?;
+            serde_json::to_value(saved).map_err(|e| (-32000, e.to_string()))
+        }
+        "notes.delete" => {
+            #[derive(Deserialize)]
+            struct Params {
+                id: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            delete_note_in_conn(&conn, &p.id).map_err(|e| (-32000, e))?;
+            Ok(json!({ "ok": true }))
+        }
+        "paths.resolve" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                #[serde(default)]
+                mappings: Vec<WorkspacePathMapping>,
+                path: String,
+                direction: PathMapDirection,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let resolved =
+                resolve_mapped_path(&p.mappings, &p.path, p.direction).map_err(|e| (-32602, e))?;
+            Ok(json!({ "path": resolved }))
+        }
+        "fs.listDir" => {
+            #[derive(Deserialize)]
+            struct Params {
+                path: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let entries = list_dir(Path::new(&p.path)).map_err(|e| (-32000, e))?;
+            serde_json::to_value(entries).map_err(|e| (-32000, e.to_string()))
+        }
+        "fs.readDocument" => {
+            #[derive(Deserialize)]
+            struct Params {
+                path: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let doc = read_document(Path::new(&p.path)).map_err(|e| (-32000, e))?;
+            Ok(match doc {
+                Document::Text(text) => json!({
+                    "kind": "text",
+                    "text": text.text,
+                    "crlf": text.crlf,
+                    "cr": text.cr,
+                    "bom": text.bom,
+                }),
+                Document::Image {
+                    bytes,
+                    format,
+                    width,
+                    height,
+                    original_size,
+                } => json!({
+                    "kind": "image",
+                    "format": format,
+                    "width": width,
+                    "height": height,
+                    "originalSize": original_size,
+                    "dataBase64": BASE64.encode(&bytes),
+                }),
+                Document::Video { size, .. } => json!({
+                    "kind": "video",
+                    "size": size,
+                }),
+                Document::Unsupported(reason) => json!({
+                    "kind": "unsupported",
+                    "reason": reason,
+                }),
+            })
+        }
+        "fs.writeFile" => {
+            #[derive(Deserialize)]
+            struct Params {
+                path: String,
+                content: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let target = Path::new(&p.path);
+            if let Some(parent) = target.parent() {
+                if !parent.as_os_str().is_empty() {
+                    std::fs::create_dir_all(parent).map_err(|e| (-32000, e.to_string()))?;
+                }
+            }
+            std::fs::write(target, p.content.as_bytes()).map_err(|e| (-32000, e.to_string()))?;
+            Ok(json!({ "ok": true, "bytesWritten": p.content.len() }))
+        }
+        "fs.createPath" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                parent: String,
+                name: String,
+                #[serde(default)]
+                is_dir: bool,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let created =
+                create_path(Path::new(&p.parent), &p.name, p.is_dir).map_err(|e| (-32000, e))?;
+            Ok(json!({ "path": created }))
+        }
+        "fs.renamePath" => {
+            #[derive(Deserialize)]
+            struct Params {
+                path: String,
+                name: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let renamed = rename_path(Path::new(&p.path), &p.name).map_err(|e| (-32000, e))?;
+            Ok(json!({ "path": renamed }))
+        }
+        "fs.deletePath" => {
+            #[derive(Deserialize)]
+            struct Params {
+                path: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            delete_path(Path::new(&p.path)).map_err(|e| (-32000, e))?;
+            Ok(json!({ "ok": true }))
+        }
+        "pty.spawn" => {
+            let p: PtySpawnParams =
+                serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let spawned = state.pty.spawn(p).map_err(|e| (-32000, e))?;
+            serde_json::to_value(spawned).map_err(|e| (-32000, e.to_string()))
+        }
+        "pty.write" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                id: String,
+                data: Option<String>,
+                data_base64: Option<String>,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let bytes = if let Some(b64) = p.data_base64 {
+                BASE64
+                    .decode(b64.as_bytes())
+                    .map_err(|e| (-32602, e.to_string()))?
+            } else if let Some(text) = p.data {
+                text.into_bytes()
+            } else {
+                return Err((-32602, "Either 'data' or 'dataBase64' is required".into()));
+            };
+            state.pty.write(&p.id, &bytes).map_err(|e| (-32000, e))?;
+            Ok(json!({ "ok": true }))
+        }
+        "pty.resize" => {
+            #[derive(Deserialize)]
+            struct Params {
+                id: String,
+                cols: u16,
+                rows: u16,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            state
+                .pty
+                .resize(&p.id, p.cols, p.rows)
+                .map_err(|e| (-32000, e))?;
+            Ok(json!({ "ok": true }))
+        }
+        "pty.read" => {
+            #[derive(Deserialize)]
+            struct Params {
+                id: String,
+                #[serde(default)]
+                cursor: usize,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let read = state.pty.read(&p.id, p.cursor).map_err(|e| (-32000, e))?;
+            serde_json::to_value(read).map_err(|e| (-32000, e.to_string()))
+        }
+        "pty.kill" => {
+            #[derive(Deserialize)]
+            struct Params {
+                id: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let killed = state.pty.kill(&p.id).map_err(|e| (-32000, e))?;
+            Ok(json!({ "killed": killed }))
+        }
+        "relay.status" => {
+            let rooms = state.relay.list();
+            serde_json::to_value(rooms).map_err(|e| (-32000, e.to_string()))
+        }
+        "relay.connect" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                relay_url: String,
+                #[serde(default)]
+                room_id: Option<String>,
+                #[serde(default)]
+                pairing_secret_base64: Option<String>,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let res = state
+                .relay
+                .connect(
+                    Arc::clone(state),
+                    p.relay_url,
+                    p.room_id,
+                    p.pairing_secret_base64,
+                )
+                .map_err(|e| (-32000, e))?;
+            serde_json::to_value(res).map_err(|e| (-32000, e.to_string()))
+        }
+        "relay.disconnect" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                room_id: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let disconnected = state.relay.disconnect(&p.room_id);
+            Ok(json!({ "disconnected": disconnected }))
+        }
+        "orchestrator.enqueue" => {
+            let p: EnqueueTaskParams =
+                serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let task = enqueue_task(&conn, &state.events, p).map_err(|e| (-32000, e))?;
+            serde_json::to_value(task).map_err(|e| (-32000, e.to_string()))
+        }
+        "orchestrator.list" => {
+            #[derive(Deserialize, Default)]
+            struct Params {
+                status: Option<OrchestratorTaskStatus>,
+            }
+            let p: Params = if params.is_null() {
+                Params::default()
+            } else {
+                serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?
+            };
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let tasks = list_tasks(&conn, p.status).map_err(|e| (-32000, e))?;
+            serde_json::to_value(tasks).map_err(|e| (-32000, e.to_string()))
+        }
+        "orchestrator.get" => {
+            #[derive(Deserialize)]
+            struct Params {
+                id: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let task = get_task(&conn, &p.id).map_err(|e| (-32000, e))?;
+            serde_json::to_value(task).map_err(|e| (-32000, e.to_string()))
+        }
+        "orchestrator.updateStatus" => {
+            let p: UpdateTaskStatusParams =
+                serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let task = update_task_status(&conn, &state.events, p).map_err(|e| (-32000, e))?;
+            serde_json::to_value(task).map_err(|e| (-32000, e.to_string()))
+        }
+        "orchestrator.cancel" => {
+            #[derive(Deserialize)]
+            struct Params {
+                id: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let task = update_task_status(
+                &conn,
+                &state.events,
+                UpdateTaskStatusParams {
+                    id: p.id,
+                    status: OrchestratorTaskStatus::Cancelled,
+                    turns_used: None,
+                    tokens_used: None,
+                    output: None,
+                    error: None,
+                },
+            )
+            .map_err(|e| (-32000, e))?;
+            serde_json::to_value(task).map_err(|e| (-32000, e.to_string()))
+        }
+        _ => Err((-32601, format!("Method not found: {method}"))),
+    }
+}
+
+#[cfg(unix)]
+pub fn is_process_alive(pid: u32) -> bool {
+    unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
+}
+
+#[cfg(windows)]
+pub fn is_process_alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_TIMEOUT};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+    };
+    unsafe {
+        let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        if handle.is_null() {
+            return false;
+        }
+        let alive = WaitForSingleObject(handle, 0) == WAIT_TIMEOUT;
+        CloseHandle(handle);
+        alive
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DaemonLockInfo {
+    pub pid: u32,
+    pub port: u16,
+    pub ws_url: String,
+    pub token: String,
+    pub service_mode: bool,
+}
+
+pub fn daemon_lock_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("daemon-lock.json")
+}
+
+pub fn write_daemon_lock(data_dir: &Path, info: &DaemonLockInfo) -> Result<(), String> {
+    std::fs::create_dir_all(data_dir).map_err(|e| e.to_string())?;
+    let body = serde_json::to_string_pretty(info).map_err(|e| e.to_string())?;
+    std::fs::write(daemon_lock_path(data_dir), body).map_err(|e| e.to_string())
+}
+
+pub fn read_live_daemon_lock(data_dir: &Path) -> Option<DaemonLockInfo> {
+    let raw = std::fs::read_to_string(daemon_lock_path(data_dir)).ok()?;
+    let info: DaemonLockInfo = serde_json::from_str(&raw).ok()?;
+    if info.pid == 0 || !is_process_alive(info.pid) {
+        return None;
+    }
+    Some(info)
+}
+
+pub fn remove_daemon_lock(data_dir: &Path) {
+    let _ = std::fs::remove_file(daemon_lock_path(data_dir));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio_tungstenite::connect_async;
+
+    #[tokio::test]
+    async fn websocket_requires_auth_and_handles_rpc() {
+        let config = DaemonConfig {
+            auth_token: "secret-test-token".into(),
+            ..Default::default()
+        };
+        let state = Arc::new(DaemonState::open_in_memory(config).unwrap());
+        let daemon = start_daemon(state).await.unwrap();
+
+        let bad_url = format!("{}/?token=wrong", daemon.ws_url());
+        assert!(connect_async(&bad_url).await.is_err());
+
+        let ok_url = format!("{}/?token=secret-test-token", daemon.ws_url());
+        let (mut ws, _) = connect_async(&ok_url).await.unwrap();
+
+        ws.send(Message::Text(
+            r#"{"jsonrpc":"2.0","id":1,"method":"system.health"}"#.into(),
+        ))
+        .await
+        .unwrap();
+        let msg = ws.next().await.unwrap().unwrap();
+        let health: Value = serde_json::from_str(msg.to_text().unwrap()).unwrap();
+        assert_eq!(health["result"]["status"], "ok");
+
+        ws.send(Message::Text(
+            r#"{"jsonrpc":"2.0","id":2,"method":"kv.setBatch","params":{"entries":[{"key":"ui.theme","valueJson":"\"obsidian\""}]}}"#.into(),
+        ))
+        .await
+        .unwrap();
+        let _ = ws.next().await.unwrap().unwrap();
+
+        ws.send(Message::Text(
+            r#"{"jsonrpc":"2.0","id":3,"method":"kv.list"}"#.into(),
+        ))
+        .await
+        .unwrap();
+        let list_msg = ws.next().await.unwrap().unwrap();
+        let list_val: Value = serde_json::from_str(list_msg.to_text().unwrap()).unwrap();
+        assert_eq!(list_val["result"][0]["key"], "ui.theme");
+
+        ws.send(Message::Text(
+            r#"{"jsonrpc":"2.0","id":4,"method":"notes.upsert","params":{"id":"note-1","title":"Daemon Note","body":"Hello from daemon","tags":["p2"]}}"#.into(),
+        ))
+        .await
+        .unwrap();
+        let note_msg = ws.next().await.unwrap().unwrap();
+        let note_val: Value = serde_json::from_str(note_msg.to_text().unwrap()).unwrap();
+        assert_eq!(note_val["result"]["title"], "Daemon Note");
+
+        ws.send(Message::Text(
+            r#"{"jsonrpc":"2.0","id":5,"method":"notes.list"}"#.into(),
+        ))
+        .await
+        .unwrap();
+        let notes_list_msg = ws.next().await.unwrap().unwrap();
+        let notes_list_val: Value =
+            serde_json::from_str(notes_list_msg.to_text().unwrap()).unwrap();
+        assert_eq!(notes_list_val["result"].as_array().unwrap().len(), 1);
+
+        ws.send(Message::Text(
+            r#"{"jsonrpc":"2.0","id":6,"method":"sessions.list"}"#.into(),
+        ))
+        .await
+        .unwrap();
+        let sess_list_msg = ws.next().await.unwrap().unwrap();
+        let sess_list_val: Value = serde_json::from_str(sess_list_msg.to_text().unwrap()).unwrap();
+        assert!(sess_list_val["result"].as_array().unwrap().is_empty());
+
+        let _ = ws.close(None).await;
+        daemon.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn websocket_handles_paths_fs_and_pty_rpcs() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = Arc::new(
+            DaemonState::open_in_memory(DaemonConfig {
+                auth_token: "remote-secret".to_string(),
+                ..DaemonConfig::default()
+            })
+            .unwrap(),
+        );
+        let daemon = start_daemon(state).await.unwrap();
+        let url = format!("{}/?token=remote-secret", daemon.ws_url());
+        let (mut ws, _) = tokio_tungstenite::connect_async(&url).await.unwrap();
+
+        let file_path = dir.path().join("hello.txt");
+        let write_req = json!({
+            "jsonrpc": "2.0",
+            "id": 10,
+            "method": "fs.writeFile",
+            "params": { "path": file_path, "content": "daemon remote ok\n" }
+        });
+        ws.send(Message::Text(write_req.to_string().into()))
+            .await
+            .unwrap();
+        let write_res: Value =
+            serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+        assert_eq!(write_res["result"]["ok"], true);
+
+        let read_req = json!({
+            "jsonrpc": "2.0",
+            "id": 11,
+            "method": "fs.readDocument",
+            "params": { "path": file_path }
+        });
+        ws.send(Message::Text(read_req.to_string().into()))
+            .await
+            .unwrap();
+        let read_res: Value =
+            serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+        assert_eq!(read_res["result"]["kind"], "text");
+
+        let map_req = json!({
+            "jsonrpc": "2.0",
+            "id": 12,
+            "method": "paths.resolve",
+            "params": {
+                "mappings": [{ "localRoot": "C:/work/app", "remoteRoot": "/srv/app" }],
+                "path": "C:\\work\\app\\src\\lib.rs",
+                "direction": "localToRemote"
+            }
+        });
+        ws.send(Message::Text(map_req.to_string().into()))
+            .await
+            .unwrap();
+        let map_res: Value =
+            serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+        assert_eq!(map_res["result"]["path"], "/srv/app/src/lib.rs");
+
+        let spawn_req = json!({
+            "jsonrpc": "2.0",
+            "id": 13,
+            "method": "pty.spawn",
+            "params": { "id": "remote-pty-1", "cwd": dir.path(), "cols": 80, "rows": 24 }
+        });
+        ws.send(Message::Text(spawn_req.to_string().into()))
+            .await
+            .unwrap();
+        let mut spawn_res = None;
+        for _ in 0..8 {
+            let msg = ws.next().await.unwrap().unwrap();
+            let val: Value = serde_json::from_str(msg.to_text().unwrap()).unwrap();
+            if val.get("id") == Some(&json!(13)) {
+                spawn_res = Some(val);
+                break;
+            }
+        }
+        let spawn_res = spawn_res.expect("pty.spawn response");
+        assert_eq!(spawn_res["result"]["id"], "remote-pty-1");
+
+        let kill_req = json!({
+            "jsonrpc": "2.0",
+            "id": 14,
+            "method": "pty.kill",
+            "params": { "id": "remote-pty-1" }
+        });
+        ws.send(Message::Text(kill_req.to_string().into()))
+            .await
+            .unwrap();
+        let mut kill_res = None;
+        for _ in 0..32 {
+            let msg = ws.next().await.unwrap().unwrap();
+            let val: Value = serde_json::from_str(msg.to_text().unwrap()).unwrap();
+            if val.get("id") == Some(&json!(14)) {
+                kill_res = Some(val);
+                break;
+            }
+        }
+        let kill_res = kill_res.expect("pty.kill response");
+        assert_eq!(kill_res["result"]["killed"], true);
+
+        let _ = ws.close(None).await;
+        daemon.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn e2ee_relay_routes_encrypted_rpc_between_daemon_and_companion() {
+        use crate::relay_e2ee::{
+            decrypt_envelope, derive_session_key_from_secret, encrypt_envelope,
+        };
+        use crate::relay_server::{start_relay_server, RelayRole, RelayWireMessage};
+        use base64::engine::general_purpose::STANDARD as B64;
+        use base64::Engine as _;
+
+        let relay = start_relay_server("127.0.0.1:0").await.unwrap();
+        let state = Arc::new(
+            DaemonState::open_in_memory(DaemonConfig {
+                auth_token: "daemon-tok".to_string(),
+                ..DaemonConfig::default()
+            })
+            .unwrap(),
+        );
+        let daemon = start_daemon(Arc::clone(&state)).await.unwrap();
+        let (mut ws, _) =
+            tokio_tungstenite::connect_async(format!("{}/?token=daemon-tok", daemon.ws_url()))
+                .await
+                .unwrap();
+
+        let connect_req = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "relay.connect",
+            "params": {
+                "relayUrl": relay.ws_url(),
+                "roomId": "e2ee-room-1"
+            }
+        });
+        ws.send(Message::Text(connect_req.to_string().into()))
+            .await
+            .unwrap();
+        let connect_res: Value =
+            serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+        let secret_b64 = connect_res["result"]["pairingSecretBase64"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let secret = B64.decode(secret_b64.as_bytes()).unwrap();
+        let key = derive_session_key_from_secret(&secret, "e2ee-room-1").unwrap();
+
+        // Give daemon background relay task a moment to register with the relay.
+        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+
+        let (mut companion_ws, _) = tokio_tungstenite::connect_async(&relay.ws_url())
+            .await
+            .unwrap();
+        let reg = serde_json::to_string(&RelayWireMessage::Register {
+            room_id: "e2ee-room-1".to_string(),
+            role: RelayRole::Client,
+            device_id: "phone-1".to_string(),
+        })
+        .unwrap();
+        companion_ws.send(Message::Text(reg.into())).await.unwrap();
+        let _registered = companion_ws.next().await.unwrap().unwrap();
+
+        let rpc_req = br#"{"jsonrpc":"2.0","id":77,"method":"system.health","params":{}}"#;
+        let env = encrypt_envelope(&key, "e2ee-room-1", "phone-1", 1, rpc_req).unwrap();
+        let wire = serde_json::to_string(&RelayWireMessage::Envelope { envelope: env }).unwrap();
+        companion_ws.send(Message::Text(wire.into())).await.unwrap();
+
+        let mut decrypted_health = None;
+        for _ in 0..10 {
+            let msg = companion_ws.next().await.unwrap().unwrap();
+            let parsed: RelayWireMessage = serde_json::from_str(msg.to_text().unwrap()).unwrap();
+            if let RelayWireMessage::Envelope { envelope } = parsed {
+                let plain = decrypt_envelope(&key, &envelope).unwrap();
+                decrypted_health = Some(serde_json::from_slice::<Value>(&plain).unwrap());
+                break;
+            }
+        }
+        let health = decrypted_health.expect("decrypted health response");
+        assert_eq!(health["id"], 77);
+        assert_eq!(health["result"]["status"], "ok");
+
+        let _ = companion_ws.close(None).await;
+        let _ = ws.close(None).await;
+        state.relay.disconnect_all();
+        daemon.shutdown().await;
+        relay.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn orchestrator_queue_validates_enforces_budgets_and_cancels() {
+        let state = Arc::new(
+            DaemonState::open_in_memory(DaemonConfig {
+                auth_token: "orch-tok".to_string(),
+                ..DaemonConfig::default()
+            })
+            .unwrap(),
+        );
+        let daemon = start_daemon(state).await.unwrap();
+        let (mut ws, _) =
+            tokio_tungstenite::connect_async(format!("{}/?token=orch-tok", daemon.ws_url()))
+                .await
+                .unwrap();
+
+        let enqueue_req = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "orchestrator.enqueue",
+            "params": {
+                "id": "job-1",
+                "repoPath": "/repo",
+                "prompt": "Fix failing CI",
+                "maxTurns": 5,
+                "tasks": [
+                    { "id": "t1", "title": "Inspect", "prompt": "Read logs", "dependsOn": [], "files": ["a.rs"] },
+                    { "id": "t2", "title": "Patch", "prompt": "Edit a.rs", "dependsOn": ["t1"], "files": ["a.rs"] }
+                ]
+            }
+        });
+        ws.send(Message::Text(enqueue_req.to_string().into()))
+            .await
+            .unwrap();
+        let mut enqueue_res = None;
+        for _ in 0..8 {
+            let msg = ws.next().await.unwrap().unwrap();
+            let val: Value = serde_json::from_str(msg.to_text().unwrap()).unwrap();
+            if val.get("id") == Some(&json!(1)) {
+                enqueue_res = Some(val);
+                break;
+            }
+        }
+        let enqueue_res = enqueue_res.expect("enqueue response");
+        assert_eq!(enqueue_res["result"]["status"], "queued");
+        assert_eq!(enqueue_res["result"]["isolateCredentials"], true);
+
+        let budget_req = json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "orchestrator.updateStatus",
+            "params": {
+                "id": "job-1",
+                "status": "running",
+                "turnsUsed": 6
+            }
+        });
+        ws.send(Message::Text(budget_req.to_string().into()))
+            .await
+            .unwrap();
+        let mut budget_res = None;
+        for _ in 0..8 {
+            let msg = ws.next().await.unwrap().unwrap();
+            let val: Value = serde_json::from_str(msg.to_text().unwrap()).unwrap();
+            if val.get("id") == Some(&json!(2)) {
+                budget_res = Some(val);
+                break;
+            }
+        }
+        let budget_res = budget_res.expect("budget response");
+        assert_eq!(budget_res["result"]["status"], "failed");
+        assert!(budget_res["result"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("Turn budget exceeded"));
+
+        let _ = ws.close(None).await;
+        daemon.shutdown().await;
+    }
+}

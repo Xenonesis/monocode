@@ -1261,7 +1261,7 @@ pub enum GitHubStarStatus {
     Unavailable,
 }
 
-const MONOCODE_STAR_ENDPOINT: &str = "/user/starred/hardbeat920/monocode";
+const PULSECODE_STAR_ENDPOINT: &str = "/user/starred/hardbeat920/monocode";
 
 /// Whether the GitHub CLI is installed and has an active authenticated account.
 #[tauri::command]
@@ -1309,7 +1309,7 @@ pub async fn github_monocode_star_status() -> Result<GitHubStarStatus, String> {
 fn github_monocode_star_status_for() -> GitHubStarStatus {
     let result = gh_run(
         Path::new("."),
-        &["api", "--silent", MONOCODE_STAR_ENDPOINT],
+        &["api", "--silent", PULSECODE_STAR_ENDPOINT],
         true,
     );
     github_star_status_from_result(result)
@@ -1329,7 +1329,7 @@ pub async fn github_star_monocode() -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(|| {
         gh_run(
             Path::new("."),
-            &["api", "--silent", "--method", "PUT", MONOCODE_STAR_ENDPOINT],
+            &["api", "--silent", "--method", "PUT", PULSECODE_STAR_ENDPOINT],
             true,
         )
         .map(|_| ())

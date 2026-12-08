@@ -192,7 +192,7 @@ mod tests {
     #[test]
     fn sessions_are_searched_for_commands_without_loading_them() {
         let dir = tempfile::tempdir().unwrap();
-        let shared = Store::open_monocode(&dir.path().join("monocode.db")).unwrap();
+        let shared = Store::open_monocode(&dir.path().join("pulsecode.db")).unwrap();
         let legacy = Store::open(std::path::Path::new(":memory:")).unwrap();
         for mut store in [shared, legacy] {
             let id = store.create("codex", "/tmp").unwrap().id;
@@ -229,7 +229,7 @@ mod tests {
     #[test]
     fn contributions_record_once_and_amends_replace_the_latest_commit() {
         let dir = tempfile::tempdir().unwrap();
-        let store = Store::open_monocode(&dir.path().join("monocode.db")).unwrap();
+        let store = Store::open_monocode(&dir.path().join("pulsecode.db")).unwrap();
         store
             .record_contribution(&item(1, Kind::Commit, "aaa", 10), false)
             .unwrap();
@@ -251,7 +251,7 @@ mod tests {
         assert!(store.contributions(&[1], 31).unwrap().is_empty());
         // The desktop database itself gains no table.
         drop(store);
-        let desktop = Connection::open(dir.path().join("monocode.db")).unwrap();
+        let desktop = Connection::open(dir.path().join("pulsecode.db")).unwrap();
         let tables: i64 = desktop
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE name='contributions'",

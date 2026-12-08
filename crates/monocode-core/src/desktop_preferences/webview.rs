@@ -14,7 +14,7 @@ impl DesktopPreferences {
             crate::accounts::home()
                 .map(|home| {
                     Self::load_webkit(
-                        &home.join("Library/WebKit/com.monocode.desktop/WebsiteData/Default"),
+                        &home.join("Library/WebKit/com.pulsecode.desktop/WebsiteData/Default"),
                     )
                 })
                 .unwrap_or_default()
@@ -132,7 +132,7 @@ impl DesktopPreferences {
         let Some(base) = std::env::var_os("LOCALAPPDATA") else {
             return Self::default();
         };
-        let root = PathBuf::from(base).join("com.monocode.desktop");
+        let root = PathBuf::from(base).join("com.pulsecode.desktop");
         Self::load_webview2_from(&root)
     }
 

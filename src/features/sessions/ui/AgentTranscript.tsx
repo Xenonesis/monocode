@@ -64,6 +64,7 @@ import { ArtifactCard } from "../../artifacts/ui/ArtifactCard";
 import { artifactCards } from "../../artifacts/artifacts";
 
 import { TerminalSpinner } from "./TerminalSpinner";
+import { ThoughtLine } from "../../../shared/ui/ThoughtLine";
 import { Popover } from "../../../shared/ui/Popover";
 import { ProjectMascot } from "../../projects/ui/ProjectMascot";
 import { PixelMascot } from "../../projects/ui/PixelMascot";
@@ -1884,9 +1885,20 @@ function InitialThinking({
 }) {
   return (
     <div
-      className={`min-w-0 pt-3 pb-1 font-sans text-sm text-content/50 ${embedded ? "" : "px-4"}`}
+      className={`min-w-0 pt-3 pb-1 font-sans text-content/70 ${embedded ? "" : "px-4"}`}
     >
-      {live ? <Shimmer duration={1.6}>Thinking…</Shimmer> : "Thinking…"}
+      <ThoughtLine
+        working={live}
+        label="Thinking…"
+        doneLabel="Thought for"
+        glyph="pulsecode"
+        collapsible={false}
+        showTimer={live}
+        fontSize={13.5}
+        breathPeriod={1.6}
+        breathDepth={0.4}
+        settleDuration={350}
+      />
     </div>
   );
 }
@@ -4403,68 +4415,54 @@ function ActivityThinkingRow({
   bare?: boolean;
   onOpenFile?: (path: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const text = proseSummary(block.text) || "Thinking";
-  // In a group the rail is the bullet, so there is nothing to breathe while
-  // reasoning streams in — the line itself does.
-  const pulse = block.streaming ? "zen-thinking-pulse" : "";
-  const icon = bare ? null : (
-    <Minus
-      className={`size-3.5 shrink-0 text-content/40 ${pulse}`}
-      strokeWidth={1.75}
-    />
-  );
-  const label = (
-    <span
-      className={`min-w-0 flex-1 truncate font-sans text-sm text-content/50 ${
-        bare ? pulse : ""
-      }`}
-    >
-      {text}
-    </span>
-  );
+  const streaming = Boolean(block.streaming);
 
   if (!expandable) {
     return (
       <div
         aria-label={`Thinking: ${text}`}
-        className="flex min-w-0 items-center gap-1.5 py-1"
+        className="min-w-0 py-1 text-content/60"
       >
-        {icon}
-        {label}
+        <ThoughtLine
+          working={streaming}
+          label={text}
+          doneLabel={text}
+          glyph={bare ? "none" : "pulsecode"}
+          collapsible={false}
+          showTimer={streaming}
+          fontSize={13.5}
+          breathPeriod={1.6}
+          breathDepth={0.38}
+          settleDuration={350}
+        />
       </div>
     );
   }
 
   return (
-    <div className="flex min-w-0 flex-col">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-label={open ? "Hide thinking" : `Show thinking: ${text}`}
-        onClick={() => setOpen((value) => !value)}
-        className="group flex min-w-0 items-center gap-1.5 py-1 text-left"
+    <div className="min-w-0 py-1 text-content/60">
+      <ThoughtLine
+        working={streaming}
+        label={text}
+        doneLabel={text}
+        glyph={bare ? "none" : "pulsecode"}
+        collapsible
+        defaultOpen={false}
+        collapseOnSettle
+        showTimer={streaming}
+        fontSize={13.5}
+        breathPeriod={1.6}
+        breathDepth={0.38}
+        settleDuration={350}
       >
-        {icon}
-        <span
-          className={`min-w-0 flex-1 truncate font-sans text-sm text-content/50 transition-colors duration-200 group-hover:text-content/75 ${
-            bare ? pulse : ""
-          }`}
-        >
-          {/* Open, the body starts with the paragraph the summary came from. */}
-          {open ? "Thinking" : text}
-        </span>
-      </button>
-      {open ? (
-        <div className={`min-w-0 pb-2 ${bare ? "" : "pl-5"}`}>
-          <AgentMarkdown
-            className="agent-reasoning"
-            text={block.text}
-            cwd={cwd}
-            onOpenFile={onOpenFile}
-          />
-        </div>
-      ) : null}
+        <AgentMarkdown
+          className="agent-reasoning"
+          text={block.text}
+          cwd={cwd}
+          onOpenFile={onOpenFile}
+        />
+      </ThoughtLine>
     </div>
   );
 }
@@ -4686,7 +4684,7 @@ function MonoCodeCallRow({
         <button
           type="button"
           aria-expanded={errorOpen}
-          aria-label={`${errorOpen ? "Hide" : "Show"} error details for MonoCode: ${call.label}`}
+          aria-label={`${errorOpen ? "Hide" : "Show"} error details for PulseCode: ${call.label}`}
           onClick={() => setErrorOpen((value) => !value)}
           className="flex w-full min-w-0 items-center gap-1.5 py-1 text-left"
         >

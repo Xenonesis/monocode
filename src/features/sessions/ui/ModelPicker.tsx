@@ -948,6 +948,7 @@ export function ModelPicker({
               key={submenu.setting.id}
               anchor={activeRow}
               side="right"
+              align={side === "top" ? "end" : "start"}
               gap={SUBMENU_OVERLAP}
               width={SETTING_MENU_WIDTH}
               layer={LAYER.submenu}
@@ -997,6 +998,7 @@ export function ModelPicker({
           {showSubmenu && submenu.kind === "models" ? (
             <ModelFlyout
               anchor={activeRow}
+              align={side === "top" ? "end" : "start"}
               autoFocusSearch
               harnesses={pickerHarnesses}
               tab={visibleTab}
@@ -1472,6 +1474,7 @@ function SelectPill({
 function ModelFlyout({
   anchor,
   side = "right",
+  align = "start",
   autoFocusSearch = false,
   onDismiss,
   harnesses,
@@ -1490,6 +1493,7 @@ function ModelFlyout({
 }: {
   anchor: HTMLButtonElement | { current: HTMLButtonElement | null };
   side?: "right" | "top" | "bottom";
+  align?: "start" | "end";
   autoFocusSearch?: boolean;
   onDismiss?: (reason: "outside" | "escape") => void;
   harnesses: HarnessId[];
@@ -1556,6 +1560,7 @@ function ModelFlyout({
     <Popover
       anchor={anchor}
       side={side}
+      align={align}
       gap={side === "right" ? SUBMENU_OVERLAP : undefined}
       width={MODEL_MENU_WIDTH}
       minHeight={MODEL_MENU_FRAME_HEIGHT}

@@ -74,7 +74,7 @@ under a fresh ID instead would queue a second worker.
 Tasks run inside the MonoCode app, not in this process. Exiting this CLI, or a
 failure here, never cancels a task that was already accepted.
 
-MonoCode sets MONOCODE_CONTROL_ENDPOINT and MONOCODE_CONTROL_TOKEN for the lead
+MonoCode sets PULSECODE_CONTROL_ENDPOINT and PULSECODE_CONTROL_TOKEN for the lead
 agent's process only. They are already in your environment; never print them.
 "#;
 
@@ -393,14 +393,14 @@ fn sent(error: impl Into<String>) -> Failure {
 
 fn send(action: &str, input: &Value, request_id: &str, app_mode: bool) -> Result<Value, Failure> {
     let endpoint_key = if app_mode {
-        "MONOCODE_APP_ENDPOINT"
+        "PULSECODE_APP_ENDPOINT"
     } else {
-        "MONOCODE_CONTROL_ENDPOINT"
+        "PULSECODE_CONTROL_ENDPOINT"
     };
     let token_key = if app_mode {
-        "MONOCODE_APP_TOKEN"
+        "PULSECODE_APP_TOKEN"
     } else {
-        "MONOCODE_CONTROL_TOKEN"
+        "PULSECODE_CONTROL_TOKEN"
     };
     let endpoint = std::env::var(endpoint_key).map_err(|_| {
         unsent(if app_mode {

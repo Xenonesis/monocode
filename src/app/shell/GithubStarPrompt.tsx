@@ -6,8 +6,8 @@ import {
 } from "../../features/inbox/model/githubTasks";
 import { Loader, Star, X } from "../../shared/ui/icons";
 
-const MONOCODE_GITHUB_URL = "https://github.com/hardbeat920/monocode";
-const DISMISSED_STORAGE_KEY = "monocode.githubStarPrompt.dismissed.v1";
+const PULSECODE_GITHUB_URL = "https://github.com/hardbeat920/monocode";
+const DISMISSED_STORAGE_KEY = "pulsecode.githubStarPrompt.dismissed.v1";
 
 type PromptSnapshot = "loading" | "visible" | "starring" | "hidden";
 
@@ -80,7 +80,7 @@ function starFromPrompt(): Promise<void> {
     .then(() => setPromptSnapshot("hidden"))
     .catch(async () => {
       setPromptSnapshot("visible");
-      await openUrl(MONOCODE_GITHUB_URL).catch(() => undefined);
+      await openUrl(PULSECODE_GITHUB_URL).catch(() => undefined);
     })
     .finally(() => {
       starRequest = null;
@@ -121,7 +121,7 @@ export function GithubStarPrompt() {
     <div data-github-star-prompt className="relative mb-1 h-8 w-full">
       <button
         type="button"
-        aria-label="Star MonoCode on GitHub"
+        aria-label="Star PulseCode on GitHub"
         aria-busy={busy}
         disabled={busy}
         onClick={() => void starFromPrompt()}

@@ -10,8 +10,8 @@ use std::sync::{
 };
 use std::time::Duration;
 
-const ADDRESS: &str = "MONOCODE_SSH_ASKPASS_ADDRESS";
-const SECRET: &str = "MONOCODE_SSH_ASKPASS_SECRET";
+const ADDRESS: &str = "PULSECODE_SSH_ASKPASS_ADDRESS";
+const SECRET: &str = "PULSECODE_SSH_ASKPASS_SECRET";
 
 #[derive(Serialize, Deserialize)]
 struct Request {

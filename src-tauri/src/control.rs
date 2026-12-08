@@ -464,21 +464,21 @@ pub fn window_closed(app: &AppHandle, label: &str) {
 }
 
 pub fn configure_child(app: &AppHandle, session_id: &str, cmd: &mut Command) {
-    cmd.env_remove("MONOCODE_CONTROL_ENDPOINT")
-        .env_remove("MONOCODE_CONTROL_TOKEN")
-        .env_remove("MONOCODE_APP_ENDPOINT")
-        .env_remove("MONOCODE_APP_TOKEN");
+    cmd.env_remove("PULSECODE_CONTROL_ENDPOINT")
+        .env_remove("PULSECODE_CONTROL_TOKEN")
+        .env_remove("PULSECODE_APP_ENDPOINT")
+        .env_remove("PULSECODE_APP_TOKEN");
     let Some(host) = app.try_state::<ControlHost>() else {
         return;
     };
     if let Ok(inner) = host.inner.lock() {
         if let Some(grant) = inner.grants.get(session_id) {
-            cmd.env("MONOCODE_CONTROL_ENDPOINT", &host.endpoint)
-                .env("MONOCODE_CONTROL_TOKEN", &grant.token);
+            cmd.env("PULSECODE_CONTROL_ENDPOINT", &host.endpoint)
+                .env("PULSECODE_CONTROL_TOKEN", &grant.token);
         }
         if let Some(grant) = inner.app_grants.get(session_id) {
-            cmd.env("MONOCODE_APP_ENDPOINT", &host.endpoint)
-                .env("MONOCODE_APP_TOKEN", &grant.token);
+            cmd.env("PULSECODE_APP_ENDPOINT", &host.endpoint)
+                .env("PULSECODE_APP_TOKEN", &grant.token);
         }
         if let Some(scratch) = inner.scratch.get(session_id) {
             configure_worker_scratch(cmd, scratch);

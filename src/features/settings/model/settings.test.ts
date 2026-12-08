@@ -52,21 +52,21 @@ import {
 } from "./settings";
 import { IS_MAC, MOD, SHIFT } from "../../../platform/tauri/platform";
 
-const KEY = "monocode.composerRunner";
-const MODEL_CONTROLS_KEY = "monocode.modelControls";
-const LEGACY_EFFORT_VISIBLE_KEY = "monocode.composerEffortVisible";
-const NOTES_KEY = "monocode.notesEnabled";
-const KEYBINDING_OVERRIDES_KEY = "monocode.keybindingOverrides";
-const QUICK_COMPOSER_SHORTCUT_KEY = "monocode.quickComposerShortcut";
-const LIVE_AGENTS_KEY = "monocode.liveAgentsEnabled";
-const GRID_ARCADE_KEY = "monocode.gridArcadeEnabled";
-const DIFF_VIEWER_KEY = "monocode.diffViewer";
-const FORMAT_ON_SAVE_KEY = "monocode.formatOnSave";
-const AUTOSAVE_KEY = "monocode.autosave";
-const FILE_TAB_MODE_KEY = "monocode.fileTabMode";
-const FOLLOW_UP_BEHAVIOR_KEY = "monocode.followUpBehavior";
-const TAB_ANIMATIONS_KEY = "monocode.tabAnimationsEnabled";
-const COLLAPSED_PROJECT_RAIL_MODE_KEY = "monocode.collapsedProjectRailMode";
+const KEY = "pulsecode.composerRunner";
+const MODEL_CONTROLS_KEY = "pulsecode.modelControls";
+const LEGACY_EFFORT_VISIBLE_KEY = "pulsecode.composerEffortVisible";
+const NOTES_KEY = "pulsecode.notesEnabled";
+const KEYBINDING_OVERRIDES_KEY = "pulsecode.keybindingOverrides";
+const QUICK_COMPOSER_SHORTCUT_KEY = "pulsecode.quickComposerShortcut";
+const LIVE_AGENTS_KEY = "pulsecode.liveAgentsEnabled";
+const GRID_ARCADE_KEY = "pulsecode.gridArcadeEnabled";
+const DIFF_VIEWER_KEY = "pulsecode.diffViewer";
+const FORMAT_ON_SAVE_KEY = "pulsecode.formatOnSave";
+const AUTOSAVE_KEY = "pulsecode.autosave";
+const FILE_TAB_MODE_KEY = "pulsecode.fileTabMode";
+const FOLLOW_UP_BEHAVIOR_KEY = "pulsecode.followUpBehavior";
+const TAB_ANIMATIONS_KEY = "pulsecode.tabAnimationsEnabled";
+const COLLAPSED_PROJECT_RAIL_MODE_KEY = "pulsecode.collapsedProjectRailMode";
 
 describe("follow-up behavior setting", () => {
   beforeEach(mockLocalStorage);

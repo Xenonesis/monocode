@@ -163,6 +163,7 @@ import {
   assertWorktreeFilesClosed,
   createOrchestrationWorktree,
   createWorktree,
+  createWorktreeNonInteractive,
   detachSessionWorktree,
   checkWorktreeRemoval,
   listWorktrees,
@@ -178,6 +179,26 @@ import {
   worktreeSessionIds,
   type Worktree,
 } from "../features/source-control/model/worktrees";
+import {
+  boardCardBranchName,
+  linkBoardStateSession,
+  type BoardCard,
+  type BoardLiveSessionInfo,
+} from "../features/inbox/model/kanbanBoard";
+import { hasPendingApproval } from "../features/sessions/model/session";
+import {
+  deriveRaceEntryStatus,
+  planWinnerSelection,
+  pruneRaceLosers,
+  raceBranchName,
+  type RaceCandidateTarget,
+  type RaceEntry,
+  type RaceGroup,
+} from "../features/sessions/model/abRace";
+import { RaceCompareBar } from "../features/sessions/ui/RaceCompareBar";
+import { gitDiffStats } from "../platform/tauri/fs";
+import { WorktreeHookStatusBanner } from "../features/source-control/ui/WorktreeHookStatusBanner";
+import { WorktreeHookTrustDialog } from "../features/source-control/ui/WorktreeHookTrustDialog";
 import { UsageFooter } from "./shell/UsageFooter";
 import { useProjectBranches } from "../features/source-control/hooks/useProjectBranches";
 import { useInboxActivity } from "../features/inbox/hooks/useInboxUnseen";
@@ -206,6 +227,7 @@ import {
   loadProjectSidebarTab,
   saveProjectSidebarTab,
 } from "../features/settings/model/projectSidebarTab";
+import { killPty } from "../platform/tauri/pty";
 import { HAS_NATIVE_GLASS, IS_MAC } from "../platform/tauri/platform";
 import {
   applyUiScale,
@@ -591,6 +613,16 @@ import {
   setWindowFocused,
 } from "../features/notifications/model/notifications";
 import { useInputNotifications } from "../features/notifications/hooks/useInputNotifications";
+import {
+  attentionTabsById,
+  buildAttentionQueue,
+  type AttentionTarget,
+} from "../features/notifications/model/attentionQueue";
+import { AttentionQueueModal } from "../features/notifications/ui/AttentionQueueModal";
+import {
+  getFailedPrChecksSnapshots,
+  subscribeFailedPrChecks,
+} from "../features/inbox/model/githubPrChecks";
 import { archiveFocusedSession } from "../features/sessions/model/archiveShortcut";
 import {
   adjacentItemId,
@@ -1058,7 +1090,7 @@ const NO_TITLE_TABS: [] = [];
 
 /** Native sheet. `window.confirm` is swallowed when a macOS menu accelerator fires. */
 function confirmDiscardUnsaved(message: string): Promise<boolean> {
-  return ask(message, { title: "MonoCode", kind: "warning" });
+  return ask(message, { title: "PulseCode", kind: "warning" });
 }
 
 function titleTabsEqual(a: TitleTab[], b: TitleTab[]): boolean {
@@ -1081,6 +1113,7 @@ function titleTabsEqual(a: TitleTab[], b: TitleTab[]): boolean {
       tab.busyHarnesses.join("\u0000") === other.busyHarnesses.join("\u0000") &&
       (tab.doneHarnesses ?? []).join("\u0000") ===
         (other.doneHarnesses ?? []).join("\u0000") &&
+      tab.attention === other.attention &&
       tab.files.join("\u0000") === other.files.join("\u0000") &&
       tab.multiPane === other.multiPane &&
       tab.fileFocused === other.fileFocused &&
@@ -2417,6 +2450,35 @@ function Workspace({
   const [reminderNoticesHeight, setReminderNoticesHeight] = useState(0);
   const [harnessUpdateHeight, setHarnessUpdateHeight] = useState(0);
   const [newLayoutNoticeHeight, setNewLayoutNoticeHeight] = useState(0);
+  const [attentionQueueOpen, setAttentionQueueOpen] = useState(false);
+  const failedPrChecks = useSyncExternalStore(
+    subscribeFailedPrChecks,
+    getFailedPrChecksSnapshots,
+    getFailedPrChecksSnapshots,
+  );
+  const attentionQueue = useMemo(
+    () =>
+      buildAttentionQueue({
+        sessions: promptableSessions,
+        tabs,
+        unseenFinishedIds,
+        failedPrChecks,
+      }),
+    [promptableSessions, tabs, unseenFinishedIds, failedPrChecks],
+  );
+  const attentionTabs = useMemo(
+    () => attentionTabsById(attentionQueue),
+    [attentionQueue],
+  );
+  const attentionHasUrgent = useMemo(
+    () =>
+      attentionQueue.some(
+        (item) =>
+          item.priority === "awaiting_approval" ||
+          item.priority === "awaiting_question",
+      ),
+    [attentionQueue],
+  );
   // The footer's slot for the resource pressure chip. Monitoring continues
   // while the footer is hidden.
   const [pressureChipHost, setPressureChipHost] =
@@ -2966,7 +3028,7 @@ function Workspace({
     if (!document) {
       void message(
         "Release notes for this version are not available in this build.",
-        { title: "MonoCode" },
+        { title: "PulseCode" },
       );
       return;
     }
@@ -3105,6 +3167,99 @@ function Workspace({
       projectCwd,
     ],
   );
+
+  const onStartBoardAgent = useCallback(
+    async (card: BoardCard, options: { useWorktree: boolean }) => {
+      const baseCwd =
+        card.projectPath || active?.cwd || sessionDefaults?.cwd || projectCwd;
+      let worktreeCwd: string | undefined;
+      let branch: string | undefined;
+
+      if (options.useWorktree && baseCwd && baseCwd !== "~") {
+        try {
+          const tree = await createWorktree(
+            baseCwd,
+            boardCardBranchName(card),
+            "HEAD",
+            false,
+          );
+          worktreeCwd = tree.path;
+          branch = tree.branch ?? undefined;
+        } catch {
+          // Graceful fallback to project dir if worktree creation fails or repo is not git.
+        }
+      }
+
+      const sessionCwd = worktreeCwd || baseCwd;
+      setInboxViewOpen(false);
+      setNotesViewOpen(false);
+      setAutomationsViewOpen(false);
+      setSidebarTab("sessions", baseCwd);
+
+      let session = newDefaultSession(baseCwd, sessionDefaults?.runtimeMode);
+      if (card.kind === "inbox" && card.inboxItem) {
+        const item = card.inboxItem;
+        const description = await inboxTrackerDescription(item);
+        const linkedWorkItem = linkedWorkItemFromInboxItem(item);
+        session = {
+          ...session,
+          title: `${card.refLabel} ${item.title}`,
+          inboxCard: inboxComposerCard(item, description),
+          ...(linkedWorkItem ? { linkedWorkItem } : {}),
+        };
+      } else if (card.kind === "note" && card.note) {
+        const note = card.note;
+        session = {
+          ...session,
+          ...(note.title.trim() ? { title: note.title.trim() } : {}),
+          noteCard: {
+            id: note.id,
+            slug: note.slug,
+            title: note.title,
+            body: note.body,
+            ...(note.sourceCwd ? { sourceCwd: note.sourceCwd } : {}),
+          },
+        };
+      }
+
+      if (worktreeCwd) {
+        session = {
+          ...session,
+          cwd: sessionCwd,
+          worktreeCwd,
+          ...(branch ? { branch } : {}),
+        };
+      }
+
+      const tab = newTab(session.id);
+      setSessions((prev) => [...prev, session]);
+      appendTab(tab, baseCwd);
+      setActiveTabId(tab.id);
+      setComposerFocused(true);
+
+      void linkBoardStateSession({
+        itemKey: card.itemKey,
+        source: card.source,
+        projectId: card.projectPath ?? baseCwd,
+        boardColumn: "agent_working",
+        sessionId: session.id,
+        worktreeCwd,
+      }).catch(() => {});
+    },
+    [
+      active?.cwd,
+      appendTab,
+      projectCwd,
+      sessionDefaults?.cwd,
+      sessionDefaults?.runtimeMode,
+    ],
+  );
+
+  const onOpenBoardNote = useCallback(() => {
+    setInboxViewOpen(false);
+    setAutomationsViewOpen(false);
+    setNotesViewOpen(true);
+  }, []);
 
   useEffect(() => {
     const onAdd = (event: Event) => {
@@ -3534,6 +3689,7 @@ function Workspace({
           rememberRemoteSession(sessionId);
           rememberRemotePendingWorktree(sessionId);
         }
+        for (const file of terminals) void killPty(file.id);
         setDirtyFiles((prev) => {
           const updated = new Set(prev);
           for (const file of closingFiles) updated.delete(file.id);
@@ -3633,6 +3789,7 @@ function Workspace({
           rememberRemoteSession(sessionId);
           rememberRemotePendingWorktree(sessionId);
         }
+        for (const file of terminals) void killPty(file.id);
         setDirtyFiles((prev) => {
           const next = new Set(prev);
           for (const file of closingFiles) next.delete(file.id);
@@ -3692,6 +3849,7 @@ function Workspace({
         isFilesystemTab(file) && dirtyFilesRef.current.has(fileId);
 
       const finishClose = () => {
+        if (file.terminal) void killPty(fileId);
         const files = pane.files.filter((entry) => entry.id !== fileId);
         let nextFocus = tab.focusedId;
         let nextLayout = tab.layout;
@@ -3828,6 +3986,7 @@ function Workspace({
     const terminals = closingFiles.filter((file) => file.terminal);
 
     const finishClose = () => {
+      for (const terminal of terminals) void killPty(terminal.id);
       setTabs((prev) =>
         prev.map((entry) => {
           if (entry.id !== tab.id) return entry;
@@ -5849,7 +6008,7 @@ function Workspace({
           } catch (error) {
             void message(
               `The session was deleted. Its worktree was kept.\n\n${String(error)}\n\nYou can manage it in Settings → Worktrees.`,
-              { title: "MonoCode", kind: "warning" },
+              { title: "PulseCode", kind: "warning" },
             );
           }
         }
@@ -5858,7 +6017,7 @@ function Workspace({
         if (origin === "cli") throw error;
         const detail = error instanceof Error ? error.message : String(error);
         void message(`Could not ${mode} this conversation.\n\n${detail}`, {
-          title: "MonoCode",
+          title: "PulseCode",
           kind: "error",
         });
         return false;
@@ -5894,7 +6053,7 @@ function Workspace({
         void message(
           `Could not unarchive this conversation.\n\n${String(error)}`,
           {
-            title: "MonoCode",
+            title: "PulseCode",
             kind: "error",
           },
         );
@@ -6024,7 +6183,7 @@ function Workspace({
           void refreshHistory(sidebarCwd);
           void message(
             `Could not update this conversation's GitHub link.\n\n${String(error)}`,
-            { title: "MonoCode", kind: "error" },
+            { title: "PulseCode", kind: "error" },
           );
         },
       );
@@ -6075,7 +6234,7 @@ function Workspace({
       const { name } = monoLook(mono);
       const confirmed = await ask(
         `Delete ${name}? Its conversation will be deleted and its habits stop. This can’t be undone.`,
-        { title: "MonoCode", kind: "warning" },
+        { title: "PulseCode", kind: "warning" },
       );
       if (!confirmed) return;
       if (mono.sessionId) {
@@ -7362,7 +7521,7 @@ function Workspace({
         !current.blocks.some((block) => block.role === "user" && !block.draft);
       const promptText = operatorCommand.matched
         ? operatorCommand.text.trim() ||
-          "Explain what you can do in MonoCode with the app CLI."
+          "Explain what you can do in PulseCode with the app CLI."
         : submittedText;
       const rawCommand =
         !operatorCommand.matched &&
@@ -9901,6 +10060,248 @@ function Workspace({
     },
     [onSubmit, openSessionBeside],
   );
+
+  const [raceGroups, setRaceGroups] = useState<RaceGroup[]>([]);
+
+  const raceGroupsWithStatus = useMemo(
+    () =>
+      raceGroups.map((group) => ({
+        ...group,
+        entries: group.entries.map((entry) => {
+          const session = sessions.find((s) => s.id === entry.sessionId);
+          return {
+            ...entry,
+            status: deriveRaceEntryStatus(session, entry.status),
+          };
+        }),
+      })),
+    [raceGroups, sessions],
+  );
+
+  useEffect(() => {
+    const activeEntries = raceGroupsWithStatus.flatMap((group) =>
+      group.winnerSessionId ? [] : group.entries,
+    );
+    if (activeEntries.length === 0) return;
+
+    let cancelled = false;
+    const refreshStats = async () => {
+      const updates = await Promise.all(
+        activeEntries.map(async (entry) => {
+          if (!entry.worktreeCwd) return null;
+          try {
+            const stats = await gitDiffStats(entry.worktreeCwd);
+            return { sessionId: entry.sessionId, stats };
+          } catch {
+            return null;
+          }
+        }),
+      );
+      if (cancelled) return;
+      setRaceGroups((prev) =>
+        prev.map((group) => ({
+          ...group,
+          entries: group.entries.map((entry) => {
+            const hit = updates.find((u) => u?.sessionId === entry.sessionId);
+            return hit ? { ...entry, diffStats: hit.stats } : entry;
+          }),
+        })),
+      );
+    };
+
+    void refreshStats();
+    const anyRunning = activeEntries.some((e) => e.status === "running");
+    if (!anyRunning) return;
+    const timer = window.setInterval(() => void refreshStats(), 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [raceGroupsWithStatus]);
+
+  const onStartRace = useCallback(
+    async (
+      sourceId: string,
+      prompt: string,
+      targets: RaceCandidateTarget[],
+    ) => {
+      const source = sessionsRef.current.find((s) => s.id === sourceId);
+      if (!source || targets.length < 2) return;
+      const raceId = crypto.randomUUID();
+      const baseCwd = source.cwd;
+
+      const prepared = await Promise.all(
+        targets.map(async (target, index) => {
+          const branch = raceBranchName(raceId, target.harness, index);
+          let worktreeCwd = baseCwd;
+          let actualBranch = branch;
+          let errorMessage: string | undefined;
+          try {
+            const tree = await createWorktree(baseCwd, branch, "HEAD", false);
+            worktreeCwd = tree.path;
+            actualBranch = tree.branch ?? branch;
+          } catch (error) {
+            errorMessage =
+              error instanceof Error ? error.message : String(error);
+          }
+          const session = {
+            ...newSession(
+              target.harness,
+              baseCwd,
+              target.model,
+              source.runtimeMode,
+            ),
+            worktreeCwd: worktreeCwd !== baseCwd ? worktreeCwd : undefined,
+            branch: worktreeCwd !== baseCwd ? actualBranch : source.branch,
+            modelSettings: mergeModelSettings(
+              resolveModel(target.harness, target.model),
+              target.modelSettings ?? {},
+            ),
+            title: formatSessionTitle(target.harness, `Race · ${prompt.slice(0, 32)}`),
+          };
+          const entry: RaceEntry = {
+            sessionId: session.id,
+            harness: target.harness,
+            model: target.model,
+            worktreeCwd,
+            branch: actualBranch,
+            status: errorMessage && worktreeCwd === baseCwd ? "error" : "running",
+            errorMessage,
+          };
+          return { session, entry };
+        }),
+      );
+
+      const newSessions = prepared.map((p) => p.session);
+      setSessions((prev) => [...prev, ...newSessions]);
+
+      const tab = tabsRef.current.find((t) =>
+        leafIds(t.layout).includes(sourceId),
+      );
+      const targetTabId = tab?.id ?? activeTabIdRef.current;
+
+      if (tab) {
+        let nextLayout = tab.layout;
+        let anchorId = sourceId;
+        for (const s of newSessions) {
+          nextLayout = splitPane(nextLayout, anchorId, "right", s.id);
+          anchorId = s.id;
+        }
+        const nextTabs = tabsRef.current.map((entry) =>
+          entry.id === tab.id
+            ? {
+                ...entry,
+                layout: nextLayout,
+                focusedId: newSessions[0]?.id ?? sourceId,
+                diffFocused: false,
+              }
+            : entry,
+        );
+        tabsRef.current = nextTabs;
+        setTabs(nextTabs);
+      }
+
+      if (targetTabId) {
+        setRaceGroups((prev) => [
+          ...prev,
+          {
+            raceId,
+            tabId: targetTabId,
+            baseCwd,
+            prompt,
+            createdAt: Date.now(),
+            entries: prepared.map((p) => p.entry),
+          },
+        ]);
+      }
+
+      for (const { session, entry } of prepared) {
+        if (entry.status !== "error") {
+          onSubmit(session.id, prompt, []);
+        }
+      }
+    },
+    [onSubmit],
+  );
+
+  const onFocusRaceSession = useCallback((sessionId: string) => {
+    setTabs((prev) =>
+      prev.map((t) =>
+        leafIds(t.layout).includes(sessionId)
+          ? { ...t, focusedId: sessionId, diffFocused: false }
+          : t,
+      ),
+    );
+  }, []);
+
+  const onPickRaceWinner = useCallback(
+    async (
+      raceId: string,
+      winnerSessionId: string,
+      options: { forceDirty: boolean },
+    ) => {
+      const group = raceGroupsWithStatus.find((g) => g.raceId === raceId);
+      if (!group) return;
+      const plan = planWinnerSelection(group, winnerSessionId);
+      if (!plan) return;
+
+      const dirtyByWorktree: Record<string, boolean> = {};
+      if (!options.forceDirty) {
+        await Promise.all(
+          plan.losers.map(async (loser) => {
+            if (!loser.worktreeCwd || loser.worktreeCwd === group.baseCwd) {
+              return;
+            }
+            try {
+              const stats = await gitDiffStats(loser.worktreeCwd);
+              if (stats.files > 0) dirtyByWorktree[loser.worktreeCwd] = true;
+            } catch {
+              // Ignore stat error; removeWorktree will still validate cleanly.
+            }
+          }),
+        );
+      }
+
+      const outcomes = await pruneRaceLosers({
+        baseCwd: group.baseCwd,
+        winnerSessionId,
+        entries: group.entries,
+        dirtyByWorktree,
+        forceDirty: options.forceDirty,
+        removeWorktreeFn: removeWorktree,
+      });
+
+      const removedLoserIds = new Set(
+        outcomes
+          .filter((o) => o.outcome === "removed")
+          .map((o) => o.sessionId),
+      );
+      setTabs((prev) =>
+        prev.map((t) => {
+          if (t.id !== group.tabId) return t;
+          let updated: typeof t | null = t;
+          for (const loserId of removedLoserIds) {
+            if (!updated) break;
+            updated = closeLeaf(updated, loserId) ?? updated;
+          }
+          return updated
+            ? { ...updated, focusedId: winnerSessionId, diffFocused: false }
+            : t;
+        }),
+      );
+
+      setRaceGroups((prev) =>
+        prev.map((g) =>
+          g.raceId === raceId ? { ...g, winnerSessionId } : g,
+        ),
+      );
+    },
+    [raceGroupsWithStatus],
+  );
+
+  const onDismissRace = useCallback((raceId: string) => {
+    setRaceGroups((prev) => prev.filter((g) => g.raceId !== raceId));
+  }, []);
   const updateBtwThread = useCallback(
     (
       sessionId: string,
@@ -11257,7 +11658,7 @@ function Workspace({
           source.orchestrationLeadId ||
           orchestrator.run(source.id)
         )
-          throw new Error("This session cannot use the MonoCode app CLI");
+          throw new Error("This session cannot use the PulseCode app CLI");
         const key = `${source.id}:${payload.requestId}`;
         const signature = JSON.stringify([payload.action, payload.input]);
         const previous = appReceipts.current.get(key);
@@ -11618,7 +12019,7 @@ function Workspace({
             },
             worktrees: (cwd) => listWorktrees(cwd),
             createWorktree: (cwd, branch, base, existing) =>
-              createWorktree(cwd, branch, base, existing),
+              createWorktreeNonInteractive(cwd, branch, base, existing),
             notes: () => invoke("notes_list"),
             note: (id) => invoke("notes_get", { id }),
             saveNote: async (note) => {
@@ -11920,9 +12321,10 @@ function Workspace({
 
   const orderedTitleTabs: TitleTab[] = orderByIds(
     [
-      ...deckProjectTabs.map((tab) =>
-        toTitleTab(tab, sessions, dirtyFiles, unseenFinishedIds),
-      ),
+      ...deckProjectTabs.map((tab) => ({
+        ...toTitleTab(tab, sessions, dirtyFiles, unseenFinishedIds),
+        attention: attentionTabs.get(tab.id),
+      })),
       ...(insetLayout
         ? openAppViews
             .filter((view) => view !== "notes" || notesEnabled)
@@ -12076,6 +12478,22 @@ function Workspace({
     () => ciRepairSessions(history, sessions),
     [history, sessions],
   );
+  const boardLiveSessions = useMemo<BoardLiveSessionInfo[]>(
+    () =>
+      sessions
+        .filter((session) => !session.inboxAsk && !session.ephemeral)
+        .map((session) => ({
+          id: session.id,
+          title: session.title,
+          cwd: session.cwd,
+          worktreeCwd: session.worktreeCwd,
+          branch: session.branch,
+          turnStatus: session.busy ? "running" : "idle",
+          pendingPermissionsCount: hasPendingApproval(session.blocks) ? 1 : 0,
+          pendingQuestionsCount: session.pendingQuestion != null ? 1 : 0,
+        })),
+    [sessions],
+  );
   const openProjectSessionRows = useMemo(
     () =>
       sessions
@@ -12213,6 +12631,28 @@ function Workspace({
       setInboxViewOpen(true);
     });
   }, []);
+
+  const onToggleAttentionQueue = useCallback(() => {
+    setAttentionQueueOpen((open) => !open);
+  }, []);
+
+  const onSelectAttentionTarget = useCallback(
+    (target: AttentionTarget) => {
+      setAttentionQueueOpen(false);
+      setFilePickerOpen(false);
+      setSettingsOpen(false);
+      if (target.kind === "ci_pr") {
+        onOpenInbox();
+        return;
+      }
+      setSearchViewOpen(false);
+      setInboxViewOpen(false);
+      setNotesViewOpen(false);
+      setAutomationsViewOpen(false);
+      onOpenApprovalSession(target.sessionId);
+    },
+    [onOpenApprovalSession, onOpenInbox],
+  );
 
   const onOpenLinkedWorkItem = useCallback(
     (item: LinkedWorkItem, sessionId: string) => {
@@ -12888,6 +13328,7 @@ function Workspace({
     onReload,
     onFindInProject,
     onOpenSearch,
+    onToggleAttentionQueue,
     onOpenInbox,
     onOpenNotes,
     pickProject,
@@ -12920,6 +13361,7 @@ function Workspace({
     onReload,
     onFindInProject,
     onOpenSearch,
+    onToggleAttentionQueue,
     onOpenInbox,
     onOpenNotes,
     pickProject,
@@ -13149,6 +13591,8 @@ function Workspace({
           run("open_command_palette", a.onOpenCommandPalette);
         else if (shortcut === "View: Reload") run("reload", a.onReload);
         else if (shortcut === "App: Search") run("open_search", a.onOpenSearch);
+        else if (shortcut === "App: Attention Queue")
+          run("attention_queue", a.onToggleAttentionQueue);
         else if (shortcut === "App: Settings")
           run("open_settings", () => a.openSettings());
         else if (shortcut === "App: Find in Files")
@@ -13524,6 +13968,7 @@ function Workspace({
     onOpenPlan,
     onBuildPlan,
     onSecondOpinion,
+    onStartRace,
     onHandoff,
     onBtwSubmit,
     onBtwRetry,
@@ -14000,6 +14445,9 @@ function Workspace({
       onPinFile={onPinFile}
       recents={recents}
       onSelectProject={onSelectProject}
+      attentionCount={attentionQueue.length}
+      attentionHasUrgent={attentionHasUrgent}
+      onOpenAttentionQueue={onToggleAttentionQueue}
     />
   );
 
@@ -14342,6 +14790,20 @@ function Workspace({
                                     }
                                   >
                                     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+                                      {(() => {
+                                        const tabRace = raceGroupsWithStatus.find(
+                                          (g) => g.tabId === tab.id,
+                                        );
+                                        return tabRace ? (
+                                          <RaceCompareBar
+                                            group={tabRace}
+                                            focusedSessionId={tab.focusedId}
+                                            onFocusSession={onFocusRaceSession}
+                                            onPickWinner={onPickRaceWinner}
+                                            onDismiss={onDismissRace}
+                                          />
+                                        ) : null;
+                                      })()}
                                       <PaneTree
                                         {...sessionPaneProps}
                                         visible={
@@ -14586,6 +15048,9 @@ function Workspace({
                         onAskRestart={onRestartInboxAsk}
                         onAskMount={setInboxAskPortal}
                         sessions={inboxRelatedSessions}
+                        liveSessions={boardLiveSessions}
+                        onStartBoardAgent={onStartBoardAgent}
+                        onOpenNote={onOpenBoardNote}
                         repairSessions={repairSessions}
                         onRepairChecks={onRepairChecks}
                         onOpenSession={onOpenInboxSession}
@@ -14779,12 +15244,28 @@ function Workspace({
             onOpenSettings={() => openSettings("general", "notifications")}
             onHeightChange={setReminderNoticesHeight}
           />
+          <WorktreeHookStatusBanner
+            topOffset={
+              12 +
+              (reminderNoticesHeight ? reminderNoticesHeight + 8 : 0) +
+              (harnessUpdateHeight ? harnessUpdateHeight + 8 : 0) +
+              (newLayoutNoticeHeight ? newLayoutNoticeHeight + 8 : 0)
+            }
+          />
           {whatsNewVersion ? (
             <WhatsNewDialog
               version={whatsNewVersion}
               onClose={() => setWhatsNewVersion(null)}
             />
           ) : null}
+          {attentionQueueOpen ? (
+            <AttentionQueueModal
+              items={attentionQueue}
+              onSelectTarget={onSelectAttentionTarget}
+              onClose={() => setAttentionQueueOpen(false)}
+            />
+          ) : null}
+          <WorktreeHookTrustDialog />
           {remoteProjectDialogOpen ? (
             <AddRemoteProjectDialog
               onCancel={() => setRemoteProjectDialogOpen(false)}

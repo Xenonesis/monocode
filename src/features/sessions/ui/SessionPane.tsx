@@ -244,6 +244,11 @@ export type SessionPaneProps = {
     target: ModelTarget,
     turn: Block[],
   ) => void;
+  onStartRace?: (
+    sessionId: string,
+    prompt: string,
+    targets: { harness: HarnessId; model: string; modelSettings?: Record<string, string> }[],
+  ) => void;
   onHandoff?: (sessionId: string, target: ModelTarget, turn: Block[]) => void;
   onBtwSubmit?: (
     sessionId: string,
@@ -367,6 +372,7 @@ const LocalSessionPane = memo(function LocalSessionPane({
   onOpenPlan,
   onBuildPlan,
   onSecondOpinion,
+  onStartRace,
   onHandoff,
   onBtwSubmit,
   onBtwRetry,
@@ -755,6 +761,11 @@ const LocalSessionPane = memo(function LocalSessionPane({
         if (!dockComposer) composerDockMotion.captureLaunch();
         return onSubmit(session.id, text, attachments, options);
       }}
+      onStartRace={
+        onStartRace
+          ? (prompt, targets) => onStartRace(session.id, prompt, targets)
+          : undefined
+      }
       onBtwCommand={btw.openWith}
       onStop={() => onStop(session.id)}
       onCompactContext={() => onCompactContext(session.id)}

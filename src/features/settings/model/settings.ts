@@ -14,8 +14,9 @@ import {
   shortcutTokens,
 } from "../../quick-composer/model/quickComposerShortcut";
 import { readFlag, writeFlag } from "./storageFlags";
+import { schedulePreferencesMirror } from "./kvPreferences";
 
-const SECTION_KEY = "monocode.settingsSection";
+const SECTION_KEY = "pulsecode.settingsSection";
 
 export type SettingsSectionId =
   | "general"
@@ -55,7 +56,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     group: "app",
     label: "General",
     description:
-      "The build you are running, how MonoCode reaches you, and the panels it shows.",
+      "The build you are running, how PulseCode reaches you, and the panels it shows.",
     keywords: "version update sounds notifications notes rail",
   },
   {
@@ -98,7 +99,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     group: "agents",
     label: "Providers",
     description:
-      "Provider accounts, agent CLIs MonoCode can drive, and the model new sessions start with.",
+      "Provider accounts, agent CLIs PulseCode can drive, and the model new sessions start with.",
     keywords:
       "account sign in login model harness claude codex gemini cli default hooks",
   },
@@ -645,24 +646,25 @@ export function loadSettingsSection(): SettingsSectionId {
 export function saveSettingsSection(id: SettingsSectionId) {
   try {
     localStorage.setItem(SECTION_KEY, id);
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
 }
 
-const COMPOSER_RUNNER_KEY = "monocode.composerRunner";
+const COMPOSER_RUNNER_KEY = "pulsecode.composerRunner";
 
-const FOLLOW_UP_BEHAVIOR_KEY = "monocode.followUpBehavior";
+const FOLLOW_UP_BEHAVIOR_KEY = "pulsecode.followUpBehavior";
 
-const COMPOSER_EFFORT_VISIBLE_KEY = "monocode.composerEffortVisible";
+const COMPOSER_EFFORT_VISIBLE_KEY = "pulsecode.composerEffortVisible";
 
-const MODEL_CONTROLS_KEY = "monocode.modelControls";
+const MODEL_CONTROLS_KEY = "pulsecode.modelControls";
 
-const FILE_TAB_MODE_KEY = "monocode.fileTabMode";
+const FILE_TAB_MODE_KEY = "pulsecode.fileTabMode";
 
-const TAB_ANIMATIONS_ENABLED_KEY = "monocode.tabAnimationsEnabled";
+const TAB_ANIMATIONS_ENABLED_KEY = "pulsecode.tabAnimationsEnabled";
 
-const COLLAPSED_PROJECT_RAIL_MODE_KEY = "monocode.collapsedProjectRailMode";
+const COLLAPSED_PROJECT_RAIL_MODE_KEY = "pulsecode.collapsedProjectRailMode";
 
 export type FollowUpBehavior = "steer" | "queue";
 
@@ -682,6 +684,7 @@ export function loadFollowUpBehavior(): FollowUpBehavior {
 export function saveFollowUpBehavior(value: FollowUpBehavior) {
   try {
     localStorage.setItem(FOLLOW_UP_BEHAVIOR_KEY, value);
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -704,6 +707,7 @@ export function loadFileTabMode(): FileTabMode {
 export function saveFileTabMode(value: FileTabMode) {
   try {
     localStorage.setItem(FILE_TAB_MODE_KEY, value);
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -741,6 +745,7 @@ export function loadCollapsedProjectRailMode(): CollapsedProjectRailMode {
 export function saveCollapsedProjectRailMode(value: CollapsedProjectRailMode) {
   try {
     localStorage.setItem(COLLAPSED_PROJECT_RAIL_MODE_KEY, value);
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -791,6 +796,7 @@ export function loadModelControls(): ModelControls {
 export function saveModelControls(value: ModelControls) {
   try {
     localStorage.setItem(MODEL_CONTROLS_KEY, value);
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -826,7 +832,7 @@ export function saveComposerRunner(value: boolean) {
   );
 }
 
-const NOTES_ENABLED_KEY = "monocode.notesEnabled";
+const NOTES_ENABLED_KEY = "pulsecode.notesEnabled";
 
 export const NOTES_ENABLED_DEFAULT = true;
 
@@ -852,7 +858,7 @@ export function subscribeNotesEnabled(onStoreChange: () => void) {
     window.removeEventListener(NOTES_ENABLED_CHANGE_EVENT, onStoreChange);
 }
 
-const MONOS_ENABLED_KEY = "monocode.monosEnabled";
+const MONOS_ENABLED_KEY = "pulsecode.monosEnabled";
 
 export const MONOS_ENABLED_DEFAULT = true;
 
@@ -879,7 +885,7 @@ export function subscribeMonosEnabled(onStoreChange: () => void) {
     window.removeEventListener(MONOS_ENABLED_CHANGE_EVENT, onStoreChange);
 }
 
-const MONO_MENU_BAR_KEY = "monocode.monoMenuBarIcon";
+const MONO_MENU_BAR_KEY = "pulsecode.monoMenuBarIcon";
 
 /** Fired on `window` when the menu bar icon is shown or hidden. */
 export const MONO_MENU_BAR_CHANGE_EVENT = "monocode:mono-menu-bar-change";
@@ -901,8 +907,8 @@ export function subscribeMonoMenuBarIcon(onStoreChange: () => void) {
     window.removeEventListener(MONO_MENU_BAR_CHANGE_EVENT, onStoreChange);
 }
 
-const QUICK_COMPOSER_ENABLED_KEY = "monocode.quickComposerEnabled";
-const QUICK_COMPOSER_SHORTCUT_KEY = "monocode.quickComposerShortcut";
+const QUICK_COMPOSER_ENABLED_KEY = "pulsecode.quickComposerEnabled";
+const QUICK_COMPOSER_SHORTCUT_KEY = "pulsecode.quickComposerShortcut";
 
 export const QUICK_COMPOSER_ENABLED_DEFAULT = true;
 
@@ -932,12 +938,13 @@ export function saveQuickComposerShortcut(value: string) {
   const shortcut = validateKeybindingShortcut(QUICK_COMPOSER_COMMAND, value);
   try {
     localStorage.setItem(QUICK_COMPOSER_SHORTCUT_KEY, shortcut);
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
 }
 
-const LIVE_AGENTS_ENABLED_KEY = "monocode.liveAgentsEnabled";
+const LIVE_AGENTS_ENABLED_KEY = "pulsecode.liveAgentsEnabled";
 
 export const LIVE_AGENTS_ENABLED_DEFAULT = true;
 
@@ -966,7 +973,7 @@ export function subscribeLiveAgentsEnabled(onStoreChange: () => void) {
     window.removeEventListener(LIVE_AGENTS_ENABLED_CHANGE_EVENT, onStoreChange);
 }
 
-const CLOSE_TO_TRAY_KEY = "monocode.closeToTray";
+const CLOSE_TO_TRAY_KEY = "pulsecode.closeToTray";
 
 export const CLOSE_TO_TRAY_DEFAULT = true;
 
@@ -980,7 +987,7 @@ export function saveCloseToTray(value: boolean) {
   writeFlag(CLOSE_TO_TRAY_KEY, value);
 }
 
-const GRID_ARCADE_ENABLED_KEY = "monocode.gridArcadeEnabled";
+const GRID_ARCADE_ENABLED_KEY = "pulsecode.gridArcadeEnabled";
 
 export const GRID_ARCADE_ENABLED_DEFAULT = true;
 
@@ -1009,7 +1016,7 @@ export function subscribeGridArcadeEnabled(onStoreChange: () => void) {
     window.removeEventListener(GRID_ARCADE_ENABLED_CHANGE_EVENT, onStoreChange);
 }
 
-const DIFF_VIEWER_KEY = "monocode.diffViewer";
+const DIFF_VIEWER_KEY = "pulsecode.diffViewer";
 
 export type DiffViewer = "editor" | "unified";
 
@@ -1035,6 +1042,7 @@ export function saveDiffViewer(value: DiffViewer) {
   const next = isDiffViewer(value) ? value : DIFF_VIEWER_DEFAULT;
   try {
     localStorage.setItem(DIFF_VIEWER_KEY, next);
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -1051,7 +1059,7 @@ export function subscribeDiffViewer(onStoreChange: () => void) {
     window.removeEventListener(DIFF_VIEWER_CHANGE_EVENT, onStoreChange);
 }
 
-const FORMAT_ON_SAVE_KEY = "monocode.formatOnSave";
+const FORMAT_ON_SAVE_KEY = "pulsecode.formatOnSave";
 
 export const FORMAT_ON_SAVE_DEFAULT = true;
 
@@ -1063,7 +1071,7 @@ export function saveFormatOnSave(value: boolean) {
   writeFlag(FORMAT_ON_SAVE_KEY, value);
 }
 
-const AUTOSAVE_KEY = "monocode.autosave";
+const AUTOSAVE_KEY = "pulsecode.autosave";
 const AUTOSAVE_CHANGE_EVENT = "monocode:autosave-change";
 
 export const AUTOSAVE_DEFAULT = false;
@@ -1094,7 +1102,7 @@ export function subscribeAutosave(onStoreChange: () => void) {
   };
 }
 
-const CLAUDE_HOOKS_KEY = "monocode.claudeHooks";
+const CLAUDE_HOOKS_KEY = "pulsecode.claudeHooks";
 
 export const CLAUDE_HOOKS_DEFAULT = true;
 
@@ -1106,7 +1114,7 @@ export function saveClaudeHooks(value: boolean) {
   writeFlag(CLAUDE_HOOKS_KEY, value);
 }
 
-const IDLE_AGENT_LIMIT_KEY = "monocode.idleAgentLimit";
+const IDLE_AGENT_LIMIT_KEY = "pulsecode.idleAgentLimit";
 
 /** How many finished conversations keep their agent CLI warm. */
 export const IDLE_AGENT_LIMITS = [0, 1, 2, 3, 5] as const;
@@ -1128,6 +1136,7 @@ export function loadIdleAgentLimit(): IdleAgentLimit {
 export function saveIdleAgentLimit(value: IdleAgentLimit) {
   try {
     localStorage.setItem(IDLE_AGENT_LIMIT_KEY, String(value));
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -1150,6 +1159,7 @@ export type KeybindingRow = {
 export const KEYBINDINGS: KeybindingRow[] = [
   { command: "App: Settings", keys: `${MOD},`, when: "Always" },
   { command: "App: Search", keys: `${MOD}K`, when: "Always" },
+  { command: "App: Attention Queue", keys: `${MOD}${SHIFT}U`, when: "Always" },
   { command: "App: Go to File", keys: `${MOD}P`, when: "Always" },
   { command: "App: Command Palette", keys: `${MOD}${SHIFT}P`, when: "Always" },
   { command: "App: Find in Files", keys: `${MOD}${SHIFT}F`, when: "Always" },
@@ -1255,7 +1265,7 @@ export const KEYBINDINGS: KeybindingRow[] = [
   { command: "Editor: Replace", keys: `${MOD}${ALT}F`, when: "editorFocus" },
 ];
 
-const KEYBINDING_OVERRIDES_KEY = "monocode.keybindingOverrides";
+const KEYBINDING_OVERRIDES_KEY = "pulsecode.keybindingOverrides";
 const KEYBINDINGS_CHANGE_EVENT = "monocode:keybindings-change";
 
 export type KeybindingOverride = {
@@ -1431,6 +1441,7 @@ export function saveKeybindingOverride(
     } else {
       localStorage.removeItem(KEYBINDING_OVERRIDES_KEY);
     }
+    schedulePreferencesMirror();
   } catch {
     throw new Error("Could not save shortcuts");
   }

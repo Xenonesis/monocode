@@ -50,7 +50,7 @@ enum Progress {
 }
 
 pub(crate) fn version() -> &'static str {
-    option_env!("MONOCODE_NATIVE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
+    option_env!("PULSECODE_NATIVE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
 }
 pub(crate) fn shared(store: Database, cx: &mut App) -> Entity<Updater> {
     if let Some(shared) = cx.try_global::<Shared>() {
@@ -77,10 +77,10 @@ impl EventEmitter<Event> for Updater {}
 impl Updater {
     fn new(store: Database, cx: &mut Context<Self>) -> Self {
         let setup = (|| {
-            let endpoint = option_env!("MONOCODE_NATIVE_UPDATER_ENDPOINT")
+            let endpoint = option_env!("PULSECODE_NATIVE_UPDATER_ENDPOINT")
                 .filter(|v| !v.is_empty())
                 .ok_or("Automatic updates aren’t configured for this build")?;
-            let key = option_env!("MONOCODE_NATIVE_UPDATER_PUBKEY")
+            let key = option_env!("PULSECODE_NATIVE_UPDATER_PUBKEY")
                 .filter(|v| !v.is_empty())
                 .ok_or("This build has no update verification key")?;
             Config::new(endpoint, key, version())

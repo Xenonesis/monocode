@@ -34,6 +34,7 @@ vi.mock("../../../shared/ui/Popover", () => ({
     style?: CSSProperties;
     anchor?: unknown;
     side?: string;
+    align?: string;
     "aria-label"?: string;
     "data-model-picker"?: boolean;
   }) =>
@@ -56,6 +57,7 @@ vi.mock("../../../shared/ui/Popover", () => ({
             ? "true"
             : "false",
         "data-side": props.side,
+        "data-align": props.align,
         "aria-label": props["aria-label"],
         "data-model-picker": props["data-model-picker"] ? "" : undefined,
       },
@@ -515,7 +517,7 @@ describe("model picker", () => {
       },
     ]);
     localStorage.setItem(
-      "monocode.favoriteModels",
+      "pulsecode.favoriteModels",
       JSON.stringify([
         "cursor:auto",
         "cursor:muse-spark-1.3",
@@ -1364,5 +1366,78 @@ describe("model picker", () => {
     expect(
       container.querySelector('[role="menu"][aria-label="Model and settings"]'),
     ).toBeNull();
+  });
+
+  it("aligns submenus upward when the picker opens above the composer", () => {
+    act(() =>
+      root.render(
+        createElement(ModelPicker, {
+          harness: "grok",
+          model: "grok:grok-4.6",
+          values: { effort: "high" },
+          side: "top",
+          onChange: () => {},
+          onSettingsChange: () => {},
+        }),
+      ),
+    );
+
+    const trigger = container.querySelector<HTMLButtonElement>(
+      'button[aria-haspopup="menu"]',
+    )!;
+    act(() => trigger.click());
+
+    const modelRow = [
+      ...container.querySelectorAll<HTMLButtonElement>("button"),
+    ].find((button) => button.textContent?.startsWith("Model"))!;
+    hover(modelRow);
+
+    const modelFlyout = container.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Models"]',
+    )!;
+    expect(modelFlyout.dataset.side).toBe("right");
+    expect(modelFlyout.dataset.align).toBe("end");
+
+    const effortRow = [
+      ...container.querySelectorAll<HTMLButtonElement>("button"),
+    ].find((button) => button.textContent?.startsWith("Effort"))!;
+    hover(effortRow);
+
+    const effortMenu = container.querySelector<HTMLElement>(
+      '[role="menu"][aria-label="Effort"]',
+    )!;
+    expect(effortMenu.dataset.side).toBe("right");
+    expect(effortMenu.dataset.align).toBe("end");
+  });
+
+  it("aligns submenus downward when the picker opens below its trigger", () => {
+    act(() =>
+      root.render(
+        createElement(ModelPicker, {
+          harness: "grok",
+          model: "grok:grok-4.6",
+          values: { effort: "high" },
+          side: "bottom",
+          onChange: () => {},
+          onSettingsChange: () => {},
+        }),
+      ),
+    );
+
+    const trigger = container.querySelector<HTMLButtonElement>(
+      'button[aria-haspopup="menu"]',
+    )!;
+    act(() => trigger.click());
+
+    const modelRow = [
+      ...container.querySelectorAll<HTMLButtonElement>("button"),
+    ].find((button) => button.textContent?.startsWith("Model"))!;
+    hover(modelRow);
+
+    const modelFlyout = container.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Models"]',
+    )!;
+    expect(modelFlyout.dataset.side).toBe("right");
+    expect(modelFlyout.dataset.align).toBe("start");
   });
 });

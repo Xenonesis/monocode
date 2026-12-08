@@ -1,5 +1,4 @@
 [package]
-workspace = "../monocode-gpui"
 name = "monocode-core"
 version.workspace = true
 edition.workspace = true

@@ -1,6 +1,7 @@
 import { lazySurface } from "../../../shared/ui/lazySurface";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { memo, useSyncExternalStore } from "react";
+import { memo, useMemo, useSyncExternalStore } from "react";
+import { useHibernatedIds } from "../model/paneHibernation";
 import {
   MarkdownViewShell,
   useMarkdownMode,
@@ -114,6 +115,28 @@ function FilePaneComponent({
     loadDiffViewer,
     loadDiffViewer,
   );
+  const visibleFiles = deferBody ? [] : pane.files;
+  const hibernationCandidates = useMemo(
+    () =>
+      visibleFiles.map((file) => {
+        const active = visible && file.id === pane.activeFileId;
+        const dirty = dirtyFileIds.has(file.id);
+        const supportsHibernation =
+          isTerminalTab(file) ||
+          isSessionChangesTab(file) ||
+          isCommitTab(file) ||
+          isChangesTab(file) ||
+          (diffViewer === "unified" && isReviewTab(file)) ||
+          (!isAgentTab(file) && !isPlanTab(file) && !isReleaseNotesTab(file));
+        return {
+          id: file.id,
+          active,
+          eligible: !dirty && supportsHibernation,
+        };
+      }),
+    [dirtyFileIds, diffViewer, pane.activeFileId, visible, visibleFiles],
+  );
+  const hibernatedIds = useHibernatedIds(hibernationCandidates);
   return (
     <div
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col"
@@ -134,10 +157,11 @@ function FilePaneComponent({
         />
       ) : null}
       <div data-pane-body="" className="relative min-h-0 flex-1">
-        {(deferBody ? [] : pane.files).map((file) => {
+        {visibleFiles.map((file) => {
           // Keep review state alive just like an editor; visibility suspends
           // its rendering and background work until the tab is active again.
           const active = visible && file.id === pane.activeFileId;
+          const hibernated = hibernatedIds.has(file.id);
           const unifiedReview =
             isChangesTab(file) ||
             (diffViewer === "unified" && isReviewTab(file));
@@ -152,25 +176,31 @@ function FilePaneComponent({
               }
             >
               {isSessionChangesTab(file) ? (
-                <SessionChangesDiff
-                  visible={active}
-                  cwd={file.cwd}
-                  sessionId={file.sessionChanges.sessionId}
-                  focusPath={file.path}
-                />
+                hibernated ? null : (
+                  <SessionChangesDiff
+                    visible={active}
+                    cwd={file.cwd}
+                    sessionId={file.sessionChanges.sessionId}
+                    focusPath={file.path}
+                  />
+                )
               ) : isCommitTab(file) ? (
-                <CommitDiff
-                  cwd={file.cwd}
-                  sha={file.commit.sha}
-                  visible={active}
-                />
+                hibernated ? null : (
+                  <CommitDiff
+                    cwd={file.cwd}
+                    sha={file.commit.sha}
+                    visible={active}
+                  />
+                )
               ) : unifiedReview ? (
-                <WorkingTreeDiff
-                  visible={active}
-                  cwd={file.cwd}
-                  focusPath={file.path}
-                  focusKind={file.changeKind}
-                />
+                hibernated ? null : (
+                  <WorkingTreeDiff
+                    visible={active}
+                    cwd={file.cwd}
+                    focusPath={file.path}
+                    focusKind={file.changeKind}
+                  />
+                )
               ) : isAgentTab(file) ? (
                 <AgentTabView
                   title={file.path}
@@ -196,22 +226,26 @@ function FilePaneComponent({
                   id={file.id}
                   cwd={file.cwd}
                   active={focused && file.id === pane.activeFileId}
+                  hibernated={hibernated}
                   onMetaChange={(patch) =>
                     onTerminalMetaChange?.(file.id, patch)
                   }
                 />
               ) : isImagePath(file.path) || isVideoPath(file.path) ? (
-                <BinaryFileView
-                  path={file.path}
-                  cwd={file.cwd}
-                  visible={visible && file.id === pane.activeFileId}
-                />
+                hibernated ? null : (
+                  <BinaryFileView
+                    path={file.path}
+                    cwd={file.cwd}
+                    visible={visible && file.id === pane.activeFileId}
+                  />
+                )
               ) : (
                 <FileEditor
                   path={file.path}
                   cwd={file.cwd}
                   showDiff={!!file.review}
                   active={focused && file.id === pane.activeFileId}
+                  hibernated={hibernated}
                   navigation={
                     editorNavigation &&
                     editorPathsEqual(file.path, editorNavigation.path)

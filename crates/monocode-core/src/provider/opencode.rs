@@ -271,7 +271,7 @@ fn shared_service(request: &Request, v2: bool) -> bool {
     v2 && !request
         .settings
         .environment
-        .contains_key("MONOCODE_APP_ENDPOINT")
+        .contains_key("PULSECODE_APP_ENDPOINT")
 }
 fn serve_command(
     request: &Request,
@@ -802,7 +802,7 @@ mod tests {
         request
             .settings
             .environment
-            .insert("MONOCODE_APP_ENDPOINT".into(), "127.0.0.1:1".into());
+            .insert("PULSECODE_APP_ENDPOINT".into(), "127.0.0.1:1".into());
         assert!(!shared_service(&request, true));
     }
 

@@ -3,8 +3,8 @@ $ProgressPreference = 'SilentlyContinue'
 $base = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.monocode-host'
 $version = @@VERSION@@
 $release = @@RELEASE@@
-$forceUpgrade = $env:MONOCODE_HOST_FORCE_UPGRADE -eq '1'
-$hostPort = if ($env:MONOCODE_HOST_PORT) { [int] $env:MONOCODE_HOST_PORT } else { 3774 }
+$forceUpgrade = $env:PULSECODE_HOST_FORCE_UPGRADE -eq '1'
+$hostPort = if ($env:PULSECODE_HOST_PORT) { [int] $env:PULSECODE_HOST_PORT } else { 3774 }
 @@ACL@@
 
 function Download-MonoCode([string] $Url, [string] $Destination) {

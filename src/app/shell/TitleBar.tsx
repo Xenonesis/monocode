@@ -43,6 +43,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { TerminalSpinner } from "../../features/sessions/ui/TerminalSpinner";
 import { TabLabel } from "../../shared/ui/TabLabel";
 import { WindowControls } from "./WindowControls";
+import { AttentionQueueButton } from "../../features/notifications/ui/AttentionQueueModal";
 import { PixelMascot } from "../../features/projects/ui/PixelMascot";
 import { MonoRailMascot } from "../../features/monos/ui/MonoRailMascot";
 import {
@@ -92,6 +93,8 @@ export type Tab = {
   busyHarnesses: HarnessId[];
   /** Harnesses with a finished response that has not been focused yet. */
   doneHarnesses?: HarnessId[];
+  /** Highest-priority pending human input in this tab, if any. */
+  attention?: "approval" | "question";
   /** Open file basenames, active files first. */
   files: string[];
   /** Split layout with more than one pane in this tab. */
@@ -171,6 +174,9 @@ type Props = {
   onPinFile?: (fileId: string) => void;
   recents?: RecentProject[];
   onSelectProject?: (path: string) => void;
+  attentionCount?: number;
+  attentionHasUrgent?: boolean;
+  onOpenAttentionQueue?: () => void;
 };
 
 function sessionMeta(tab: Tab): string {
@@ -358,9 +364,19 @@ function TitleTabItem({
   const fileIcon = tab.files[0];
   const AppViewIcon = tab.appView ? APP_VIEW_ICONS[tab.appView] : null;
   const accessibleTooltip =
-    (tab.doneHarnesses?.length ?? 0) > 0
-      ? `${tooltip} · Response complete`
-      : tooltip;
+    tab.attention === "approval"
+      ? `${tooltip} · Awaiting approval`
+      : tab.attention === "question"
+        ? `${tooltip} · Question waiting`
+        : (tab.doneHarnesses?.length ?? 0) > 0
+          ? `${tooltip} · Response complete`
+          : tooltip;
+  const attentionRingClass =
+    tab.attention === "approval"
+      ? "ring-1 ring-amber-400/65"
+      : tab.attention === "question"
+        ? "ring-1 ring-accent/65"
+        : "";
 
   return (
     <div
@@ -412,7 +428,7 @@ function TitleTabItem({
           active
             ? "bg-selection text-content"
             : "text-content/50 hover:bg-content/5 hover:text-content"
-        }`}
+        } ${attentionRingClass}`}
       >
         {AppViewIcon ? (
           <AppViewIcon className="size-3.5 shrink-0" strokeWidth={1.75} />
@@ -780,6 +796,9 @@ function TitleBarComponent({
   onPinFile,
   recents = [],
   onSelectProject,
+  attentionCount = 0,
+  attentionHasUrgent = false,
+  onOpenAttentionQueue,
 }: Props) {
   const trafficLightsVisible = useTrafficLightsVisible();
   const tabIds = tabs.map((tab) => tab.id);
@@ -909,12 +928,12 @@ function TitleBarComponent({
       : "";
     const project = cwd ? basename(cwd) : "";
     if (activeName && project && activeName !== project) {
-      return `${activeName} — ${project} — MonoCode`;
+      return `${activeName} — ${project} — PulseCode`;
     }
     if (project) {
-      return `${project} — MonoCode`;
+      return `${project} — PulseCode`;
     }
-    return "MonoCode";
+    return "PulseCode";
   }, [activeTab, cwd]);
 
   useEffect(() => {
@@ -1052,12 +1071,24 @@ function TitleBarComponent({
   // A Mono's own overview holds its changes; app views have none beside them.
   const rightPanelOff = !!mono || rightPanelUnavailable;
   const changesDot = rightPanelDot && !rightPanelOff;
+  const showAttentionPill =
+    Boolean(onOpenAttentionQueue) && attentionCount > 0;
   const trailingControls =
+    showAttentionPill ||
     showTrailingActions ||
     showRightPanelToggle ||
     (mono && (onToggleMonoOverview || onOpenMonoSettings)) ||
     (!IS_MAC && !hideWindowControls) ? (
       <div className="flex h-full shrink-0 items-stretch">
+        {showAttentionPill && onOpenAttentionQueue ? (
+          <div className="flex items-center px-1.5">
+            <AttentionQueueButton
+              count={attentionCount}
+              hasUrgent={attentionHasUrgent}
+              onClick={onOpenAttentionQueue}
+            />
+          </div>
+        ) : null}
         {showRightPanelToggle ? (
           // Clear of the window's right edge, like the traffic lights' inset
           // on the left.

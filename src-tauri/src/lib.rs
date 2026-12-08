@@ -11,6 +11,7 @@ mod codex_mono_store;
 mod control;
 pub mod control_cli;
 mod cursor_store;
+mod daemon;
 mod devin_config;
 mod devin_usage;
 mod external_editor;
@@ -62,6 +63,7 @@ mod window;
 mod window_transfer;
 #[cfg(windows)]
 mod windows;
+mod worktree_hooks;
 mod worktree_lifecycle;
 mod worktrees;
 
@@ -277,11 +279,14 @@ pub fn run() {
         })
         .manage(harness::HarnessHost::new())
         .manage(pty::PtyHost::new())
+        .manage(worktree_hooks::WorktreeHookHost::new())
+        .manage(daemon::DaemonHost::new())
         .manage(remote::RemoteConnections::default())
         .manage(window_transfer::WindowTransferState::new())
         .setup(|app| {
             harness::reap_orphaned_harness_processes();
             session_store::init(app.handle())?;
+            daemon::init(app.handle())?;
             control::init(app.handle())?;
             mobile_access::init(app.handle())?;
             reminders::init(app.handle());
@@ -451,6 +456,18 @@ pub fn run() {
             worktrees::git_worktree_remove,
             worktrees::git_orchestration_worktree_remove,
             worktrees::git_orchestration_branch_remove,
+            worktree_hooks::worktree_hooks_inspect,
+            worktree_hooks::worktree_hooks_trust,
+            worktree_hooks::worktree_hooks_revoke,
+            worktree_hooks::worktree_hooks_run_setup,
+            worktree_hooks::worktree_hooks_cancel,
+            daemon::daemon_status,
+            daemon::daemon_set_service_mode,
+            daemon::daemon_stop,
+            daemon::daemon_remote_attach,
+            daemon::daemon_remote_list,
+            daemon::daemon_remote_detach,
+            daemon::daemon_remote_map_path,
             fs::create_path,
             fs::rename_path,
             fs::delete_path,
@@ -525,6 +542,7 @@ pub fn run() {
             rate_limits::fetch_opencode_go_usage,
             devin_usage::fetch_devin_usage,
             pty::pty_spawn,
+            pty::pty_attach_or_spawn,
             pty::pty_write,
             pty::pty_resize,
             pty::pty_status,
@@ -551,6 +569,13 @@ pub fn run() {
             session_store::session_take_in_flight,
             session_store::workspace_set_snapshot,
             session_store::workspace_get_snapshot,
+            session_store::preferences_get_all,
+            session_store::preferences_set_batch,
+            session_store::preferences_delete,
+            session_store::board_state_list,
+            session_store::board_state_set_column,
+            session_store::board_state_link_session,
+            session_store::board_state_delete,
             notes::notes_list,
             notes::notes_get,
             notes::notes_upsert,
@@ -721,6 +746,10 @@ fn reap_harness_children(handle: &tauri::AppHandle) {
     if let Some(host) = handle.try_state::<pty::PtyHost>() {
         host.kill_all();
     }
+    if let Some(host) = handle.try_state::<worktree_hooks::WorktreeHookHost>() {
+        host.kill_all();
+    }
+    daemon::shutdown(handle);
 }
 
 #[cfg(test)]

@@ -104,11 +104,11 @@ mod tests {
     #[test]
     fn legacy_settings_and_large_receipts_import_once_without_changing_desktop_data() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("monocode.db");
+        let path = dir.path().join("pulsecode.db");
         drop(Store::open_monocode(&path).unwrap());
         // Exercise a legacy installation, before the sidecar existed.
-        std::fs::remove_file(dir.path().join("monocode.db.gpui.sqlite3")).unwrap();
-        let old = dir.path().join("monocode.db.gpui.json");
+        std::fs::remove_file(dir.path().join("pulsecode.db.gpui.sqlite3")).unwrap();
+        let old = dir.path().join("pulsecode.db.gpui.json");
         let receipt = "large result".repeat(100_000);
         let values = BTreeMap::from([
             ("workspace", "saved tabs"),
@@ -143,7 +143,7 @@ mod tests {
         {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(
-                std::fs::metadata(dir.path().join("monocode.db.gpui.sqlite3"))
+                std::fs::metadata(dir.path().join("pulsecode.db.gpui.sqlite3"))
                     .unwrap()
                     .permissions()
                     .mode()
@@ -156,14 +156,14 @@ mod tests {
     #[test]
     fn small_updates_do_not_rewrite_large_cached_results_and_unchanged_saves_do_not_write() {
         let dir = tempfile::tempdir().unwrap();
-        let store = Store::open_monocode(&dir.path().join("monocode.db")).unwrap();
+        let store = Store::open_monocode(&dir.path().join("pulsecode.db")).unwrap();
         store
             .save_setting("mono-app-receipt:1:large", &"x".repeat(10_000_000))
             .unwrap();
         let conn = store.shared.as_ref().unwrap().extras_db.as_ref().unwrap();
         conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
             .unwrap();
-        let wal = dir.path().join("monocode.db.gpui.sqlite3-wal");
+        let wal = dir.path().join("pulsecode.db.gpui.sqlite3-wal");
         for i in 0..10 {
             store.save_setting("workspace", &i.to_string()).unwrap();
         }
@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn failed_save_preserves_the_committed_cache_and_can_be_retried() {
         let dir = tempfile::tempdir().unwrap();
-        let store = Store::open_monocode(&dir.path().join("monocode.db")).unwrap();
+        let store = Store::open_monocode(&dir.path().join("pulsecode.db")).unwrap();
         store.save_setting("workspace", "old").unwrap();
         let conn = store.shared.as_ref().unwrap().extras_db.as_ref().unwrap();
         conn.execute_batch("PRAGMA query_only=ON").unwrap();
@@ -192,13 +192,13 @@ mod tests {
     #[test]
     fn read_only_legacy_access_does_not_create_or_import_settings() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("monocode.db");
-        let old = dir.path().join("monocode.db.gpui.json");
+        let path = dir.path().join("pulsecode.db");
+        let old = dir.path().join("pulsecode.db.gpui.json");
         std::fs::write(&old, r#"{"workspace":"saved"}"#).unwrap();
         let (values, conn) = open(&path, true).unwrap();
         assert_eq!(values["workspace"], "saved");
         assert!(conn.is_none());
-        assert!(!dir.path().join("monocode.db.gpui.sqlite3").exists());
+        assert!(!dir.path().join("pulsecode.db.gpui.sqlite3").exists());
         assert_eq!(
             std::fs::read_to_string(&old).unwrap(),
             r#"{"workspace":"saved"}"#
@@ -208,7 +208,7 @@ mod tests {
     #[test]
     fn read_only_reopen_sees_current_settings_and_refuses_writes() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("monocode.db");
+        let path = dir.path().join("pulsecode.db");
         let store = Store::open_monocode(&path).unwrap();
         store.save_setting("workspace", "current").unwrap();
         let reader = Store::read_monocode(&path).unwrap();
@@ -222,8 +222,8 @@ mod tests {
     #[test]
     fn failed_import_is_retryable_without_losing_legacy_data() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("monocode.db");
-        let old = dir.path().join("monocode.db.gpui.json");
+        let path = dir.path().join("pulsecode.db");
+        let old = dir.path().join("pulsecode.db.gpui.json");
         std::fs::write(&old, "invalid JSON").unwrap();
         assert!(open(&path, false).is_err());
         assert_eq!(std::fs::read_to_string(&old).unwrap(), "invalid JSON");

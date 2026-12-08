@@ -163,6 +163,11 @@ type Shared = {
     target: ModelTarget,
     turn: Block[],
   ) => void;
+  onStartRace?: (
+    sessionId: string,
+    prompt: string,
+    targets: { harness: HarnessId; model: string; modelSettings?: Record<string, string> }[],
+  ) => void;
   onHandoff?: (sessionId: string, target: ModelTarget, turn: Block[]) => void;
   onBtwSubmit?: (
     sessionId: string,
@@ -268,6 +273,7 @@ function PaneTreeComponent({
   onUpdatePlan,
   onBuildPlan,
   onSecondOpinion,
+  onStartRace,
   onBtwSubmit,
   onBtwRetry,
   onBtwDelete,
@@ -834,6 +840,7 @@ function PaneTreeComponent({
                   onOpenPlan={onOpenPlan}
                   onBuildPlan={onBuildPlan}
                   onSecondOpinion={onSecondOpinion}
+                  onStartRace={onStartRace}
                   onHandoff={onHandoff}
                   onBtwSubmit={onBtwSubmit}
                   onBtwRetry={onBtwRetry}

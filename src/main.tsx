@@ -10,6 +10,10 @@ import {
 } from "./features/settings/model/appearance";
 import { initSounds } from "./features/settings/model/sounds";
 import {
+  installPreferencesMirrorLifecycle,
+  syncPreferencesWithSqlite,
+} from "./features/settings/model/kvPreferences";
+import {
   abortQuit,
   askQuitConfirmation,
   commitQuit,
@@ -31,6 +35,7 @@ const appLoaded = import("./app/App");
 
 initAppearance();
 initSounds();
+installPreferencesMirrorLifecycle();
 installNativeContextMenuGuard();
 // Prime the real home directory before the first render so every `~/` file
 // reference resolves consistently. The IPC call is local and failures remain
@@ -41,6 +46,14 @@ const homeDirPrimed = homeDir()
 const providerBinaryPathsPrimed = initializeProviderBinaryPaths().catch(
   () => undefined,
 );
+const preferencesPrimed = syncPreferencesWithSqlite()
+  .then(({ restoredKeys }) => {
+    if (restoredKeys.length > 0) {
+      initAppearance();
+      initSounds();
+    }
+  })
+  .catch(() => undefined);
 
 function dismissBootSplash() {
   const splash = document.getElementById("boot-splash");
@@ -94,10 +107,12 @@ void listen("quit_aborted", () => {
 void Promise.all([
   homeDirPrimed,
   providerBinaryPathsPrimed,
+  preferencesPrimed,
   loadBootWorkspace(),
   appLoaded,
 ]).then(
   ([
+    ,
     ,
     ,
     { windowTransfer, resumed, history, historyCwd },

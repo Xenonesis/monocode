@@ -137,7 +137,7 @@ fn identity(host: &MobileHost) -> Result<Identity, String> {
         return Ok(identity.clone());
     }
     let account = format!("desktop:{}", host.path.display());
-    let entry = keyring::Entry::new("com.monocode.mobile", &account).map_err(|e| e.to_string())?;
+    let entry = keyring::Entry::new("com.pulsecode.mobile", &account).map_err(|e| e.to_string())?;
     let identity = match entry.get_password() {
         Ok(value) => {
             serde_json::from_str(&value).map_err(|_| "Saved desktop mobile identity is invalid")?
@@ -303,7 +303,7 @@ pub fn mobile_invite(host: State<'_, MobileHost>) -> Result<Value, String> {
     inner.invitations.insert(key, Invitation { expires });
     let invitation = json!({"version":VERSION,"name":name(),"fingerprint":identity.fingerprint()?,"addresses":addresses(&inner),"identity":join,"expires":expires});
     let code = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&invitation).map_err(|e| e.to_string())?);
-    Ok(json!({"url":format!("monocode://pair?i={code}"),"expires":expires}))
+    Ok(json!({"url":format!("pulsecode://pair?i={code}"),"expires":expires}))
 }
 #[tauri::command]
 pub fn mobile_cancel_invite(host: State<'_, MobileHost>) {
@@ -407,7 +407,7 @@ fn watch(
     sink: monocode_mobile_link::WatchSink,
 ) -> Result<(), String> {
     if request["version"] != VERSION {
-        return Err("Update MonoCode on both devices".into());
+        return Err("Update PulseCode on both devices".into());
     }
     if request["method"] != "conversation.watch" {
         return Err("Unsupported mobile operation".into());
@@ -692,7 +692,7 @@ async fn handle(
     request: Value,
 ) -> Result<Value, String> {
     if request["version"] != VERSION {
-        return Err("Update MonoCode on both devices".into());
+        return Err("Update PulseCode on both devices".into());
     }
     let method = request["method"].as_str().ok_or("Invalid mobile method")?;
     let mut params = request["params"].clone();

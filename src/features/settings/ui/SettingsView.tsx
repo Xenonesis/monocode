@@ -2044,7 +2044,9 @@ function useAppearanceSettings(
     applyBodyGlass(next);
     saveBodyGlass(next);
     setBodyGlass(next);
-    if (IS_LINUX) syncNativeGlass(isLightScheme() ? "light" : "dark");
+    if (IS_LINUX || IS_WIN) {
+      syncNativeGlass(isLightScheme() ? "light" : "dark");
+    }
   }, []);
 
   const onInsetLayout = useCallback((next: boolean) => {
@@ -2448,7 +2450,11 @@ function AppearancePage({ appearance }: { appearance: AppearanceSettings }) {
             <Row
               id="main-pane-glass"
               label="Main pane glass"
-              description="Extend the translucent treatment to the main pane behind sessions and editors."
+              description={
+                IS_WIN || IS_LINUX
+                  ? "Extend the translucent treatment to the main pane. Turn off to reduce window blur and GPU compositor memory."
+                  : "Extend the translucent treatment to the main pane behind sessions and editors."
+              }
             >
               <Toggle
                 label="Main pane glass"

@@ -116,6 +116,8 @@ import { InboxMiniCard } from "../../inbox/ui/InboxMiniCard";
 import { NoteMiniCard } from "../../notes/ui/NoteMiniCard";
 import { HandoffMiniCard } from "./HandoffMiniCard";
 import { ModelControlPills, ModelPicker } from "./ModelPicker";
+import { RaceModelsButton } from "./RaceModelsButton";
+import type { RaceCandidateTarget } from "../model/abRace";
 import { QuestionForm } from "./QuestionForm";
 import { MessageQueue } from "./MessageQueue";
 import { SkillPicker } from "../../skills/ui/SkillPicker";
@@ -275,6 +277,7 @@ type Props = {
     attachments: Attachment[],
     options?: ComposerTurnOptions,
   ) => boolean | void;
+  onStartRace?: (prompt: string, targets: RaceCandidateTarget[]) => void;
   /** `draft` opens the side question with the text unsent, for a typed `/btw `. */
   onBtwCommand?: (
     text: string,
@@ -398,6 +401,7 @@ export function Composer({
   onQuestionReply,
   onQuestionInteraction,
   onSubmit,
+  onStartRace,
   canSaveDraft = false,
   onSaveDraft,
   onStop,
@@ -2266,7 +2270,7 @@ export function Composer({
                       <span className="min-w-0 flex-1">
                         <span className="block text-[13px]">Operator</span>
                         <span className="block truncate whitespace-nowrap text-[11px] leading-4 text-content/45">
-                          Give this thread access to MonoCode
+                          Give this thread access to PulseCode
                         </span>
                       </span>
                       {operatorActive ? (
@@ -2447,6 +2451,26 @@ export function Composer({
               </button>
             ) : null}
             <div className="flex shrink-0 items-center gap-1">
+              {onStartRace && !remote && !shell ? (
+                <RaceModelsButton
+                  currentHarness={harness}
+                  currentModel={model}
+                  hasPrompt={hasValue && !worktreeRemoved}
+                  disabled={disabled || busy}
+                  onStartRace={(targets) => {
+                    const text = (ref.current?.value ?? "").trim();
+                    if (!text) return;
+                    if (ref.current) {
+                      ref.current.value = "";
+                      ref.current.style.height = "auto";
+                    }
+                    setDraft("");
+                    onDraftChange?.("");
+                    syncHasValue("", attachmentsRef.current);
+                    onStartRace(text, targets);
+                  }}
+                />
+              ) : null}
               <ComposerAction
                 busy={busy}
                 disabled={disabled}

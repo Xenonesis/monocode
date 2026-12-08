@@ -1,10 +1,11 @@
 import { pathKey, prettyCwd, slash } from "../../../shared/lib/paths";
 import { REMOTE_PATH_PREFIX } from "../../../shared/lib/remotePaths";
+import { schedulePreferencesMirror } from "../../settings/model/kvPreferences";
 
-const KEY = "monocode.recentProjects";
-const RAIL_ORDER_KEY = "monocode.projectRailOrder";
-const RAIL_PINNED_KEY = "monocode.projectRailPinned";
-const ARCHIVED_KEY = "monocode.archivedProjects";
+const KEY = "pulsecode.recentProjects";
+const RAIL_ORDER_KEY = "pulsecode.projectRailOrder";
+const RAIL_PINNED_KEY = "pulsecode.projectRailPinned";
+const ARCHIVED_KEY = "pulsecode.archivedProjects";
 const ARCHIVED_CHANGED = "monocode:archived-projects-changed";
 const PROJECT_PATHS_CHANGED = "monocode:project-paths-changed";
 const MAX = 20;
@@ -57,6 +58,7 @@ export function loadRecents(): RecentProject[] {
 function save(next: RecentProject[]) {
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -206,6 +208,7 @@ export function subscribeArchivedProjects(onChange: () => void): () => void {
 function saveArchived(next: ArchivedProject[]) {
   try {
     localStorage.setItem(ARCHIVED_KEY, JSON.stringify(next));
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
@@ -260,6 +263,7 @@ function readPathList(key: string): string[] {
 function savePathList(key: string, paths: string[]) {
   try {
     localStorage.setItem(key, JSON.stringify(paths));
+    schedulePreferencesMirror();
   } catch {
     // private mode / quota
   }
