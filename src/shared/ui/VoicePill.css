@@ -39,6 +39,7 @@
   -webkit-tap-highlight-color: transparent;
   touch-action: none;
   transition:
+    width var(--vp-open) var(--vp-ease-out),
     transform 160ms var(--vp-ease-out),
     color 150ms ease;
 }
@@ -51,6 +52,7 @@
 
 .voice-pill[data-state="listening"] {
   z-index: 1;
+  width: calc(var(--vp-size) + var(--vp-reach) + var(--vp-extra));
   color: var(--vp-accent);
 }
 
@@ -66,14 +68,11 @@
 
 .voice-pill__capsule {
   position: absolute;
-  inset: 0 0 0 calc(-1 * (var(--vp-reach) + var(--vp-extra)));
+  inset: 0;
   border-radius: var(--vp-radius);
   background: var(--vp-bg);
-  clip-path: inset(0 0 0 calc(var(--vp-reach) + var(--vp-extra)) round var(--vp-radius));
   pointer-events: none;
-  transition:
-    clip-path var(--vp-open) var(--vp-ease-out),
-    background-color 150ms ease;
+  transition: background-color 150ms ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -83,14 +82,14 @@
 }
 
 .voice-pill[data-state="listening"] .voice-pill__capsule {
-  clip-path: inset(0 0 round var(--vp-radius));
+  background: var(--vp-bg);
 }
 
 .voice-pill__time {
   position: absolute;
   top: 0;
   bottom: 0;
-  right: 100%;
+  right: var(--vp-size);
   display: grid;
   place-items: center;
   width: var(--vp-clock-w);
@@ -118,7 +117,7 @@
 .voice-pill__wave {
   position: absolute;
   top: 18%;
-  right: calc(100% + var(--vp-clock-w));
+  right: calc(var(--vp-size) + var(--vp-clock-w));
   width: var(--vp-wave-w);
   height: 64%;
   opacity: 0;
@@ -140,7 +139,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  right: 100%;
+  right: var(--vp-size);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -161,7 +160,9 @@
 }
 
 .voice-pill__glyph {
-  position: relative;
+  position: absolute;
+  top: 0;
+  right: 0;
   display: grid;
   place-items: center;
   width: var(--vp-size);

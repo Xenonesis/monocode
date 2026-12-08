@@ -160,10 +160,6 @@ export function EffortSlider({
               className="effort-slider__dot"
               style={{ left: stepAt(i) }}
               onMouseDown={(e) => e.preventDefault()}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                commitIndex(i);
-              }}
               onClick={(e) => {
                 e.stopPropagation();
                 commitIndex(i);

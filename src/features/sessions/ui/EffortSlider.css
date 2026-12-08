@@ -48,9 +48,13 @@
   margin-top: 8px;
   border-radius: 11px;
   background: var(--es-hover);
-  cursor: pointer;
+  cursor: grab;
   outline: none;
   touch-action: none;
+}
+
+.effort-slider__track:active {
+  cursor: grabbing;
 }
 
 .effort-slider__track:focus-visible {

@@ -98,6 +98,7 @@ import { resolveModel } from "../model/models";
 import { harnessForTurn } from "../model/secondOpinion";
 import { TranscriptTurnCache } from "../model/transcriptTurnCache";
 import { Shimmer } from "../../../shared/ui/Shimmer";
+import { PulseCodeLogo } from "../../../shared/ui/PulseCodeLogo";
 import {
   hasPendingApproval,
   HARNESS_TITLE,
@@ -1427,6 +1428,10 @@ function AgentTranscriptComponent({
                 <InitialThinking
                   key={item.blocks[0].id}
                   live={visible && !settled}
+                  blocks={item.blocks}
+                  cwd={cwd}
+                  backgroundTasks={backgroundTasks}
+                  onOpenFile={onOpenFile}
                 />
               ) : (
                 <ActivityPhases
@@ -1672,7 +1677,25 @@ function AgentTranscriptComponent({
                   if (itemIndex !== foldLineAt) return [row, ...cards];
                   return [foldLineRow, row, ...cards];
                 })
-                .concat(foldLineAt >= items.length ? [foldLineRow] : [])}
+                .concat(
+                  foldLineAt >= items.length
+                    ? [
+                        foldLineRow,
+                        ...(live && !inlineWork && initialThinkingAt < 0
+                          ? [
+                              <InitialThinking
+                                key="live-initial-thinking"
+                                live={true}
+                                blocks={turn.filter(isThinkingBlock)}
+                                cwd={cwd}
+                                backgroundTasks={backgroundTasks}
+                                onOpenFile={onOpenFile}
+                              />,
+                            ]
+                          : []),
+                      ]
+                    : [],
+                )}
               {settled &&
                 proposals
                   .filter((block) => block.orchestration?.status !== "planning")
@@ -1875,18 +1898,106 @@ function DaySeparator({ at }: { at: number }) {
   );
 }
 
+function cleanThinkingStep(raw: string): string {
+  const cleaned = raw
+    .replace(/^#{1,6}\s+/, "")
+    .replace(/^[-*•]\s+/, "")
+    .replace(/^\d+\.\s+/, "")
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .trim();
+  if (cleaned.length <= 88) return cleaned;
+  return `${cleaned.slice(0, 85).trimEnd()}…`;
+}
+
+function extractDynamicThinking(
+  blocks: readonly Block[] = [],
+  cwd?: string,
+  backgroundTasks?: readonly string[],
+): { steps: string[]; reasoningMarkdown: string } {
+  const steps: string[] = [];
+  const seen = new Set<string>();
+  const pushStep = (candidate: string) => {
+    const step = cleanThinkingStep(candidate);
+    if (!step || seen.has(step)) return;
+    seen.add(step);
+    steps.push(step);
+  };
+
+  const reasoningParts: string[] = [];
+  for (const block of blocks) {
+    if (isThinkingBlock(block)) {
+      const trimmed = block.text.trim();
+      if (!trimmed) continue;
+      reasoningParts.push(trimmed);
+      const lines = trimmed
+        .split(/\r?\n+/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+      const structured = lines.filter(
+        (line) =>
+          /^#{1,6}\s+/.test(line) ||
+          /^\*\*[^*]+\*\*/.test(line) ||
+          /^[-*•]\s+/.test(line) ||
+          /^\d+\.\s+/.test(line),
+      );
+      const sourceLines = structured.length > 0 ? structured : lines;
+      for (const line of sourceLines) {
+        pushStep(line);
+        if (steps.length >= 8) break;
+      }
+    } else if (block.tool) {
+      pushStep(toolCallLabel(block, cwd));
+    }
+    if (steps.length >= 8) break;
+  }
+
+  if (steps.length === 0 && backgroundTasks?.length) {
+    for (const task of backgroundTasks) {
+      pushStep(task);
+      if (steps.length >= 4) break;
+    }
+  }
+
+  return {
+    steps,
+    reasoningMarkdown: reasoningParts.join("\n\n"),
+  };
+}
+
 /** Placeholder for private reasoning before the first assistant text arrives. */
 function InitialThinking({
   live,
   embedded = false,
+  blocks = [],
+  cwd,
+  backgroundTasks,
+  onOpenFile,
 }: {
   live: boolean;
   embedded?: boolean;
+  blocks?: readonly Block[];
+  cwd?: string;
+  backgroundTasks?: readonly string[];
+  onOpenFile?: (path: string) => void;
 }) {
   const [wasLive, setWasLive] = useState(live);
   useEffect(() => {
     if (live) setWasLive(true);
   }, [live]);
+
+  const { steps, reasoningMarkdown } = extractDynamicThinking(
+    blocks,
+    cwd,
+    backgroundTasks,
+  );
+  const hasLongBody =
+    Boolean(reasoningMarkdown) &&
+    (reasoningMarkdown.includes("\n") || reasoningMarkdown.length > 100);
+  const hasDetails = steps.length > 0 || Boolean(reasoningMarkdown);
+  const activeStep = steps[steps.length - 1];
+  const liveLabel =
+    activeStep && !hasLongBody && steps.length === 1 ? activeStep : "Thinking…";
 
   return (
     <div
@@ -1894,16 +2005,28 @@ function InitialThinking({
     >
       <ThoughtLine
         working={live}
-        label="Thinking…"
+        label={liveLabel}
         doneLabel="Thought for"
         glyph="pulsecode"
-        collapsible={false}
+        steps={steps}
+        collapsible={hasDetails}
+        defaultOpen={hasDetails}
+        collapseOnSettle
         showTimer={live || wasLive}
         fontSize={13.5}
         breathPeriod={1.6}
         breathDepth={0.4}
         settleDuration={350}
-      />
+      >
+        {hasLongBody ? (
+          <AgentMarkdown
+            className="agent-reasoning"
+            text={reasoningMarkdown}
+            cwd={cwd}
+            onOpenFile={onOpenFile}
+          />
+        ) : null}
+      </ThoughtLine>
     </div>
   );
 }
@@ -3069,6 +3192,11 @@ function WorkFoldLine({
               name={agentMascot.mascot}
               color={agentMascot.color}
               still
+              className={`size-3.5 shrink-0 ${expandable ? "group-hover:opacity-0" : ""}`}
+            />
+          ) : live ? (
+            <PulseCodeLogo
+              variant="loader"
               className={`size-3.5 shrink-0 ${expandable ? "group-hover:opacity-0" : ""}`}
             />
           ) : harness ? (
@@ -4426,6 +4554,10 @@ function ActivityThinkingRow({
   useEffect(() => {
     if (streaming) setWasStreaming(true);
   }, [streaming]);
+  const { steps, reasoningMarkdown } = extractDynamicThinking([block], cwd);
+  const hasLongBody =
+    Boolean(reasoningMarkdown) &&
+    (reasoningMarkdown.includes("\n") || reasoningMarkdown.length > 100);
 
   if (!expandable) {
     return (
@@ -4438,7 +4570,10 @@ function ActivityThinkingRow({
           label={text}
           doneLabel={text}
           glyph={bare ? "none" : "pulsecode"}
-          collapsible={false}
+          steps={steps}
+          collapsible={steps.length > 0}
+          defaultOpen={false}
+          collapseOnSettle
           showTimer={streaming || wasStreaming}
           fontSize={13.5}
           breathPeriod={1.6}
@@ -4456,8 +4591,9 @@ function ActivityThinkingRow({
         label={text}
         doneLabel={text}
         glyph={bare ? "none" : "pulsecode"}
+        steps={steps}
         collapsible
-        defaultOpen={false}
+        defaultOpen={streaming}
         collapseOnSettle
         showTimer={streaming || wasStreaming}
         fontSize={13.5}
@@ -4465,12 +4601,14 @@ function ActivityThinkingRow({
         breathDepth={0.38}
         settleDuration={350}
       >
-        <AgentMarkdown
-          className="agent-reasoning"
-          text={block.text}
-          cwd={cwd}
-          onOpenFile={onOpenFile}
-        />
+        {hasLongBody || steps.length === 0 ? (
+          <AgentMarkdown
+            className="agent-reasoning"
+            text={block.text}
+            cwd={cwd}
+            onOpenFile={onOpenFile}
+          />
+        ) : null}
       </ThoughtLine>
     </div>
   );

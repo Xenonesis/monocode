@@ -331,7 +331,11 @@ export function VoicePill({
       if (timeRef.current.textContent !== text) timeRef.current.textContent = text;
     }
     if (s.listening && c.waveform && waveRef.current) {
-      drawWave(s, waveRef.current, s.env, c.accentColor, c.floor);
+      const resolvedAccent =
+        c.accentColor.includes("var(") || c.accentColor === "currentColor"
+          ? getComputedStyle(waveRef.current).color || "#60a5fa"
+          : c.accentColor;
+      drawWave(s, waveRef.current, s.env, resolvedAccent, c.floor);
     }
     s.raf = s.listening ? requestAnimationFrame(frame) : 0;
   };

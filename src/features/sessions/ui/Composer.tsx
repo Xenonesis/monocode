@@ -2551,7 +2551,7 @@ export function Composer({
                   pillRef={voicePillRef}
                   accentColor="var(--color-accent, #22C55E)"
                   iconColor="currentColor"
-                  background="color-mix(in srgb, currentColor 10%, transparent)"
+                  background="color-mix(in srgb, currentColor 10%, var(--color-surface, #18181b))"
                   size={28}
                   shape="rounded"
                   reach={8}

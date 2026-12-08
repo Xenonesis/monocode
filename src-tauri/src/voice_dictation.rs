@@ -25,9 +25,58 @@ const POWERSHELL_DICTATION_SCRIPT: &str = r#"
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Speech
-function Emit($obj) {
-  Write-Output ($obj | ConvertTo-Json -Compress)
+Add-Type -ReferencedAssemblies System.Speech -TypeDefinition @"
+using System;
+using System.Speech.Recognition;
+using System.Text;
+
+public static class PulseSpeechBridge {
+  private static readonly object LockObj = new object();
+
+  private static string EscapeJson(string s) {
+    if (s == null) return "";
+    var sb = new StringBuilder(s.Length + 8);
+    foreach (char c in s) {
+      switch (c) {
+        case '\\': sb.Append("\\\\"); break;
+        case '"': sb.Append("\\\""); break;
+        case '\n': sb.Append("\\n"); break;
+        case '\r': sb.Append("\\r"); break;
+        case '\t': sb.Append("\\t"); break;
+        default:
+          if (c < ' ') sb.AppendFormat("\\u{0:x4}", (int)c);
+          else sb.Append(c);
+          break;
+      }
+    }
+    return sb.ToString();
+  }
+
+  public static void Emit(string kind, string text) {
+    lock (LockObj) {
+      if (text == null) {
+        Console.Out.WriteLine("{\"type\":\"" + kind + "\"}");
+      } else {
+        Console.Out.WriteLine("{\"type\":\"" + kind + "\",\"text\":\"" + EscapeJson(text) + "\"}");
+      }
+      Console.Out.Flush();
+    }
+  }
+
+  public static void Attach(SpeechRecognitionEngine rec) {
+    rec.SpeechHypothesized += (sender, e) => {
+      if (e.Result != null && !string.IsNullOrEmpty(e.Result.Text)) {
+        Emit("interim", e.Result.Text);
+      }
+    };
+    rec.SpeechRecognized += (sender, e) => {
+      if (e.Result != null && !string.IsNullOrEmpty(e.Result.Text)) {
+        Emit("final", e.Result.Text);
+      }
+    };
+  }
 }
+"@
 try {
   $culture = if ($env:PULSECODE_SPEECH_LANG) {
     try { [System.Globalization.CultureInfo]::GetCultureInfo($env:PULSECODE_SPEECH_LANG) } catch { $null }
@@ -46,18 +95,10 @@ try {
   $rec.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(450)
   $rec.EndSilenceTimeoutAmbiguous = [TimeSpan]::FromMilliseconds(600)
 
-  Register-ObjectEvent -InputObject $rec -EventName SpeechHypothesized -Action {
-    $t = $EventArgs.Result.Text
-    if ($t) { Emit @{ type = "interim"; text = $t } }
-  } | Out-Null
-
-  Register-ObjectEvent -InputObject $rec -EventName SpeechRecognized -Action {
-    $t = $EventArgs.Result.Text
-    if ($t) { Emit @{ type = "final"; text = $t } }
-  } | Out-Null
+  [PulseSpeechBridge]::Attach($rec)
 
   $rec.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
-  Emit @{ type = "ready" }
+  [PulseSpeechBridge]::Emit("ready", $null)
 
   while ($true) {
     $line = [Console]::In.ReadLine()
@@ -66,7 +107,7 @@ try {
   $rec.RecognizeAsyncCancel()
   $rec.Dispose()
 } catch {
-  Emit @{ type = "error"; message = $_.Exception.Message }
+  [PulseSpeechBridge]::Emit("error", $_.Exception.Message)
 }
 "#;
 

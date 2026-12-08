@@ -71,8 +71,10 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
-      "endpoints": []
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI1OTI0NUMwMkQ0N0EwMEMKUldRTW9FY3R3RVdTSlcxWE9xN3lqbGFPSWloM2lMMG0wUGxDNUhKamE0dGJtS0E0bjFBU1NpSk4K",
+      "endpoints": [
+        "https://github.com/Xenonesis/monocode/releases/latest/download/latest.json"
+      ]
     }
   }
 }

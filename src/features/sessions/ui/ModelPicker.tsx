@@ -956,52 +956,63 @@ export function ModelPicker({
               data-model-picker
               className="p-1 font-sans"
             >
-              {isEffortSetting(submenu.setting) &&
-              submenu.setting.options.length > 1 ? (
-                <EffortSlider
-                  title={settingLabel(submenu.setting)}
-                  options={submenu.setting.options}
-                  value={settingValue(submenu.setting, values)}
-                  onChange={(nextVal) =>
-                    pickSetting(submenu.setting, nextVal)
-                  }
-                />
-              ) : (
-                submenu.setting.options.map((option, index) => {
-                  const selected =
-                    option.value === settingValue(submenu.setting, values);
-                  const highlighted = index === activeSetting;
-                  const tileTone = effortTileTone(submenu.setting, option.value);
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={selected}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onMouseEnter={() => setActiveSetting(index)}
-                      onClick={() => pickSetting(submenu.setting, option.value)}
-                      className={`flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] ${
-                        highlighted
-                          ? "bg-selection text-content"
-                          : "text-content hover:bg-content/5"
-                      } ${tileTone ? "codex-effort-option" : ""}`}
-                      data-effort-tone={tileTone}
-                    >
-                      {tileTone ? <EffortTileShimmer /> : null}
-                      <span className="min-w-0 flex-1 truncate">
-                        {option.label}
-                      </span>
-                      {selected ? (
-                        <Check
-                          className="size-3.5 shrink-0 text-content/50"
-                          strokeWidth={2}
-                        />
-                      ) : null}
-                    </button>
-                  );
-                })
-              )}
+              {(() => {
+                const activeSubmenuSetting =
+                  settings.find((item) => item.id === submenu.setting.id) ??
+                  submenu.setting;
+                return isEffortSetting(activeSubmenuSetting) &&
+                  activeSubmenuSetting.options.length > 1 ? (
+                  <EffortSlider
+                    title={settingLabel(activeSubmenuSetting)}
+                    options={activeSubmenuSetting.options}
+                    value={settingValue(activeSubmenuSetting, values)}
+                    onChange={(nextVal) =>
+                      setSetting(activeSubmenuSetting, nextVal)
+                    }
+                  />
+                ) : (
+                  activeSubmenuSetting.options.map((option, index) => {
+                    const selected =
+                      option.value ===
+                      settingValue(activeSubmenuSetting, values);
+                    const highlighted = index === activeSetting;
+                    const tileTone = effortTileTone(
+                      activeSubmenuSetting,
+                      option.value,
+                    );
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onMouseEnter={() => setActiveSetting(index)}
+                        onClick={() =>
+                          pickSetting(activeSubmenuSetting, option.value)
+                        }
+                        className={`flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] ${
+                          highlighted
+                            ? "bg-selection text-content"
+                            : "text-content hover:bg-content/5"
+                        } ${tileTone ? "codex-effort-option" : ""}`}
+                        data-effort-tone={tileTone}
+                      >
+                        {tileTone ? <EffortTileShimmer /> : null}
+                        <span className="min-w-0 flex-1 truncate">
+                          {option.label}
+                        </span>
+                        {selected ? (
+                          <Check
+                            className="size-3.5 shrink-0 text-content/50"
+                            strokeWidth={2}
+                          />
+                        ) : null}
+                      </button>
+                    );
+                  })
+                );
+              })()}
             </Popover>
           ) : null}
 
@@ -1446,7 +1457,9 @@ function SelectPill({
                     title={settingLabel(menuSetting)}
                     options={menuSetting.options}
                     value={settingValue(menuSetting, values)}
-                    onChange={(nextVal) => pick(menuSetting, nextVal)}
+                    onChange={(nextVal) =>
+                      onSettingsChange({ ...values, [menuSetting.id]: nextVal })
+                    }
                   />
                 ) : (
                   menuSetting.options.map((option) => {
