@@ -1,0 +1,244 @@
+import Image from "next/image";
+import Link from "next/link";
+import { ArrowRight, CheckCircle2, ShieldCheck, Terminal } from "lucide-react";
+import { Navbar } from "@/components/Navbar";
+import { PulseCodeLogo } from "@/components/PulseCodeLogo";
+import { BentoShowcase } from "@/components/BentoShowcase";
+import { DownloadSelector } from "@/components/DownloadSelector";
+
+const SUPPORTED_AGENTS = [
+  "Claude Code",
+  "Codex",
+  "Cursor",
+  "Antigravity",
+  "OpenCode",
+  "Grok Build",
+  "Pi",
+  "Devin",
+];
+
+const ARCH_SPECS = [
+  {
+    label: "Daemon RPC Surface",
+    value: "25+ JSON-RPC Methods",
+    detail: "system, kv, board, worktreeHooks, fs, pty, relay, orchestrator",
+  },
+  {
+    label: "Relay Encryption",
+    value: "HKDF-SHA256 + AES-256-GCM",
+    detail: "Zero-knowledge WebSocket relay interoperable with browser Web Crypto",
+  },
+  {
+    label: "Storage Engine",
+    value: "SQLite WAL + .bak Guard",
+    detail: "Idempotent unified store shared across Tauri 2, Web UI, and GPUI",
+  },
+];
+
+export default function HomePage() {
+  return (
+    <div className="min-h-screen bg-transparent text-[var(--color-foreground)]">
+      <Navbar />
+
+      <main>
+        {/* Hero Section */}
+        <section className="relative overflow-hidden border-b border-[var(--color-border)]/70">
+          <div className="relative z-10 mx-auto max-w-6xl px-4 pb-16 pt-16 sm:px-6 sm:pt-24 lg:px-8">
+            <div className="mx-auto max-w-3xl text-center">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-card)]/85 px-3.5 py-1.5 text-xs font-medium text-[var(--color-subtle-foreground)] backdrop-blur-sm">
+                <span
+                  className="h-2 w-2 rounded-full bg-[var(--color-live)] animate-pulse-live"
+                  aria-hidden="true"
+                />
+                <span>v0.1.0 · Unified Rust Daemon + Tauri 2 + GPUI Preview</span>
+              </div>
+
+              <h1 className="mt-6 font-[family-name:var(--font-space-grotesk)] text-4xl font-bold tracking-tight text-[var(--color-foreground)] sm:text-6xl">
+                One workspace for all your coding agents.
+              </h1>
+
+              <p className="mt-5 text-base leading-relaxed text-[var(--color-muted-foreground)] sm:text-lg">
+                Tabs are sessions. The composer is the input. Run Claude Code, Codex, Cursor, and Antigravity side by side with parallel Git worktrees, SSH remote daemons, and E2EE web pairing.
+              </p>
+
+              <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+                <a
+                  href="#download"
+                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-[var(--color-accent)] px-6 py-3 text-sm font-semibold text-[var(--color-on-accent)] transition-colors duration-200 hover:bg-[var(--color-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)]"
+                >
+                  <span>Download for Desktop</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </a>
+                <a
+                  href="#architecture"
+                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-card)]/90 px-6 py-3 text-sm font-medium text-[var(--color-foreground)] backdrop-blur-xs transition-colors duration-200 hover:border-[var(--color-muted-foreground)] hover:bg-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)]"
+                >
+                  <Terminal className="h-4 w-4 text-[var(--color-accent)]" aria-hidden="true" />
+                  <span>Explore Architecture</span>
+                </a>
+              </div>
+
+              <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
+                {SUPPORTED_AGENTS.map((agent) => (
+                  <span
+                    key={agent}
+                    className="rounded-md border border-[var(--color-border)] bg-[var(--color-card)]/85 px-2.5 py-1 font-mono text-xs text-[var(--color-subtle-foreground)] backdrop-blur-xs"
+                  >
+                    {agent}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Product Screenshot */}
+            <div className="mt-12 overflow-hidden rounded-2xl border border-[var(--color-border-strong)]/80 bg-[var(--color-card)] shadow-2xl">
+              <div className="flex items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-background)] px-4 py-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-border-strong)]" aria-hidden="true" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-border-strong)]" aria-hidden="true" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-border-strong)]" aria-hidden="true" />
+                </div>
+                <span className="font-mono text-xs text-[var(--color-muted-foreground)]">
+                  PulseCode — Parallel Agent Sessions
+                </span>
+                <span className="font-mono text-[11px] text-[var(--color-live)]">
+                  daemon: connected
+                </span>
+              </div>
+              <Image
+                src="/images/monocode-workspace.jpg"
+                alt="PulseCode desktop workspace showing multiple coding agent sessions open side by side"
+                width={1680}
+                height={1050}
+                priority
+                className="h-auto w-full object-cover"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Bento Grid Showcase */}
+        <BentoShowcase />
+
+        {/* Architecture & Tech Specs Strip */}
+        <section
+          id="architecture"
+          className="border-y border-[var(--color-border)]/80 bg-[var(--color-primary)]/40 py-20 backdrop-blur-xs"
+        >
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+              <div className="max-w-xl">
+                <p className="font-mono text-xs font-medium uppercase tracking-widest text-[var(--color-accent)]">
+                  Core-First Architecture
+                </p>
+                <h2 className="mt-2 font-[family-name:var(--font-space-grotesk)] text-3xl font-bold tracking-tight text-[var(--color-foreground)]">
+                  Local-first speed. Remote-ready daemon.
+                </h2>
+              </div>
+              <div className="flex items-center gap-2 text-sm text-[var(--color-subtle-foreground)]">
+                <ShieldCheck className="h-5 w-5 text-[var(--color-accent)]" aria-hidden="true" />
+                <span>PulseCode does not sell tokens — use your own logins.</span>
+              </div>
+            </div>
+
+            <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
+              {ARCH_SPECS.map((spec) => (
+                <div
+                  key={spec.label}
+                  className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-6"
+                >
+                  <p className="font-mono text-xs text-[var(--color-muted-foreground)]">{spec.label}</p>
+                  <p className="mt-2 font-[family-name:var(--font-space-grotesk)] text-xl font-bold text-[var(--color-foreground)]">
+                    {spec.value}
+                  </p>
+                  <p className="mt-2 text-sm text-[var(--color-muted-foreground)]">{spec.detail}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-8 grid grid-cols-1 gap-3 text-sm text-[var(--color-subtle-foreground)] sm:grid-cols-3">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
+                <span>GUI-scoped &amp; Always-On Service daemon modes</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
+                <span>Thin React 19 Web UI parity over WebSocket</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
+                <span>Credential env stripping on orchestrated turns</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Download Section */}
+        <section
+          id="download"
+          className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:px-8"
+        >
+          <div className="mb-8 max-w-2xl">
+            <p className="font-mono text-xs font-medium uppercase tracking-widest text-[var(--color-accent)]">
+              Get Started
+            </p>
+            <h2 className="mt-2 font-[family-name:var(--font-space-grotesk)] text-3xl font-bold tracking-tight text-[var(--color-foreground)] sm:text-4xl">
+              Install PulseCode on your machine
+            </h2>
+            <p className="mt-3 text-base text-[var(--color-muted-foreground)]">
+              Pick your OS to grab the latest release or launch the always-on daemon for remote &amp; web access.
+            </p>
+          </div>
+
+          <DownloadSelector />
+        </section>
+      </main>
+
+      <footer className="border-t border-[var(--color-border)]/80 bg-[var(--color-background)]/80 py-10 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-4 text-sm text-[var(--color-muted-foreground)] sm:flex-row sm:items-center sm:px-6 lg:px-8">
+          <div className="group flex items-center gap-2.5">
+            <span className="pulsecode-badge flex h-6 w-6 items-center justify-center rounded bg-[#0F172A] ring-1 ring-[var(--color-border)]">
+              <PulseCodeLogo variant="mark" className="h-[18px] w-[18px] text-[#F8FAFC]" />
+            </span>
+            <span className="font-medium text-[var(--color-foreground)]">PulseCode</span>
+            <span>·</span>
+            <span>A GUI for your coding agents.</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-6">
+            <Link href="/docs" className="transition-colors hover:text-[var(--color-foreground)]">
+              Docs
+            </Link>
+            <Link href="/changelog" className="transition-colors hover:text-[var(--color-foreground)]">
+              Changelog
+            </Link>
+            <a
+              href="https://github.com/hardbeat920/monocode"
+              target="_blank"
+              rel="noreferrer"
+              className="transition-colors hover:text-[var(--color-foreground)]"
+            >
+              GitHub
+            </a>
+            <a
+              href="https://github.com/hardbeat920/monocode/releases"
+              target="_blank"
+              rel="noreferrer"
+              className="transition-colors hover:text-[var(--color-foreground)]"
+            >
+              Releases
+            </a>
+            <a
+              href="https://github.com/hardbeat920/monocode/issues"
+              target="_blank"
+              rel="noreferrer"
+              className="transition-colors hover:text-[var(--color-foreground)]"
+            >
+              Report an Issue
+            </a>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
