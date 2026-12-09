@@ -1,8 +1,14 @@
+#[cfg(target_os = "windows")]
 use serde::Serialize;
+#[cfg(target_os = "windows")]
 use std::io::{BufRead, BufReader, Write};
+#[cfg(target_os = "windows")]
 use std::process::{Child, Command, Stdio};
+#[cfg(target_os = "windows")]
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use tauri::{AppHandle, WebviewWindow};
+#[cfg(target_os = "windows")]
+use tauri::{Emitter, Manager};
 
 #[derive(Default)]
 pub struct VoiceDictationState {
@@ -10,6 +16,7 @@ pub struct VoiceDictationState {
     child: Mutex<Option<Child>>,
 }
 
+#[cfg(target_os = "windows")]
 #[derive(Clone, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 enum VoiceDictationEvent {
