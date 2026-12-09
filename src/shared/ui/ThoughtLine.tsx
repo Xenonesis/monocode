@@ -6,8 +6,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowDown01Icon, SparklesIcon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { Check, ChevronDown, Sparkles } from "./icons";
 import { PulseCodeLogo } from "./PulseCodeLogo";
 import "./ThoughtLine.css";
 
@@ -175,7 +174,7 @@ export function ThoughtLine({
           if (lead) {
             running.push(lead);
             lead.finished
-              .then(() => {
+              ?.then(() => {
                 if (cancelled) return;
                 loop(glyphEl, 0);
                 if (!sheen) loop(breathEl, 140);
@@ -294,7 +293,7 @@ export function ThoughtLine({
               className="h-full w-full"
             />
           ) : glyph === "sparkle" ? (
-            <HugeiconsIcon icon={SparklesIcon} size="100%" strokeWidth={2} />
+            <Sparkles size="100%" strokeWidth={2} />
           ) : glyph === "dot" ? (
             <span className="thought-line__dot" />
           ) : (
@@ -340,7 +339,7 @@ export function ThoughtLine({
           data-on={hasTrace ? "" : undefined}
           aria-hidden="true"
         >
-          <HugeiconsIcon icon={ArrowDown01Icon} size="1em" strokeWidth={2.2} />
+          <ChevronDown size="1em" strokeWidth={2.2} />
         </span>
       ) : null}
       <span className="thought-line__sr" role="status">
@@ -401,11 +400,7 @@ export function ThoughtLine({
                     >
                       <span className="thought-line__mark" aria-hidden="true">
                         {done ? (
-                          <HugeiconsIcon
-                            icon={Tick02Icon}
-                            size="1em"
-                            strokeWidth={2.5}
-                          />
+                          <Check size="1em" strokeWidth={2.5} />
                         ) : (
                           <i className="thought-line__pulse" />
                         )}

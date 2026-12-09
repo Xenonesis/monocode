@@ -199,7 +199,11 @@ pub fn voice_dictation_start(
                         }
                     }
                 }
-                let _ = app.emit_to(&label, "voice-dictation:event", VoiceDictationEvent::Stopped);
+                let _ = app.emit_to(
+                    &label,
+                    "voice-dictation:event",
+                    VoiceDictationEvent::Stopped,
+                );
             });
         }
         Ok(())

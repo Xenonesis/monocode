@@ -186,7 +186,7 @@ mod tests {
             }
         }
         assert!(source.contains(
-            "not found${how}. Install it, or restart MonoCode if it is already installed."
+            "not found${how}. Install it, or restart PulseCode if it is already installed."
         ));
     }
 }

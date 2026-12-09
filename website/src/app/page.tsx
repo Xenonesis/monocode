@@ -4,6 +4,7 @@ import { ArrowRight, CheckCircle2, ShieldCheck, Terminal } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { PulseCodeLogo } from "@/components/PulseCodeLogo";
 import { BentoShowcase } from "@/components/BentoShowcase";
+import { RecentUpdates } from "@/components/RecentUpdates";
 import { DownloadSelector } from "@/components/DownloadSelector";
 
 const SUPPORTED_AGENTS = [
@@ -58,7 +59,10 @@ export default function HomePage() {
               </h1>
 
               <p className="mt-5 text-base leading-relaxed text-[var(--color-muted-foreground)] sm:text-lg">
-                Tabs are sessions. The composer is the input. Run Claude Code, Codex, Cursor, and Antigravity side by side with parallel Git worktrees, SSH remote daemons, and E2EE web pairing.
+                Tabs are sessions. The composer is the input. Speak prompts, tune
+                effort, and watch thinking unfold — while running Claude Code,
+                Codex, Cursor, and Antigravity side by side with parallel Git
+                worktrees, SSH remote daemons, and E2EE web pairing.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
@@ -119,6 +123,9 @@ export default function HomePage() {
 
         {/* Bento Grid Showcase */}
         <BentoShowcase />
+
+        {/* Recent Product Updates */}
+        <RecentUpdates />
 
         {/* Architecture & Tech Specs Strip */}
         <section
@@ -213,7 +220,7 @@ export default function HomePage() {
               Changelog
             </Link>
             <a
-              href="https://github.com/hardbeat920/monocode"
+              href="https://github.com/Xenonesis/monocode"
               target="_blank"
               rel="noreferrer"
               className="transition-colors hover:text-[var(--color-foreground)]"
@@ -221,7 +228,7 @@ export default function HomePage() {
               GitHub
             </a>
             <a
-              href="https://github.com/hardbeat920/monocode/releases"
+              href="https://github.com/Xenonesis/monocode/releases"
               target="_blank"
               rel="noreferrer"
               className="transition-colors hover:text-[var(--color-foreground)]"
@@ -229,7 +236,7 @@ export default function HomePage() {
               Releases
             </a>
             <a
-              href="https://github.com/hardbeat920/monocode/issues"
+              href="https://github.com/Xenonesis/monocode/issues"
               target="_blank"
               rel="noreferrer"
               className="transition-colors hover:text-[var(--color-foreground)]"

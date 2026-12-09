@@ -51,7 +51,7 @@ export function Navbar() {
             Changelog
           </Link>
           <a
-            href="https://github.com/hardbeat920/monocode"
+            href="https://github.com/Xenonesis/monocode"
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-1 transition-colors duration-200 hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-ring)]"

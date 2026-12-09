@@ -1329,7 +1329,13 @@ pub async fn github_star_monocode() -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(|| {
         gh_run(
             Path::new("."),
-            &["api", "--silent", "--method", "PUT", PULSECODE_STAR_ENDPOINT],
+            &[
+                "api",
+                "--silent",
+                "--method",
+                "PUT",
+                PULSECODE_STAR_ENDPOINT,
+            ],
             true,
         )
         .map(|_| ())

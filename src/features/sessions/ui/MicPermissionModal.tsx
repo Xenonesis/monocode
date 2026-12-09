@@ -1,5 +1,4 @@
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Mic01Icon } from "@hugeicons/core-free-icons";
+import { Mic } from "../../../shared/ui/icons";
 import { Modal } from "../../../shared/ui/Modal";
 
 export type MicPermissionModalMode = "prompt" | "blocked";
@@ -32,7 +31,7 @@ export function MicPermissionModal({
       <div className="flex flex-col gap-4 px-4 pt-3 pb-4">
         <div className="flex items-start gap-3 rounded-xl border border-content/8 bg-content/[0.03] p-3">
           <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent/15 text-accent">
-            <HugeiconsIcon icon={Mic01Icon} size={18} strokeWidth={1.8} />
+            <Mic size={18} strokeWidth={1.8} />
           </div>
           <div className="min-w-0 flex-1 space-y-1 text-[13px] leading-relaxed text-content/85">
             {blocked ? (

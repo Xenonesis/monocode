@@ -9,8 +9,7 @@ import {
   type PointerEvent,
   type RefObject,
 } from "react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowLeft01Icon, Mic01Icon } from "@hugeicons/core-free-icons";
+import { ChevronLeft, Mic } from "./icons";
 import "./VoicePill.css";
 
 export type VoicePillShape = "pill" | "rounded";
@@ -560,7 +559,7 @@ export function VoicePill({
       ) : null}
       {slideToCancel ? (
         <span className="voice-pill__cancel" aria-hidden="true">
-          <HugeiconsIcon icon={ArrowLeft01Icon} size={12} strokeWidth={2.2} />
+          <ChevronLeft size={12} strokeWidth={2.2} />
           <span>Cancel</span>
         </span>
       ) : null}
@@ -571,11 +570,7 @@ export function VoicePill({
       ) : null}
       <span className="voice-pill__glyph">
         <span className="voice-pill__mic">
-          <HugeiconsIcon
-            icon={Mic01Icon}
-            size={Math.round(size * 0.54)}
-            strokeWidth={2}
-          />
+          <Mic size={Math.round(size * 0.54)} strokeWidth={2} />
         </span>
         <span className="voice-pill__stop" aria-hidden="true" />
       </span>

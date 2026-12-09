@@ -4,8 +4,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { HelpCircleIcon } from "@hugeicons/core-free-icons";
+import { CircleHelp } from "../../../shared/ui/icons";
 import "./EffortSlider.css";
 
 export interface EffortSliderOption {
@@ -99,7 +98,7 @@ export function EffortSlider({
           className="effort-slider__help"
           title="Higher effort thinks longer before answering"
         >
-          <HugeiconsIcon icon={HelpCircleIcon} size={14} strokeWidth={1.8} />
+          <CircleHelp size={14} strokeWidth={1.8} />
         </span>
       </div>
 

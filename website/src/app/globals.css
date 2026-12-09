@@ -231,7 +231,7 @@ body {
   transform-origin: 96.8px 183.1px;
   animation:
     pulsecode-prism-settle 650ms cubic-bezier(0.22, 1, 0.36, 1) both,
-    pulsecode-stem-pulse 2.4s ease-in-out 0.55s infinite;
+    pulsecode-stem-pulse 2.2s ease-in-out 0.35s infinite;
 }
 
 .pulsecode-logo--loader .pulsecode-spark-spin {

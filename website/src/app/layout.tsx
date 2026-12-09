@@ -29,7 +29,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "PulseCode — A GUI for Your Coding Agents",
   description:
-    "Run Claude Code, Codex, Cursor, Antigravity, OpenCode, and Pi side by side. Built with a Rust daemon, Git worktree hooks, SSH remote mode, and zero-knowledge E2EE web & mobile pairing.",
+    "Run Claude Code, Codex, Cursor, Antigravity, OpenCode, and Pi side by side, with voice dictation, effort control, and live thinking indicators. Built with a Rust daemon, Git worktree hooks, SSH remote mode, and zero-knowledge E2EE web & mobile pairing.",
   keywords: [
     "PulseCode",
     "coding agent GUI",

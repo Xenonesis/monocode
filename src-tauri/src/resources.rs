@@ -303,7 +303,8 @@ fn validate_tool<'a>(
     processes: &HashMap<u32, Process>,
     roots: &'a [ProcessRoot],
 ) -> Result<&'a ProcessRoot, String> {
-    let root = owner(pid, processes, roots).ok_or("This process is no longer owned by PulseCode")?;
+    let root =
+        owner(pid, processes, roots).ok_or("This process is no longer owned by PulseCode")?;
     if identity(root.pid) != root.identity {
         return Err("The owning agent has exited or changed".into());
     }
