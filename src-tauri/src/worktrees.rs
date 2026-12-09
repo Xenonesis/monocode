@@ -1228,7 +1228,19 @@ mod tests {
         )
         .unwrap();
         git_checked(&root, &["add", ".pulsecode/worktree.json"]).unwrap();
-        git_checked(&root, &["commit", "-m", "Add worktree hook"]).unwrap();
+        git_checked(
+            &root,
+            &[
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "commit",
+                "-m",
+                "Add worktree hook",
+            ],
+        )
+        .unwrap();
 
         let tree = create(&root, "mc/teardown-e2e", "main", false).unwrap();
         let store = SessionStore::open_in_memory().unwrap();

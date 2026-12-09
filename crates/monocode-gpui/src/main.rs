@@ -308,10 +308,10 @@ fn main() {
         Store::read_monocode(&database)
     } else {
         let _ = daemon_bridge::prepare_unified_store(&database);
-        if let Some(parent) = database.parent() {
-            if let Some(daemon) = daemon_bridge::discover_live_daemon(parent) {
-                log::info!("Attached GPUI to live monocode-daemon at {}", daemon.ws_url);
-            }
+        if let Some(parent) = database.parent()
+            && let Some(daemon) = daemon_bridge::discover_live_daemon(parent)
+        {
+            log::info!("Attached GPUI to live monocode-daemon at {}", daemon.ws_url);
         }
         Store::open_monocode(&database)
     }
