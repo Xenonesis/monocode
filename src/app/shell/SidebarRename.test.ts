@@ -516,7 +516,7 @@ describe.each([false, true])("Mono rail selection (compact: %s)", (compact) => {
     await act(async () => render());
     const monoSelected = () => compact
       ? container.querySelector('[aria-label^="Switch project"]')!
-          .getAttribute("aria-label")!.includes("current mono")
+          .getAttribute("aria-label")!.includes("current pulse")
       : !!container.querySelector('[data-mono-rail] [aria-current="true"]');
     expect(monoSelected()).toBe(true);
 

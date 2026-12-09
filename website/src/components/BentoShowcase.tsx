@@ -60,7 +60,7 @@ const BENTO_CARDS = [
       "Share sessions, notes, preferences, and Kanban board state across Tauri 2, Web Companion, and the experimental Rust GPUI native app.",
     Icon: Cpu,
     span: "lg:col-span-1",
-    snippet: "monocode.db · WAL mode + .bak safe migration",
+    snippet: "pulsecode.db · WAL mode + .bak safe migration",
   },
 ];
 

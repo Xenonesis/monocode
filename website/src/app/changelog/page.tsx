@@ -11,8 +11,29 @@ export const metadata: Metadata = {
 
 const RELEASES = [
   {
-    version: "v0.1.0 — Initial PulseCode Release (Phases 1–4)",
+    version: "v0.1.2 — Voice Whisper Fallback, QuickComposer Parity & Signed Auto-Updater",
     tag: "Latest",
+    date: "December 2026",
+    highlights: [
+      "Added Whisper API / Groq / local whisper.cpp fallback and selectable speech language (including English US/India & Hindi/Hinglish) under Settings → Chat → Voice dictation.",
+      "Added VoicePill dictation and animated EffortSlider ('Faster -> Smarter') to Quick Composer & QuickModelSelector.",
+      "Unified Starburst PulseCodeLogo marks across transcript CLI rows, UpdateRailCard, Floating Pulse loader, and native menus/checkpoints.",
+      "Fixed GitHub Actions Windows auto-signing (.exe.sig + latest.json updater feed), CI compact rail assertions, and Rust 1.100 Clippy checks.",
+    ],
+  },
+  {
+    version: "v0.1.1 — Pulses Starburst Rebrand & Provider Discovery",
+    tag: "Release",
+    date: "December 2026",
+    highlights: [
+      "Renamed autonomous cross-project workers to Pulses with custom Living Core Starburst icons.",
+      "Fixed global Windows binary & model catalog discovery for Pi, omp, and Antigravity (including npm/bun global wrappers and PowerShell script probes).",
+      "Added expandable ThoughtLine dynamic step traces, VoicePill live Windows speech dictation, and EffortSlider.",
+    ],
+  },
+  {
+    version: "v0.1.0 — Initial PulseCode Release (Phases 1–4)",
+    tag: "Archive",
     date: "December 2026",
     highlights: [
       "Unified SQLite WAL storage migration (kv_preferences, work_item_board_state, sessions, notes) with automatic .bak safety backup.",

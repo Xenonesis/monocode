@@ -39,6 +39,27 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npx tauri build --bundles nsis
 
+      - name: Ensure NSIS installer is signed
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem "target/release/bundle/nsis" -Filter "*.exe" | Select-Object -First 1
+          if (-not $installer) { throw "Missing NSIS .exe installer artifact" }
+          $sigPath = "$($installer.FullName).sig"
+          if (-not (Test-Path $sigPath)) {
+            if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+              throw "TAURI_SIGNING_PRIVATE_KEY secret is not configured"
+            }
+            $pw = if ($null -ne $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD) { $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD } else { "" }
+            npx tauri signer sign "--password=$pw" "$($installer.FullName)"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if (-not (Test-Path $sigPath)) {
+            throw "Failed to generate signature file: $sigPath"
+          }
+
       - name: Generate latest.json updater manifest
         shell: pwsh
         run: |

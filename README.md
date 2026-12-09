@@ -1,30 +1,28 @@
-<h1 align="center">Monocode</h1>
+<h1 align="center">PulseCode</h1>
 
 <p align="center">
   <strong>A GUI for your coding agents.</strong>
 </p>
 
 <p align="center">
-  <img width="1680" height="1050" alt="MonoCode with agent sessions open side by side" src="https://github.com/user-attachments/assets/89e04066-69de-473d-9aab-88b9ca3e3b7b" />
+  <img width="1680" height="1050" alt="PulseCode with agent sessions open side by side" src="https://github.com/user-attachments/assets/89e04066-69de-473d-9aab-88b9ca3e3b7b" />
 </p>
 
 > [!NOTE]
-> **Try the new [Monocode Native preview](https://github.com/hardbeat920/monocode/releases)**, our experimental Rust + GPUI app for macOS, Linux and Windows. Read the [preview details](#monocode-native-preview) before installing.
+> **Download [PulseCode](https://github.com/Xenonesis/monocode/releases/latest)** with signed Windows auto-updates, VoicePill dictation, ThoughtLine reasoning, and **Pulses** autonomous workers.
 
-Works with your subscriptions on Claude Code, Codex, Cursor, Grok Build, OpenCode, Antigravity, Pi, omp, fx, Hermes Agent, and Devin. If they’re installed and logged in, MonoCode can run them. Tabs are sessions. The composer is the input. MonoCode does not sell tokens.
+Works with your subscriptions on Claude Code, Codex, Cursor, Grok Build, OpenCode, Antigravity, Pi, omp, fx, Hermes Agent, and Devin. If they’re installed and logged in, PulseCode can run them. Tabs are sessions. The composer is the input. PulseCode does not sell tokens.
 
 ## Install
 
 Install and sign in to at least one supported agent first. See [provider setup](docs/providers.md) for instructions.
 
-| Platform | Native | Tauri |
+| Platform | Windows Auto-Updated Installer | Releases |
 | --- | --- | --- |
-| macOS, Apple Silicon | [MonocodeNative_aarch64.dmg](https://github.com/hardbeat920/monocode/releases/download/native-v0.16.0-preview.14/MonocodeNative_0.16.0-preview.14_aarch64.dmg) | [MonoCode.dmg](https://dl.usemono.dev/MonoCode.dmg) |
-| macOS, Intel | [MonocodeNative_x64.dmg](https://github.com/hardbeat920/monocode/releases/download/native-v0.16.0-preview.14/MonocodeNative_0.16.0-preview.14_x64.dmg) | [MonoCode_x64.dmg](https://dl.usemono.dev/MonoCode_x64.dmg) |
-| Linux, x86_64 | [.deb, .rpm, or AppImage](https://github.com/hardbeat920/monocode/releases/tag/native-v0.16.0-preview.14) | [.deb, .rpm, or AppImage](https://github.com/hardbeat920/monocode/releases/latest) |
-| Windows, x86_64 | [Installer](https://github.com/hardbeat920/monocode/releases/download/native-v0.16.0-preview.14/MonocodeNative_0.16.0-preview.14_x64-setup.exe) | [Installer](https://github.com/hardbeat920/monocode/releases/latest) |
+| Windows, x86_64 | [PulseCode Setup (.exe)](https://github.com/Xenonesis/monocode/releases/latest) | [All Releases](https://github.com/Xenonesis/monocode/releases) |
+| macOS / Linux | Build from source below | [Docs](docs/install.md) |
 
-On macOS, open the DMG and drag MonoCode to Applications. On Windows, run the installer. See [Linux setup](docs/install.md) for dependencies and package instructions.
+On Windows, run the installer (updates automatically inside the app via `latest.json`). See [Linux setup](docs/install.md) for dependencies and build instructions.
 
 ## Get started
 
@@ -33,11 +31,12 @@ Open a project folder, choose an agent, and send a message. Each tab is a sessio
 - Keep conversations organized by project.
 - Use separate Git worktrees for parallel tasks.
 - Edit files and review changes in the app.
+- Dictate prompts with **VoicePill** (Windows native speech + optional Whisper / Hinglish fallback) and tune effort with **EffortSlider**.
 - Start a message with `/operator` to let an agent open sessions and manage worktrees and notes.
 
-Monos are experimental agents that work across your projects. They keep a memory and can run scheduled tasks you set up with them.
+**Pulses** are experimental autonomous agents that work across your projects. They keep a memory and can run scheduled tasks you set up with them.
 
-MonoCode is still early. If something breaks, [report a bug](https://github.com/hardbeat920/monocode/issues).
+PulseCode is still early. If something breaks, [report a bug](https://github.com/Xenonesis/monocode/issues).
 
 ## Guides
 

@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-10
+
+### Added
+
+- Voice dictation engine selector (`Auto` vs `Whisper`), speech language selector (English US, English India, Hindi/Hinglish `hi-IN`, System default), and Whisper/Groq/local `whisper.cpp` endpoint fallback in Settings and `voice_dictation_transcribe_whisper`.
+- `VoicePill` voice dictation and animated `EffortSlider` ("Faster -> Smarter") inside Quick Composer & `QuickModelSelector`.
+
+### Fixed
+
+- Signed NSIS `.exe.sig` generation and `latest.json` updater feed generation in `.github/workflows/windows-release.yml`.
+- `SidebarRename.test.ts` compact rail assertion for `"current pulse"`, Rust 1.100 `clippy::chunks_exact_to_as_chunks` in `crates/monocode-core/src/provider/discovery.rs`, and remaining `MonoCode` UI marks/menu/checkpoint strings.
+
+## [0.1.1] - 2026-12-09
+
+### Added
+
+- Renamed autonomous workers to **Pulses** with custom Living Core Starburst iconography.
+- Global Windows binary and model discovery fixes for Pi, omp, and Antigravity (`npm` / `bun` wrappers and PowerShell helpers).
+- Expandable dynamic `ThoughtLine` reasoning steps, live `VoicePill` Windows STT dictation, and `EffortSlider`.
+
 ## [0.16.0] - 2026-10-19
 
 ### Added

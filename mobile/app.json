@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "MonoCode",
+    "name": "PulseCode",
     "slug": "monocode-mobile",
     "owner": "hardbeat920",
     "version": "1.0.0",
@@ -15,8 +15,8 @@
       "icon": "./assets/app.icon",
       "bundleIdentifier": "com.hardbeat920.monocode-mobile",
       "infoPlist": {
-        "CFBundleDisplayName": "Monocode",
-        "NSLocalNetworkUsageDescription": "Connect securely to your paired Monocode desktop.",
+        "CFBundleDisplayName": "PulseCode",
+        "NSLocalNetworkUsageDescription": "Connect securely to your paired PulseCode desktop.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },

@@ -51,7 +51,7 @@ export default function HomePage() {
                   className="h-2 w-2 rounded-full bg-[var(--color-live)] animate-pulse-live"
                   aria-hidden="true"
                 />
-                <span>v0.1.0 · Unified Rust Daemon + Tauri 2 + GPUI Preview</span>
+                <span>v0.1.2 · Unified Rust Daemon + Tauri 2 + GPUI Preview</span>
               </div>
 
               <h1 className="mt-6 font-[family-name:var(--font-space-grotesk)] text-4xl font-bold tracking-tight text-[var(--color-foreground)] sm:text-6xl">

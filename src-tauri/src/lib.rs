@@ -452,6 +452,7 @@ pub fn run() {
             link_preview::fetch_link_preview,
             voice_dictation::voice_dictation_start,
             voice_dictation::voice_dictation_stop,
+            voice_dictation::voice_dictation_transcribe_whisper,
             fs::git_branches,
             fs::git_checkout,
             fs::git_create_branch,

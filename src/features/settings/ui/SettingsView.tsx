@@ -385,8 +385,19 @@ import {
   type KeybindingOverride,
   saveTabAnimationsEnabled,
   loadVoiceDictation,
+  loadVoiceEngine,
+  loadVoiceLanguage,
+  loadVoiceWhisperApiKey,
+  loadVoiceWhisperEndpoint,
+  loadVoiceWhisperModel,
   saveVoiceDictation,
+  saveVoiceEngine,
+  saveVoiceLanguage,
+  saveVoiceWhisperApiKey,
+  saveVoiceWhisperEndpoint,
+  saveVoiceWhisperModel,
   subscribeVoiceDictation,
+  type VoiceEngine,
   searchSettings,
   CLASSIC_LAYOUT_HIDDEN_SETTINGS,
   INSET_LAYOUT_HIDDEN_SETTINGS,
@@ -1069,6 +1080,17 @@ function ChatPage() {
     subscribeVoiceDictation,
     loadVoiceDictation,
   );
+  const [voiceEngine, setVoiceEngine] = useState<VoiceEngine>(loadVoiceEngine);
+  const [voiceLanguage, setVoiceLanguage] = useState(loadVoiceLanguage);
+  const [voiceWhisperEndpoint, setVoiceWhisperEndpoint] = useState(
+    loadVoiceWhisperEndpoint,
+  );
+  const [voiceWhisperModel, setVoiceWhisperModel] = useState(
+    loadVoiceWhisperModel,
+  );
+  const [voiceWhisperApiKey, setVoiceWhisperApiKey] = useState(
+    loadVoiceWhisperApiKey,
+  );
   const composerAutocorrect = useComposerAutocorrect();
   const [gridArcadeEnabled, setGridArcadeEnabled] = useState(
     loadGridArcadeEnabled,
@@ -1225,6 +1247,103 @@ function ChatPage() {
             onChange={saveVoiceDictation}
           />
         </Row>
+        {voiceDictation ? (
+          <>
+            <Row
+              id="composer-voice-engine"
+              label="Voice engine"
+              description="Auto streams live text using Windows or browser speech recognition (and falls back to Whisper if configured). Whisper records your clip and transcribes via Groq, OpenAI, or local whisper.cpp."
+            >
+              <Segmented
+                label="Voice engine"
+                value={voiceEngine}
+                options={[
+                  { value: "auto", label: "Auto" },
+                  { value: "whisper", label: "Whisper" },
+                ]}
+                onChange={(next) => {
+                  setVoiceEngine(next);
+                  saveVoiceEngine(next);
+                }}
+              />
+            </Row>
+            <Row
+              id="composer-voice-language"
+              label="Speech language"
+              description="Preferred language for live speech recognition and Whisper transcription."
+            >
+              <Select
+                label="Speech language"
+                value={voiceLanguage}
+                options={[
+                  { value: "en-US", label: "English (US)" },
+                  { value: "en-IN", label: "English (India)" },
+                  { value: "hi-IN", label: "Hindi / Hinglish (hi-IN)" },
+                  { value: "auto", label: "System default" },
+                ]}
+                onChange={(next) => {
+                  setVoiceLanguage(next);
+                  saveVoiceLanguage(next);
+                }}
+              />
+            </Row>
+            {voiceEngine === "whisper" ? (
+              <>
+                <Row
+                  label="Whisper endpoint"
+                  description="OpenAI-compatible transcription URL (Groq, OpenAI, or local whisper.cpp server)."
+                >
+                  <input
+                    type="url"
+                    aria-label="Whisper endpoint"
+                    value={voiceWhisperEndpoint}
+                    onChange={(event) => {
+                      setVoiceWhisperEndpoint(event.target.value);
+                      saveVoiceWhisperEndpoint(event.target.value);
+                    }}
+                    placeholder="https://api.groq.com/openai/v1/audio/transcriptions"
+                    spellCheck={false}
+                    className="w-72 max-w-full rounded-md border border-content/12 bg-background-base/70 px-2.5 py-1.5 text-[12px] text-content outline-none focus:border-accent"
+                  />
+                </Row>
+                <Row
+                  label="Whisper model"
+                  description="Model identifier sent with transcription requests (for example whisper-large-v3-turbo or whisper-1)."
+                >
+                  <input
+                    type="text"
+                    aria-label="Whisper model"
+                    value={voiceWhisperModel}
+                    onChange={(event) => {
+                      setVoiceWhisperModel(event.target.value);
+                      saveVoiceWhisperModel(event.target.value);
+                    }}
+                    placeholder="whisper-large-v3-turbo"
+                    spellCheck={false}
+                    className="w-56 max-w-full rounded-md border border-content/12 bg-background-base/70 px-2.5 py-1.5 text-[12px] text-content outline-none focus:border-accent"
+                  />
+                </Row>
+                <Row
+                  label="Whisper API key"
+                  description="Bearer token for Groq or OpenAI Whisper. Leave blank for local loopback servers."
+                >
+                  <input
+                    type="password"
+                    aria-label="Whisper API key"
+                    value={voiceWhisperApiKey}
+                    onChange={(event) => {
+                      setVoiceWhisperApiKey(event.target.value);
+                      saveVoiceWhisperApiKey(event.target.value);
+                    }}
+                    placeholder="gsk_... or sk-..."
+                    autoComplete="off"
+                    className="w-56 max-w-full rounded-md border border-content/12 bg-background-base/70 px-2.5 py-1.5 text-[12px] text-content outline-none focus:border-accent"
+                  />
+                </Row>
+              </>
+            ) : null}
+          </>
+        ) : null}
       </Group>
 
       <Group

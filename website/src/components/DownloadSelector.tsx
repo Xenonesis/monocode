@@ -33,13 +33,13 @@ const GITHUB_RELEASES_LATEST_URL = "https://github.com/Xenonesis/monocode/releas
 const DEFAULT_RELEASES: Record<PlatformKey, PlatformRelease> = {
   windows: {
     label: "Windows (x64)",
-    subtitle: "NSIS Installer + Portable Daemon",
-    primaryLabel: "Download PulseCode_0.1.0_x64-setup.exe",
-    primaryUrl: `${GITHUB_RELEASES_LATEST_URL}/download/PulseCode_0.1.0_x64-setup.exe`,
-    secondaryLabel: "Release Notes (v0.1)",
+    subtitle: "NSIS Installer + Auto-Updater",
+    primaryLabel: "Download PulseCode_0.1.2_x64-setup.exe",
+    primaryUrl: `${GITHUB_RELEASES_LATEST_URL}/download/PulseCode_0.1.2_x64-setup.exe`,
+    secondaryLabel: "Release Notes (v0.1.2)",
     secondaryUrl: GITHUB_RELEASES_LATEST_URL,
     command: "monocode-daemon.exe --service --port 8787",
-    notes: "Windows 10 / 11 x86_64 · WebView2 + bundled monocode-daemon.exe",
+    notes: "Windows 10 / 11 x86_64 · Signed NSIS installer with in-app auto-updater",
   },
   macos: {
     label: "macOS",
@@ -201,7 +201,7 @@ export function DownloadSelector() {
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <a
               href={active.primaryUrl}
-              download={isLocalDownload ? "PulseCode_0.1.0_x64-setup.exe" : undefined}
+              download={isLocalDownload ? "PulseCode_0.1.2_x64-setup.exe" : undefined}
               target={isLocalDownload ? undefined : "_blank"}
               rel={isLocalDownload ? undefined : "noreferrer"}
               className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-[var(--color-accent)] px-5 py-2.5 text-sm font-semibold text-[var(--color-on-accent)] transition-colors duration-200 hover:bg-[var(--color-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)]"

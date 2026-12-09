@@ -1261,7 +1261,7 @@ pub enum GitHubStarStatus {
     Unavailable,
 }
 
-const PULSECODE_STAR_ENDPOINT: &str = "/user/starred/hardbeat920/monocode";
+const PULSECODE_STAR_ENDPOINT: &str = "/user/starred/Xenonesis/monocode";
 
 /// Whether the GitHub CLI is installed and has an active authenticated account.
 #[tauri::command]
@@ -2880,7 +2880,7 @@ fn with_signing_hint(error: String) -> String {
         return error;
     }
     format!(
-        "{error}\n\nGit couldn't sign this commit. MonoCode runs git without a terminal, \
+        "{error}\n\nGit couldn't sign this commit. PulseCode runs git without a terminal, \
          so your signer needs a GUI passphrase prompt (e.g. pinentry-mac) or an unlocked agent."
     )
 }

@@ -18,7 +18,7 @@ export function Navbar() {
             PulseCode
           </span>
           <span className="hidden rounded-full border border-[var(--color-border)] bg-[var(--color-card)] px-2 py-0.5 font-mono text-[11px] text-[var(--color-muted-foreground)] sm:inline-block">
-            v0.1.0
+            v0.1.2
           </span>
         </Link>
 

@@ -18,6 +18,7 @@ export interface EffortSliderProps {
   value: string;
   onChange: (value: string) => void;
   sparkColor?: string;
+  showHeader?: boolean;
 }
 
 const EDGE = 11;
@@ -28,6 +29,7 @@ export function EffortSlider({
   value,
   onChange,
   sparkColor = "#b39dff",
+  showHeader = true,
 }: EffortSliderProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const currentIndex = Math.max(
@@ -91,16 +93,18 @@ export function EffortSlider({
       data-max={maxed ? "" : undefined}
       style={{ "--es-spark": sparkColor } as CSSProperties}
     >
-      <div className="effort-slider__head">
-        <span className="effort-slider__title">{title}</span>
-        <span className="effort-slider__level">{current?.label ?? ""}</span>
-        <span
-          className="effort-slider__help"
-          title="Higher effort thinks longer before answering"
-        >
-          <CircleHelp size={14} strokeWidth={1.8} />
-        </span>
-      </div>
+      {showHeader ? (
+        <div className="effort-slider__head">
+          <span className="effort-slider__title">{title}</span>
+          <span className="effort-slider__level">{current?.label ?? ""}</span>
+          <span
+            className="effort-slider__help"
+            title="Higher effort thinks longer before answering"
+          >
+            <CircleHelp size={14} strokeWidth={1.8} />
+          </span>
+        </div>
+      ) : null}
 
       <div className="effort-slider__ends">
         <span>Faster</span>

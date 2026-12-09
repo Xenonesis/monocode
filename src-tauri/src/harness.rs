@@ -2606,8 +2606,10 @@ fn read_mentions_pi_coding_agent(path: &Path) -> bool {
     // Windows Bun shims write the target package path as UTF-16LE in `<bin>.bunx`.
     if slice.contains(&0) && slice.len() >= 2 {
         let utf16: Vec<u16> = slice
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
             .collect();
         if text_mentions_pi_coding_agent(&String::from_utf16_lossy(&utf16)) {
             return true;

@@ -2,28 +2,28 @@ import { Brain, Mic, SlidersHorizontal } from "lucide-react";
 
 const UPDATES = [
   {
-    title: "Voice Dictation",
+    title: "Voice Dictation + Whisper",
     badge: "VoicePill",
     description:
-      "Speak your next prompt instead of typing. The composer shows a live waveform, supports tap-to-start or hold-to-talk, and lets you slide away to cancel. Windows uses native speech-to-text, with mic permission handling and a Settings toggle.",
+      "Speak prompts in the main composer or Quick Composer with live waveform, hold-to-talk, slide-to-cancel, selectable language (including Hinglish), and optional Groq/OpenAI/local Whisper fallback.",
     Icon: Mic,
-    snippet: "hold to talk · slide to cancel",
+    snippet: "live speech · whisper fallback · quick composer",
   },
   {
     title: "Effort Control",
     badge: "Faster → Smarter",
     description:
-      "Set how hard the model works for a session. Drag the slider or use the arrow keys; higher effort gives the model more time to think before answering, and the choice follows the model you pick.",
+      "Set how hard the model works in both main and Quick Composer model selectors. Drag the spring slider or use arrow keys; higher effort tunes reasoning budget per model.",
     Icon: SlidersHorizontal,
     snippet: "drag or use arrow keys",
   },
   {
-    title: "Live Thinking",
-    badge: "ThoughtLine",
+    title: "Live Thinking & Pulses",
+    badge: "ThoughtLine · Starburst",
     description:
-      "See the reasoning as it happens. ThoughtLine streams each thinking step with an elapsed timer, expands for detail, and settles into a calm collapse when the turn finishes.",
+      "Follow reasoning steps in real time with ThoughtLine's elapsed timer and expandable trace, alongside Pulses autonomous workspace agents featuring the Living Core Starburst mark.",
     Icon: Brain,
-    snippet: "expand steps · live timer · settle",
+    snippet: "expand steps · live timer · starburst",
   },
 ];
 

@@ -109,8 +109,10 @@ fn pi_binary_matches_marker(path: &Path) -> bool {
         }
         if slice.contains(&0) && slice.len() >= 2 {
             let utf16: Vec<u16> = slice
-                .chunks_exact(2)
-                .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| u16::from_le_bytes(*pair))
                 .collect();
             return has_marker(&String::from_utf16_lossy(&utf16));
         }

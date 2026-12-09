@@ -6,6 +6,9 @@ use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
 #[cfg(target_os = "windows")]
 use std::sync::Mutex;
+use std::io::Read;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use base64::Engine as _;
 use tauri::{AppHandle, WebviewWindow};
 #[cfg(target_os = "windows")]
 use tauri::{Emitter, Manager};
@@ -233,4 +236,191 @@ pub fn voice_dictation_stop(app: AppHandle) -> Result<(), String> {
     #[cfg(not(target_os = "windows"))]
     let _ = app;
     Ok(())
+}
+
+fn filename_for_mime(mime_type: Option<&str>) -> (&'static str, &'static str) {
+    let base = mime_type
+        .and_then(|s| s.split(';').next())
+        .map(str::trim)
+        .unwrap_or("audio/webm");
+    if base.contains("wav") {
+        ("dictation.wav", "audio/wav")
+    } else if base.contains("ogg") {
+        ("dictation.ogg", "audio/ogg")
+    } else if base.contains("mp4") || base.contains("m4a") {
+        ("dictation.m4a", "audio/mp4")
+    } else {
+        ("dictation.webm", "audio/webm")
+    }
+}
+
+fn normalize_whisper_language(lang: Option<&str>) -> Option<String> {
+    let trimmed = lang.map(str::trim).unwrap_or("");
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto") {
+        return None;
+    }
+    let primary = trimmed.split(['-', '_']).next().unwrap_or(trimmed).trim();
+    if primary.is_empty() {
+        None
+    } else {
+        Some(primary.to_ascii_lowercase())
+    }
+}
+
+fn build_whisper_multipart(
+    boundary: &str,
+    audio_bytes: &[u8],
+    filename: &str,
+    content_type: &str,
+    model: Option<&str>,
+    language: Option<&str>,
+) -> Vec<u8> {
+    let mut body = Vec::with_capacity(audio_bytes.len() + 512);
+    let push_field = |buf: &mut Vec<u8>, name: &str, value: &str| {
+        buf.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+        buf.extend_from_slice(
+            format!("Content-Disposition: form-data; name=\"{name}\"\r\n\r\n").as_bytes(),
+        );
+        buf.extend_from_slice(value.as_bytes());
+        buf.extend_from_slice(b"\r\n");
+    };
+
+    if let Some(model_name) = model.map(str::trim).filter(|s| !s.is_empty()) {
+        push_field(&mut body, "model", model_name);
+    }
+    if let Some(lang_code) = normalize_whisper_language(language) {
+        push_field(&mut body, "language", &lang_code);
+    }
+    push_field(&mut body, "response_format", "json");
+
+    body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+    body.extend_from_slice(
+        format!(
+            "Content-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\nContent-Type: {content_type}\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(audio_bytes);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    body
+}
+
+#[tauri::command]
+pub async fn voice_dictation_transcribe_whisper(
+    endpoint: String,
+    api_key: Option<String>,
+    model: Option<String>,
+    language: Option<String>,
+    audio_base64: String,
+    mime_type: Option<String>,
+) -> Result<String, String> {
+    let audio_bytes = base64::engine::general_purpose::STANDARD
+        .decode(audio_base64.trim())
+        .map_err(|err| format!("Invalid dictation audio payload: {err}"))?;
+    if audio_bytes.is_empty() {
+        return Ok(String::new());
+    }
+    let trimmed_endpoint = endpoint.trim().to_string();
+    if !trimmed_endpoint.starts_with("http://") && !trimmed_endpoint.starts_with("https://") {
+        return Err("Whisper endpoint must start with http:// or https://".into());
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let boundary = format!("----PulseCodeWhisperBoundary{nanos}");
+        let (filename, content_type) = filename_for_mime(mime_type.as_deref());
+        let body = build_whisper_multipart(
+            &boundary,
+            &audio_bytes,
+            filename,
+            content_type,
+            model.as_deref(),
+            language.as_deref(),
+        );
+
+        let mut req = ureq::post(&trimmed_endpoint)
+            .timeout(Duration::from_secs(30))
+            .set(
+                "Content-Type",
+                &format!("multipart/form-data; boundary={boundary}"),
+            );
+        if let Some(key) = api_key.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            req = req.set("Authorization", &format!("Bearer {key}"));
+        }
+
+        let response = match req.send_bytes(&body) {
+            Ok(resp) => resp,
+            Err(ureq::Error::Status(code, resp)) => {
+                let err_body = resp.into_string().unwrap_or_default();
+                let detail = err_body.trim();
+                return Err(if detail.is_empty() {
+                    format!("Whisper API returned HTTP {code}")
+                } else {
+                    format!("Whisper API error ({code}): {detail}")
+                });
+            }
+            Err(err) => return Err(format!("Whisper request failed: {err}")),
+        };
+
+        let mut text = String::new();
+        response
+            .into_reader()
+            .take(1024 * 1024)
+            .read_to_string(&mut text)
+            .map_err(|err| format!("Failed reading Whisper response: {err}"))?;
+        if let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) {
+            if let Some(transcript) = json.get("text").and_then(|v| v.as_str()) {
+                return Ok(transcript.trim().to_string());
+            }
+        }
+        Ok(text.trim().to_string())
+    })
+    .await
+    .map_err(|err| format!("Whisper transcription task failed: {err}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_whisper_language_codes() {
+        assert_eq!(normalize_whisper_language(Some("en-US")).as_deref(), Some("en"));
+        assert_eq!(normalize_whisper_language(Some("hi-IN")).as_deref(), Some("hi"));
+        assert_eq!(normalize_whisper_language(Some("auto")), None);
+        assert_eq!(normalize_whisper_language(Some("  ")), None);
+    }
+
+    #[test]
+    fn maps_audio_mime_types_to_whisper_filenames() {
+        assert_eq!(
+            filename_for_mime(Some("audio/webm;codecs=opus")),
+            ("dictation.webm", "audio/webm")
+        );
+        assert_eq!(filename_for_mime(Some("audio/wav")), ("dictation.wav", "audio/wav"));
+        assert_eq!(filename_for_mime(Some("audio/ogg")), ("dictation.ogg", "audio/ogg"));
+        assert_eq!(filename_for_mime(Some("audio/mp4")), ("dictation.m4a", "audio/mp4"));
+    }
+
+    #[test]
+    fn builds_valid_multipart_payload() {
+        let payload = build_whisper_multipart(
+            "testboundary",
+            b"RAW_AUDIO",
+            "dictation.webm",
+            "audio/webm",
+            Some("whisper-large-v3-turbo"),
+            Some("hi-IN"),
+        );
+        let text = String::from_utf8_lossy(&payload);
+        assert!(text.contains("--testboundary\r\n"));
+        assert!(text.contains("name=\"model\"\r\n\r\nwhisper-large-v3-turbo"));
+        assert!(text.contains("name=\"language\"\r\n\r\nhi"));
+        assert!(text.contains("filename=\"dictation.webm\""));
+        assert!(text.contains("RAW_AUDIO"));
+        assert!(text.ends_with("--testboundary--\r\n"));
+    }
 }

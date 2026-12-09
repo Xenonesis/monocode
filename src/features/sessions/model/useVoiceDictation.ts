@@ -2,6 +2,13 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { VoicePillStopReason } from "../../../shared/ui/VoicePill";
+import {
+  loadVoiceEngine,
+  loadVoiceLanguage,
+  loadVoiceWhisperApiKey,
+  loadVoiceWhisperEndpoint,
+  loadVoiceWhisperModel,
+} from "../../settings/model/settings";
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -86,6 +93,29 @@ function joinSegments(
   };
 }
 
+function isLocalWhisperEndpoint(endpoint: string): boolean {
+  return /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(\/|$)/i.test(
+    endpoint.trim(),
+  );
+}
+
+function canUseWhisperFallback(): boolean {
+  const endpoint = loadVoiceWhisperEndpoint();
+  const apiKey = loadVoiceWhisperApiKey();
+  return Boolean(apiKey || isLocalWhisperEndpoint(endpoint));
+}
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  const buffer = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
 export function useVoiceDictation({
   getText,
   getSelection,
@@ -95,6 +125,9 @@ export function useVoiceDictation({
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const nativeUnlistenRef = useRef<UnlistenFn | null>(null);
   const nativeActiveRef = useRef(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
   const snapshotRef = useRef<{
     prefix: string;
     suffix: string;
@@ -137,6 +170,167 @@ export function useVoiceDictation({
     }
   }, []);
 
+  const releaseWhisperStream = useCallback(() => {
+    const stream = mediaStreamRef.current;
+    mediaStreamRef.current = null;
+    if (stream) {
+      stream.getTracks().forEach((track) => track.stop());
+    }
+  }, []);
+
+  const stopWhisperRecorder = useCallback(
+    async (
+      cancelled: boolean,
+      snap: {
+        prefix: string;
+        suffix: string;
+        originalText: string;
+        originalCaret: number;
+        finalText: string;
+      } | null,
+    ) => {
+      const recorder = mediaRecorderRef.current;
+      mediaRecorderRef.current = null;
+      if (!recorder) {
+        releaseWhisperStream();
+        return;
+      }
+
+      const stopped = new Promise<Blob | null>((resolve) => {
+        const mimeType = recorder.mimeType || "audio/webm";
+        const finalize = () => {
+          const chunks = audioChunksRef.current;
+          audioChunksRef.current = [];
+          releaseWhisperStream();
+          if (cancelled || chunks.length === 0) {
+            resolve(null);
+            return;
+          }
+          resolve(new Blob(chunks, { type: mimeType }));
+        };
+        if (recorder.state === "inactive") {
+          finalize();
+          return;
+        }
+        recorder.addEventListener("stop", finalize, { once: true });
+        try {
+          recorder.stop();
+        } catch {
+          finalize();
+        }
+      });
+
+      const blob = await stopped;
+      if (!blob || !snap) return;
+
+      const endpoint = loadVoiceWhisperEndpoint();
+      const apiKey = loadVoiceWhisperApiKey();
+      const model = loadVoiceWhisperModel();
+      const language = loadVoiceLanguage();
+      if (!apiKey && !isLocalWhisperEndpoint(endpoint)) {
+        setError("Add a Whisper API key in Settings → Chat → Voice dictation.");
+        return;
+      }
+
+      try {
+        let transcript = "";
+        if (isTauri()) {
+          const audioBase64 = await blobToBase64(blob);
+          transcript = await invoke<string>(
+            "voice_dictation_transcribe_whisper",
+            {
+              endpoint,
+              apiKey: apiKey || null,
+              model,
+              language: language || null,
+              audioBase64,
+              mimeType: blob.type || "audio/webm",
+            },
+          );
+        } else {
+          const form = new FormData();
+          form.append("file", blob, "dictation.webm");
+          if (model) form.append("model", model);
+          if (language && language !== "auto") {
+            form.append("language", language.split(/[-_]/)[0].toLowerCase());
+          }
+          form.append("response_format", "json");
+          const resp = await fetch(endpoint, {
+            method: "POST",
+            headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
+            body: form,
+          });
+          if (!resp.ok) {
+            throw new Error(`Whisper API error (${resp.status})`);
+          }
+          const json = (await resp.json()) as { text?: string };
+          transcript = (json.text ?? "").trim();
+        }
+
+        if (transcript.trim()) {
+          const next = joinSegments(snap.prefix, transcript, snap.suffix);
+          setText(next.text, next.caret);
+        }
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Whisper transcription failed.",
+        );
+      }
+    },
+    [releaseWhisperStream, setText],
+  );
+
+  const startWhisperRecorder = useCallback(async () => {
+    if (!activeRef.current) return;
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setError("Microphone audio recording is unavailable here.");
+      return;
+    }
+    const endpoint = loadVoiceWhisperEndpoint();
+    const apiKey = loadVoiceWhisperApiKey();
+    if (!apiKey && !isLocalWhisperEndpoint(endpoint)) {
+      setError("Add a Whisper API key in Settings → Chat → Voice dictation.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!activeRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+      const mimeType =
+        typeof MediaRecorder.isTypeSupported === "function" &&
+        MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+          ? "audio/webm;codecs=opus"
+          : undefined;
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+      recorder.addEventListener("dataavailable", (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      });
+      mediaRecorderRef.current = recorder;
+      recorder.start(250);
+    } catch (err) {
+      releaseWhisperStream();
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not start microphone recording.",
+      );
+    }
+  }, [releaseWhisperStream]);
+
   const startNativeRecognizer = useCallback(
     async (lang: string) => {
       if (!isTauri() || !activeRef.current) return;
@@ -170,7 +364,12 @@ export function useVoiceDictation({
                 setText(next.text, next.caret);
               }
             } else if (payload.type === "error") {
-              setError(payload.message || "Native speech recognition failed.");
+              if (canUseWhisperFallback()) {
+                stopNativeRecognizer();
+                void startWhisperRecorder();
+              } else {
+                setError(payload.message || "Native speech recognition failed.");
+              }
             }
           },
         );
@@ -182,14 +381,18 @@ export function useVoiceDictation({
         await invoke("voice_dictation_start", { lang });
       } catch (err) {
         nativeActiveRef.current = false;
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Could not start speech dictation.",
-        );
+        if (canUseWhisperFallback()) {
+          void startWhisperRecorder();
+        } else {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Could not start speech dictation.",
+          );
+        }
       }
     },
-    [setText, stopNativeRecognizer],
+    [setText, startWhisperRecorder, stopNativeRecognizer],
   );
 
   const start = useCallback(() => {
@@ -208,15 +411,27 @@ export function useVoiceDictation({
       finalText: "",
     };
 
-    const lang =
+    const configuredLang = loadVoiceLanguage();
+    const browserLang =
       typeof navigator !== "undefined" && navigator.language
         ? navigator.language
         : "en-US";
+    const lang =
+      configuredLang && configuredLang !== "auto"
+        ? configuredLang
+        : browserLang;
+
+    if (loadVoiceEngine() === "whisper") {
+      void startWhisperRecorder();
+      return;
+    }
 
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
       if (isTauri()) {
         void startNativeRecognizer(lang);
+      } else if (canUseWhisperFallback()) {
+        void startWhisperRecorder();
       } else {
         setError("Speech recognition is not supported in this environment.");
       }
@@ -288,6 +503,7 @@ export function useVoiceDictation({
       const cancelled = reason === "cancel" || reason === "escape";
       stopWebRecognizer(cancelled);
       stopNativeRecognizer();
+      void stopWhisperRecorder(cancelled, snap);
 
       if (reason === "mic-denied") {
         setError("Microphone access denied or unavailable.");
@@ -297,7 +513,7 @@ export function useVoiceDictation({
         setText(snap.originalText, snap.originalCaret);
       }
     },
-    [setText, stopNativeRecognizer, stopWebRecognizer],
+    [setText, stopNativeRecognizer, stopWebRecognizer, stopWhisperRecorder],
   );
 
   useEffect(() => {
@@ -305,8 +521,16 @@ export function useVoiceDictation({
       activeRef.current = false;
       stopWebRecognizer(true);
       stopNativeRecognizer();
+      try {
+        if (mediaRecorderRef.current?.state !== "inactive") {
+          mediaRecorderRef.current?.stop();
+        }
+      } catch {
+        // ignore
+      }
+      releaseWhisperStream();
     };
-  }, [stopNativeRecognizer, stopWebRecognizer]);
+  }, [releaseWhisperStream, stopNativeRecognizer, stopWebRecognizer]);
 
   return {
     start,
