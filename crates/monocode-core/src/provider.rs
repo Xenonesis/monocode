@@ -188,6 +188,12 @@ pub fn resolve_auto(kind: Kind) -> Option<PathBuf> {
         #[cfg(windows)]
         candidates.push(home.join("AppData/Roaming/npm").join(kind.binary_name()));
     }
+    #[cfg(windows)]
+    if kind == Kind::Antigravity {
+        if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+            candidates.push(local_app_data.join("agy/bin/agy"));
+        }
+    }
     for dir in [
         "/opt/homebrew/bin",
         "/usr/local/bin",

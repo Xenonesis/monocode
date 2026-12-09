@@ -30,7 +30,7 @@ it("gives each new Mono a mascot and color the others are not using", () => {
   const second = createMono();
   expect(second.mascot).not.toBe(first.mascot);
   expect(second.color).not.toBe(first.color);
-  expect(monoLook(first).name).toMatch(/^Mono[A-Z]/);
+  expect(monoLook(first).name).toMatch(/^Pulse[A-Z]/);
   expect(first.projects).toEqual([]);
 });
 

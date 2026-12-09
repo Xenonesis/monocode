@@ -18,7 +18,6 @@ import { PixelMascot } from "../../projects/ui/PixelMascot";
 import {
   defaultMonoName,
   findMono,
-  saveMonoMascot,
   saveMonoName,
   subscribeMonos,
   updateMono,
@@ -28,7 +27,7 @@ import {
 import { ConfirmReset } from "./ConfirmReset";
 import { MemoryPage, SoulPage, useMonoFiles } from "./MonoFilePages";
 import { MonoProjects } from "./MonoProjects";
-import { ColorPicker, MascotPicker, SwitchRow } from "./monoPanelParts";
+import { ColorPicker, SwitchRow } from "./monoPanelParts";
 
 export type MonoSettingsSection = "general" | "soul" | "memory";
 
@@ -248,7 +247,7 @@ function GeneralSection({
           <ConfirmReset
             label="Reset conversation"
             title={`Reset ${agent.name}'s conversation?`}
-            body="All messages in this Mono's conversation will be deleted and any active reply will be stopped. This can't be undone."
+            body="All messages in this Pulse's conversation will be deleted and any active reply will be stopped. This can't be undone."
             kept="Its soul, memory and habits will be kept."
             failure="Could not reset the conversation."
             onConfirm={onReset}
@@ -343,10 +342,10 @@ function LookButton({ monoId, agent }: { monoId: string; agent: MonoLook }) {
       <button
         ref={anchor}
         type="button"
-        aria-label="Change mascot and color"
+        aria-label="Change color"
         aria-haspopup="dialog"
         aria-expanded={open}
-        title="Change mascot and color"
+        title="Change color"
         onClick={() => setOpen((value) => !value)}
         className={`grid size-20 shrink-0 place-items-center rounded-2xl border border-stroke hover:bg-content/8 ${
           open ? "bg-content/8" : "bg-content/4"
@@ -367,16 +366,9 @@ function LookButton({ monoId, agent }: { monoId: string; agent: MonoLook }) {
           constrainHeight={false}
           onDismiss={() => setOpen(false)}
           role="dialog"
-          aria-label="Mascot and color"
+          aria-label="Pulse color"
           className="flex flex-col gap-3 p-3"
         >
-          <MascotPicker
-            columns={5}
-            current={agent.mascot}
-            color={agent.color}
-            onPick={(mascot) => saveMonoMascot(monoId, mascot)}
-          />
-          <div className="h-px bg-content/10" />
           <ColorPicker
             inline
             columns={5}

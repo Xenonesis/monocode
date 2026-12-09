@@ -144,8 +144,12 @@ pub struct AntigravityBinary {
     pub args: Vec<String>,
 }
 
-fn antigravity_args() -> Vec<String> {
-    if cfg!(target_os = "linux") {
+fn antigravity_args_for(path: Option<&Path>) -> Vec<String> {
+    let is_agy_cli =
+        path.is_some_and(|p| binary_name_eq(p, "agy")) || (path.is_none() && cfg!(windows));
+    if is_agy_cli {
+        vec!["acp".into(), "--stdio".into()]
+    } else if cfg!(target_os = "linux") {
         vec!["--uid=".into()]
     } else {
         Vec::new()
@@ -402,8 +406,8 @@ pub fn harness_resolve_configured(
     binary_path: String,
 ) -> Result<ConfiguredBinary, String> {
     resolve_harness_binary_override(&provider, &binary_path).map(|path| ConfiguredBinary {
+        args: (provider == "antigravity").then(|| antigravity_args_for(Some(&path))),
         path: path.to_string_lossy().into_owned(),
-        args: (provider == "antigravity").then(antigravity_args),
     })
 }
 
@@ -877,16 +881,22 @@ pub fn harness_resolve_devin() -> Result<CursorBinary, String> {
         })
 }
 
-/// Antigravity's ACP server is separate from the interactive agy CLI.
+/// Antigravity runs via `agy_acp_server.par` on Unix and `agy acp --stdio` on Windows.
 #[tauri::command(async)]
 pub fn harness_resolve_antigravity() -> Result<AntigravityBinary, String> {
     resolve_antigravity()
         .map(|path| AntigravityBinary {
+            args: antigravity_args_for(Some(&path)),
             path: path.to_string_lossy().into_owned(),
-            args: antigravity_args(),
         })
         .ok_or_else(|| {
-            "Antigravity ACP server (agy_acp_server.par) not found. Install Antigravity and run `agy` once in Terminal.".into()
+            if cfg!(windows) {
+                "Antigravity CLI (agy) not found. Install Antigravity and sign in, then retry."
+                    .into()
+            } else {
+                "Antigravity ACP server (agy_acp_server.par) not found. Install Antigravity and run `agy` once in Terminal."
+                    .into()
+            }
         })
 }
 
@@ -2112,9 +2122,6 @@ fn configured_binary_fingerprint(path: &Path) -> Option<String> {
 }
 
 fn resolve_harness_binary_override(provider: &str, binary_path: &str) -> Result<PathBuf, String> {
-    if provider == "antigravity" && cfg!(windows) {
-        return Err("Antigravity ACP server overrides are not supported on Windows.".into());
-    }
     let names: &[&str] = match provider {
         "claude" => &["claude"],
         "codex" => &["codex"],
@@ -2125,7 +2132,13 @@ fn resolve_harness_binary_override(provider: &str, binary_path: &str) -> Result<
         "omp" => &["omp"],
         "fx" => &["fx"],
         "hermes" => &["hermes"],
-        "antigravity" => &["agy_acp_server.par"],
+        "antigravity" => {
+            if cfg!(windows) {
+                &["agy", "agy_acp_server.par"]
+            } else {
+                &["agy_acp_server.par", "agy"]
+            }
+        }
         "devin" => &["devin"],
         _ => {
             return Err(format!(
@@ -2252,6 +2265,7 @@ fn validate_configured_harness_binary_identity(
         "omp" => is_omp_agent(path),
         "fx" => is_fx_agent(path),
         "grok" => is_grok_agent(path),
+        "antigravity" if binary_name_eq(path, "agy") => is_antigravity_cli(path),
         _ => true,
     };
     if identity_valid {
@@ -2357,9 +2371,12 @@ fn resolve_pi() -> Option<PathBuf> {
     if let Some(home) = &home {
         for name in ["pi-coding-agent", "pi"] {
             candidates.push(home.join(".local/bin").join(name));
+            candidates.push(home.join(".bun/bin").join(name));
             candidates.push(home.join(".npm-global/bin").join(name));
             candidates.push(home.join(".cargo/bin").join(name));
             candidates.push(home.join("n/bin").join(name));
+            #[cfg(windows)]
+            candidates.push(home.join("AppData/Roaming/npm").join(name));
         }
     }
     for name in ["pi-coding-agent", "pi"] {
@@ -2520,11 +2537,19 @@ fn resolve_devin() -> Option<PathBuf> {
 }
 
 fn resolve_antigravity() -> Option<PathBuf> {
-    // The .par wrapper is a POSIX self-extracting archive — Antigravity ships
-    // no Windows ACP binary, so report the provider unavailable there instead
-    // of probing paths that can never be executable.
     if cfg!(windows) {
-        return None;
+        let mut candidates = Vec::new();
+        if let Some(from_shell) = which_via_login_shell("agy") {
+            candidates.push(from_shell);
+        }
+        #[cfg(windows)]
+        if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+            candidates.push(local_app_data.join("agy/bin/agy"));
+        }
+        if let Some(home) = dirs_home().map(PathBuf::from) {
+            candidates.push(home.join(".local/bin/agy"));
+        }
+        return first_binary_matching(candidates, is_antigravity_cli);
     }
     let mut candidates = Vec::new();
     if let Some(home) = dirs_home().map(PathBuf::from) {
@@ -2536,6 +2561,14 @@ fn resolve_antigravity() -> Option<PathBuf> {
         candidates.push(from_shell);
     }
     first_binary(candidates)
+}
+
+fn is_antigravity_cli(path: &Path) -> bool {
+    if !path.is_file() || !binary_name_eq(path, "agy") {
+        return false;
+    }
+    help_output_for_args(path, &["acp", "--help"], Duration::from_secs(5))
+        .is_some_and(|text| text.contains("acp") && text.contains("stdio"))
 }
 
 fn is_pi_coding_agent(path: &Path) -> bool {
@@ -2551,7 +2584,14 @@ fn is_pi_coding_agent(path: &Path) -> bool {
     file_mentions_pi_coding_agent(path) || help_mentions_rpc_mode(path)
 }
 
-fn file_mentions_pi_coding_agent(path: &Path) -> bool {
+fn text_mentions_pi_coding_agent(text: &str) -> bool {
+    text.contains("pi-coding-agent")
+        || text.contains("@earendil-works/pi")
+        || text.contains("@mariozechner/pi-coding-agent")
+        || text.contains("PI_CODING_AGENT")
+}
+
+fn read_mentions_pi_coding_agent(path: &Path) -> bool {
     let Ok(mut file) = std::fs::File::open(path) else {
         return false;
     };
@@ -2559,46 +2599,75 @@ fn file_mentions_pi_coding_agent(path: &Path) -> bool {
     let Ok(n) = file.read(&mut buf) else {
         return false;
     };
-    let text = String::from_utf8_lossy(&buf[..n]);
-    text.contains("pi-coding-agent")
-        || text.contains("@earendil-works/pi")
-        || text.contains("@mariozechner/pi-coding-agent")
-        || text.contains("PI_CODING_AGENT")
+    let slice = &buf[..n];
+    if text_mentions_pi_coding_agent(&String::from_utf8_lossy(slice)) {
+        return true;
+    }
+    // Windows Bun shims write the target package path as UTF-16LE in `<bin>.bunx`.
+    if slice.contains(&0) && slice.len() >= 2 {
+        let utf16: Vec<u16> = slice
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        if text_mentions_pi_coding_agent(&String::from_utf16_lossy(&utf16)) {
+            return true;
+        }
+    }
+    false
 }
 
-fn help_mentions_rpc_mode(path: &Path) -> bool {
+fn file_mentions_pi_coding_agent(path: &Path) -> bool {
+    if read_mentions_pi_coding_agent(path) {
+        return true;
+    }
+    #[cfg(windows)]
+    for ext in ["bunx", "cmd", "bat"] {
+        let sibling = path.with_extension(ext);
+        if sibling != path && sibling.is_file() && read_mentions_pi_coding_agent(&sibling) {
+            return true;
+        }
+    }
+    false
+}
+
+fn help_output_for_args(path: &Path, args: &[&str], timeout: Duration) -> Option<String> {
     let mut cmd = Command::new(path);
-    cmd.arg("--help")
+    cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    // npm-installed harnesses are `#!/usr/bin/env node` scripts, so this probe
-    // fails outright without a PATH that has node on it.
+    // npm/Bun-installed harnesses wrap JS scripts, so this probe needs node/bun on PATH.
     apply_gui_env(&mut cmd);
     isolate_child(&mut cmd);
-    let Ok(child) = spawn_managed(&mut cmd) else {
-        return false;
-    };
+    let child = spawn_managed(&mut cmd).ok()?;
     let pid = child.id();
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let _ = tx.send(child.wait_with_output());
     });
-    match rx.recv_timeout(Duration::from_secs(2)) {
-        Ok(Ok(output)) => {
-            let text = format!(
+    match rx.recv_timeout(timeout) {
+        Ok(Ok(output)) => Some(
+            format!(
                 "{}{}",
                 String::from_utf8_lossy(&output.stdout),
                 String::from_utf8_lossy(&output.stderr)
             )
-            .to_ascii_lowercase();
-            text.contains("--mode") && text.contains("rpc")
-        }
+            .to_ascii_lowercase(),
+        ),
         _ => {
             terminate(pid);
-            false
+            None
         }
     }
+}
+
+fn help_mentions_rpc_mode(path: &Path) -> bool {
+    let has_rpc = |args: &[&str]| {
+        help_output_for_args(path, args, Duration::from_secs(10))
+            .is_some_and(|text| text.contains("--mode") && text.contains("rpc"))
+    };
+    // Skip plugin discovery during probe when supported; extensions can add ~6s to startup.
+    has_rpc(&["--no-extensions", "--help"]) || has_rpc(&["--help"])
 }
 
 fn is_fx_agent(path: &Path) -> bool {
@@ -2843,6 +2912,32 @@ mod windows_launcher_tests {
         assert_eq!(existing_binary(bare.clone()), None);
         std::fs::remove_file(bare).unwrap();
         std::fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn bun_bunx_shim_identifies_pi_coding_agent() {
+        let dir = std::env::temp_dir().join(format!("monocode-bunx-pi-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("pi.exe");
+        let bunx = dir.join("pi.bunx");
+        std::fs::write(&exe, b"MZ-stub").unwrap();
+        let utf16: Vec<u8> = "node @earendil-works\\pi-coding-agent\\cli.js"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        std::fs::write(&bunx, utf16).unwrap();
+        assert!(file_mentions_pi_coding_agent(&exe));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn antigravity_launch_args_on_windows_use_acp_stdio() {
+        assert_eq!(antigravity_args_for(None), vec!["acp", "--stdio"]);
+        assert_eq!(
+            antigravity_args_for(Some(Path::new("C:\\Users\\test\\agy.EXE"))),
+            vec!["acp", "--stdio"]
+        );
     }
 }
 
@@ -3990,11 +4085,17 @@ mod tests {
 
     #[test]
     fn antigravity_launch_args_match_the_platform_registry() {
-        if cfg!(target_os = "linux") {
-            assert_eq!(antigravity_args(), vec!["--uid="]);
+        if cfg!(windows) {
+            assert_eq!(antigravity_args_for(None), vec!["acp", "--stdio"]);
+        } else if cfg!(target_os = "linux") {
+            assert_eq!(antigravity_args_for(None), vec!["--uid="]);
         } else {
-            assert!(antigravity_args().is_empty());
+            assert!(antigravity_args_for(None).is_empty());
         }
+        assert_eq!(
+            antigravity_args_for(Some(Path::new("C:\\Users\\test\\agy.EXE"))),
+            vec!["acp", "--stdio"]
+        );
     }
 
     #[test]

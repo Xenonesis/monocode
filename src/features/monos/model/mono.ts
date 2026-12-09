@@ -359,12 +359,12 @@ export function monosSnapshot(): string {
   }
 }
 
-/** Mascots whose Mono name is shorter than the mascot's. */
+/** Mascots whose Pulse default name is shorter than the legacy mascot's. */
 const MONO_NAME: Record<string, string> = { mushroom: "Shroom" };
 
-/** The name a Mono goes by until the user names it: "MonoCrab", "MonoShroom". */
+/** The name a Pulse goes by until the user names it: "PulseCrab", "PulseShroom". */
 export function defaultMonoName(mascot: string): string {
-  return `Mono${MONO_NAME[mascot] ?? mascot.charAt(0).toUpperCase() + mascot.slice(1)}`;
+  return `Pulse${MONO_NAME[mascot] ?? mascot.charAt(0).toUpperCase() + mascot.slice(1)}`;
 }
 
 /** One project a Mono works on, as the rail labels it. */

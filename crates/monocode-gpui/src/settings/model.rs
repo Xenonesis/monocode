@@ -87,7 +87,7 @@ impl Section {
             Section::Providers => "Providers",
             Section::Mcp => "MCP",
             Section::Skills => "Skills",
-            Section::Monos => "Monos",
+            Section::Monos => "Pulses",
             Section::Inbox => "Inbox",
             Section::Archive => "Archive",
             Section::Worktrees => "Worktrees",
@@ -96,7 +96,7 @@ impl Section {
     pub(crate) fn description(self) -> &'static str {
         match self {
             Section::General => {
-                "The build you are running, how MonoCode reaches you, and the panels it shows."
+                "The build you are running, how PulseCode reaches you, and the panels it shows."
             }
             Section::Connections => "Connect your machines and run agents remotely through SSH.",
             Section::Appearance => {
@@ -109,7 +109,7 @@ impl Section {
                 "How transcripts read, what the composer does with a follow-up, how files save, and how diffs open."
             }
             Section::Providers => {
-                "Provider accounts, agent CLIs MonoCode can drive, and the model new sessions start with."
+                "Provider accounts, agent CLIs PulseCode can drive, and the model new sessions start with."
             }
             Section::Mcp => "Find MCP servers across providers and manage their connections.",
             Section::Skills => {
@@ -141,7 +141,7 @@ impl Section {
                 "tools servers connections oauth authenticate login claude codex cursor opencode"
             }
             Section::Skills => "skill instructions prompt",
-            Section::Monos => "mono resident agent mascot claim project title bar",
+            Section::Monos => "pulse mono resident agent icon claim project title bar",
             Section::Inbox => {
                 "github gitlab linear jira atlassian azure devops connect token integration"
             }
@@ -197,20 +197,20 @@ pub(crate) const INDEX: &[(&str, Section, &str, &str)] = &[
     (
         "monos-enabled",
         Section::Monos,
-        "Show monos",
-        "mono agent rail hide",
+        "Show pulses",
+        "pulse mono agent rail hide",
     ),
     (
         "rail-monos-pinned",
         Section::Monos,
-        "Pin monos to the icon rail",
-        "mono rail compact collapsed icons top divider project picker",
+        "Pin pulses to the icon rail",
+        "pulse mono rail compact collapsed icons top divider project picker",
     ),
     (
         "mono-list",
         Section::Monos,
-        "Your monos",
-        "mono reset soul name projects sessions sidebar visibility hidden show",
+        "Your pulses",
+        "pulse mono reset soul name projects sessions sidebar visibility hidden show",
     ),
     (
         "project-worktrees",

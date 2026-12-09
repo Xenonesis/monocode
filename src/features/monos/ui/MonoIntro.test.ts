@@ -48,12 +48,12 @@ it("creates the first mono or hides monos", () => {
     ),
   );
 
-  expect(document.body.textContent).toContain("Meet Monos");
+  expect(document.body.textContent).toContain("Meet Pulses");
   expect(
     document.body.querySelectorAll("[data-mono-intro-stage] svg"),
   ).toHaveLength(PROJECT_MASCOTS.length);
 
-  act(() => button("Create mono").click());
+  act(() => button("Create pulse").click());
   expect(onCreate).toHaveBeenCalledOnce();
   act(() =>
     document.body.querySelector<HTMLElement>('[role="switch"]')!.click(),

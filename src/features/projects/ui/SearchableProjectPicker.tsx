@@ -143,7 +143,7 @@ export function SearchableProjectPicker({
         }
         aria-label={
           activeMono
-            ? `${action}, current mono ${activeMono.name}, ${MONO_STATUS_LABEL[activeMono.status ?? "idle"]}`
+            ? `${action}, current pulse ${activeMono.name}, ${MONO_STATUS_LABEL[activeMono.status ?? "idle"]}`
             : inProject
               ? `${action}, current project ${label}`
               : "Choose project for note"
@@ -537,7 +537,7 @@ export function ProjectPickerPopover({
               className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] text-content/75 hover:bg-content/8 hover:text-content"
             >
               <Plus className="size-4 shrink-0" strokeWidth={1.75} />
-              <span>New mono</span>
+              <span>New pulse</span>
             </button>
           ) : null}
           {onOpenProject ? (

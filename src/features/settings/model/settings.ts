@@ -123,10 +123,10 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: "monos",
     group: "agents",
-    label: "Monos",
+    label: "Pulses",
     description:
       "The resident agent beside your tabs, and which projects have one.",
-    keywords: "mono resident agent mascot claim project title bar",
+    keywords: "pulse mono resident agent icon claim project title bar",
   },
   {
     id: "inbox",
@@ -197,21 +197,21 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   {
     id: "monos-enabled",
     section: "monos",
-    label: "Show monos",
-    keywords: "mono agent rail hide",
+    label: "Show pulses",
+    keywords: "pulse mono agent rail hide",
   },
   {
     id: "rail-monos-pinned",
     section: "monos",
-    label: "Pin monos to the icon rail",
-    keywords: "mono rail compact collapsed icons top divider project picker",
+    label: "Pin pulses to the icon rail",
+    keywords: "pulse mono rail compact collapsed icons top divider project picker",
   },
   {
     id: "mono-list",
     section: "monos",
-    label: "Your monos",
+    label: "Your pulses",
     keywords:
-      "mono reset soul name projects sessions sidebar visibility hidden show",
+      "pulse mono reset soul name projects sessions sidebar visibility hidden show",
   },
   {
     id: "project-worktrees",
@@ -1213,7 +1213,7 @@ export const KEYBINDINGS: KeybindingRow[] = [
     when: "Always",
   },
   { command: "App: Switch Model", keys: `${MOD}.`, when: "Always" },
-  { command: "App: Toggle Mono", keys: `${MOD}I`, when: "Project with a mono" },
+  { command: "App: Toggle Pulse", keys: `${MOD}I`, when: "Project with a pulse" },
   {
     command: "Composer: Toggle Workspace",
     keys: `${MOD}${SHIFT}G`,

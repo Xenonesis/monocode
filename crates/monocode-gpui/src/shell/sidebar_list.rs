@@ -580,7 +580,7 @@ impl Shell {
                 .icon("inbox")
                 .toggle(self.workspace.sidebar_inbox_visible)
                 .into(),
-            MenuAction::new("sidebar-monos", "Monos")
+            MenuAction::new("sidebar-monos", "Pulses")
                 .icon("ghost")
                 .toggle(self.workspace.preferences.monos)
                 .into(),

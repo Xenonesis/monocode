@@ -42,32 +42,32 @@ function render(props: Partial<Parameters<typeof MonoRailSection>[0]> = {}) {
   return onCreate;
 }
 
-const intro = () => document.body.querySelector('[aria-label="Meet Monos"]');
+const intro = () => document.body.querySelector('[aria-label="Meet Pulses"]');
 const button = (label: string) =>
   [...document.body.querySelectorAll("button")].find(
     (entry) => entry.textContent === label,
   )!;
 
-it("shows the intro card in place of the list while there is no mono", () => {
+it("shows the intro card in place of the list while there is no pulse", () => {
   const onCreate = render();
   expect(intro()).not.toBeNull();
-  expect(container.querySelector('[aria-label="New mono"]')).toBeNull();
+  expect(container.querySelector('[aria-label="New pulse"]')).toBeNull();
 
-  act(() => button("Create mono").click());
+  act(() => button("Create pulse").click());
   expect(onCreate).toHaveBeenCalledOnce();
 });
 
-it("turns monos off from the intro's switch", () => {
+it("turns pulses off from the intro's switch", () => {
   render();
   act(() => container.querySelector<HTMLElement>('[role="switch"]')!.click());
   expect(loadMonosEnabled()).toBe(false);
 });
 
-it("lists monos once there are some, with the plus in the header", () => {
+it("lists pulses once there are some, with the plus in the header", () => {
   createMono();
   render();
   expect(intro()).toBeNull();
-  expect(container.querySelectorAll('[aria-label="New mono"]')).toHaveLength(1);
+  expect(container.querySelectorAll('[aria-label="New pulse"]')).toHaveLength(1);
 });
 
 it("counts a mono's unread replies, except the one open", () => {

@@ -58,9 +58,9 @@ it("lists monos above the projects and opens one", () => {
   expect(onOpen).toHaveBeenCalledWith("m1");
 });
 
-it("shows the open mono, and lets the current project lead back out of it", () => {
+it("shows the open pulse, and lets the current project lead back out of it", () => {
   const { trigger, onSelectProject } = render("m1");
-  expect(trigger.getAttribute("aria-label")).toContain("current mono MonoCat");
+  expect(trigger.getAttribute("aria-label")).toContain("current pulse MonoCat");
   const project = [...document.body.querySelectorAll("button")].find(
     (button) => button.title === "/code/app",
   )!;

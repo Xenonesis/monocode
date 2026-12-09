@@ -1267,11 +1267,11 @@ impl Monos {
                     )
                 })
         } else {
-            section_label("Monos")
+            section_label("Pulses")
         }
         .when(has, |d| {
             d.child(
-                icon_button("new-mono", "New mono", "plus")
+                icon_button("new-mono", "New pulse", "plus")
                     .debug_selector(|| "sidebar-mono-button".into())
                     .size(px(20.))
                     // Centred on the sidebar's trailing column, with the
@@ -1295,7 +1295,7 @@ impl Monos {
                         .id("new-mono-row")
                         .debug_selector(|| "new-mono".into())
                         .role(Role::Button)
-                        .aria_label("New mono")
+                        .aria_label("New pulse")
                         .h(px(32.))
                         .when(original, |d| {
                             d.ml(px(6.)).mr_2().font_weight(gpui::FontWeight::MEDIUM)
@@ -1309,7 +1309,7 @@ impl Monos {
                         .text_color(content(0.5))
                         .hover(|s| s.bg(content(0.1)).text_color(content(1.)))
                         .child(icon("plus", 16.))
-                        .child("New mono")
+                        .child("New pulse")
                         .on_click(cx.listener(move |this, _, w, cx| {
                             this.create(project.clone().into_iter().collect(), w, cx)
                         })),

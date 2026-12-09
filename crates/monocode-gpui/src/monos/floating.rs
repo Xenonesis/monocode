@@ -178,7 +178,7 @@ impl Floating {
                 div()
                     .id("floating-new-mono")
                     .role(Role::Button)
-                    .aria_label("New mono")
+                    .aria_label("New pulse")
                     .size(px(32.))
                     .flex_shrink_0()
                     .rounded_lg()

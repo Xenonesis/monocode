@@ -17,7 +17,6 @@ import { ProjectBackgroundDialog } from "../../features/projects/ui/ProjectBackg
 import { monoBackgroundKey } from "../../features/monos/model/monoBackground";
 import {
   ColorPicker,
-  MascotPicker,
 } from "../../features/monos/ui/monoPanelParts";
 import {
   defaultMonoName,
@@ -30,7 +29,6 @@ import {
   monosSnapshot,
   monoWorksOn,
   reorderMonos,
-  saveMonoMascot,
   saveMonoName,
   subscribeMonos,
   updateMono,
@@ -124,13 +122,13 @@ export function MonoRailSection({
             project ? "" : " px-1 text-xs leading-5 text-content/50"
           }`}
         >
-          Monos
+          Pulses
         </span>
         {monos.length ? (
           <button
             type="button"
-            title="New mono"
-            aria-label="New mono"
+            title="New pulse"
+            aria-label="New pulse"
             onClick={() => onCreate(project ? [project] : undefined)}
             className={`grid size-5 shrink-0 place-items-center rounded-md text-content/50 hover:bg-content/8 hover:text-content${
               project ? " -mr-0.5" : ""
@@ -143,7 +141,7 @@ export function MonoRailSection({
       <div className={`flex flex-col gap-px${project ? "" : " px-2"}`}>
         {monos.length === 0 ? (
           <RailAction
-            label="New mono"
+            label="New pulse"
             icon={Plus}
             onClick={() => onCreate(project ? [project] : undefined)}
           />
@@ -242,7 +240,7 @@ export function MonoRailSection({
               <button
                 type="button"
                 data-no-drag
-                title="Mono options"
+                title="Pulse options"
                 aria-label={`${look.name} options`}
                 aria-haspopup="menu"
                 onPointerDown={(event) => event.stopPropagation()}
@@ -333,7 +331,7 @@ function MonoMenu({
         onClose();
       }}
       role="menu"
-      aria-label="Mono options"
+      aria-label="Pulse options"
       onContextMenu={(event) => event.preventDefault()}
       className="p-2"
     >
@@ -342,7 +340,7 @@ function MonoMenu({
         value={name}
         placeholder={defaultMonoName(mono.mascot)}
         maxLength={40}
-        aria-label="Mono name"
+        aria-label="Pulse name"
         onChange={(event) => setName(event.target.value)}
         onBlur={commitName}
         onKeyDown={(event) => {
@@ -354,11 +352,6 @@ function MonoMenu({
         className="mb-2 w-full rounded-lg border border-content/10 bg-content/5 px-2.5 py-1.5 text-[13px] text-content outline-none ring-accent/40 placeholder:text-content/45 focus:ring-1"
       />
       <div className="mb-2 flex flex-col gap-2">
-        <MascotPicker
-          current={look.mascot}
-          color={look.color}
-          onPick={(mascot) => saveMonoMascot(monoId, mascot)}
-        />
         <ColorPicker
           inline
           current={look.color}
@@ -385,7 +378,7 @@ function MonoMenu({
         className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] text-red-400 hover:bg-content/8"
       >
         <Trash2 className="size-3.5 shrink-0" strokeWidth={1.75} />
-        Delete mono…
+        Delete pulse…
       </button>
     </Popover>
   );

@@ -3664,7 +3664,7 @@ function CompactProjectRail({
           <>
             <div
               role="group"
-              aria-label="Monos"
+              aria-label="Pulses"
               data-compact-rail-monos
               className="flex flex-col items-center gap-1.5"
             >
