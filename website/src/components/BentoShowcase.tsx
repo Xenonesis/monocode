@@ -6,20 +6,26 @@ import {
   Network,
   TerminalSquare,
 } from "lucide-react";
+import { PROVIDER_LABELS } from "@/lib/site";
+
+const providerList = new Intl.ListFormat("en", {
+  style: "long",
+  type: "conjunction",
+});
 
 const BENTO_CARDS = [
   {
     title: "Multi-Agent Split Panes",
     badge: "Zero Token Markup",
     description:
-      "Run Claude Code, Codex, Cursor, Antigravity, OpenCode, Pi, Grok Build, and Devin side by side using your existing subscriptions.",
+      `Run ${providerList.format([...PROVIDER_LABELS])} side by side using your existing subscriptions.`,
     Icon: Layers,
     span: "lg:col-span-2",
-    snippet: "tabs: [claude-code, codex, antigravity] · parallel PTYs",
+    snippet: "tabs · parallel PTYs",
   },
   {
     title: "Git Worktrees + Lifecycle Hooks",
-    badge: ".monocode/hooks.json",
+    badge: ".pulsecode/hooks.json",
     description:
       "Isolate every agent task in its own Git worktree with SHA-256 verified pre_turn, post_turn, worktree_create, and worktree_remove hooks.",
     Icon: GitBranch,
@@ -27,19 +33,19 @@ const BENTO_CARDS = [
     snippet: "hooks: pre_turn -> post_turn -> verified",
   },
   {
-    title: "Headless SSH Remote Daemon",
-    badge: "monocode-daemon",
+    title: "Experimental SSH Remote Host",
+    badge: "Experimental · monocode-host",
     description:
-      "Attach to remote Linux or cloud servers over SSH tunnels with safe path mapping, live PTY replay rings, and zero-copy file operations.",
+      "Run agent sessions on another Windows, Linux, or macOS machine over SSH (experimental, with reduced features; remote projects have no terminals). The host owns the provider processes and session database, so closing the desktop or losing the tunnel does not stop a session.",
     Icon: TerminalSquare,
     span: "lg:col-span-1",
-    snippet: "ssh tunnel -> remote PTY + fs.readDocument",
+    snippet: "ssh tunnel -> monocode-host sessions · no terminals",
   },
   {
     title: "Zero-Knowledge E2EE Relay",
     badge: "AES-256-GCM",
     description:
-      "Pair your mobile or thin React web companion to your desktop daemon through a self-hostable WebSocket relay with HKDF-SHA256 + P-256 keys.",
+      "Pair your web companion to your desktop daemon through a self-hostable WebSocket relay: both sides derive the session key from the pairing secret with HKDF-SHA256 and encrypt with AES-256-GCM. The mobile companion instead pairs directly with the desktop over QUIC/mTLS (invite-only iPhone beta).",
     Icon: Lock,
     span: "lg:col-span-2",
     snippet: "monocode-daemon relay --bind 127.0.0.1:8787",
@@ -48,19 +54,19 @@ const BENTO_CARDS = [
     title: "Sub-Agent DAG Orchestrator",
     badge: "Budget Capped",
     description:
-      "Enqueue multi-step background agent plans with dependency DAGs, credential env stripping, and strict maxTurns, timeoutSecs, and maxTokens limits.",
+      "Enqueue multi-step background agent plans with dependency DAGs, credential-isolation flag, and strict maxTurns, timeoutSecs, and maxTokens limits.",
     Icon: Network,
     span: "lg:col-span-2",
     snippet: "orchestrator.enqueue(plan) · live status stream",
   },
   {
-    title: "Unified SQLite WAL + GPUI",
-    badge: "Tauri 2 & Native",
+    title: "Unified SQLite WAL Store",
+    badge: "Production Tauri 2 · GPUI Preview",
     description:
-      "Share sessions, notes, preferences, and Kanban board state across Tauri 2, Web Companion, and the experimental Rust GPUI native app.",
+      "React/Tauri is the production app; the experimental Rust GPUI native preview shares the same database. Sessions, notes, preferences, and Kanban board state live in the unified store, and the legacy GPUI SQLite migration keeps a .bak copy before merging.",
     Icon: Cpu,
     span: "lg:col-span-1",
-    snippet: "pulsecode.db · WAL mode + .bak safe migration",
+    snippet: "pulsecode.db · WAL mode · .bak-guarded legacy migration",
   },
 ];
 

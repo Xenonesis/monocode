@@ -1,9 +1,34 @@
+"use client";
+
 import Link from "next/link";
-import { ArrowUpRight, Download } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight, Download, Menu, X } from "lucide-react";
 import { PulseCodeLogo } from "./PulseCodeLogo";
 import { ThemeToggle } from "./ThemeToggle";
+import { GITHUB_REPO_URL, SITE_VERSION } from "@/lib/site";
+
+const desktopLinkClass =
+  "transition-colors duration-200 hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-ring)]";
+
+const mobileLinkClass =
+  "flex min-h-[44px] items-center rounded-lg px-2 text-sm font-medium text-[var(--color-muted-foreground)] transition-colors duration-200 hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)]";
 
 export function Navbar() {
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open]);
+
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--color-border)]/80 bg-[var(--color-background)]/85 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
@@ -18,7 +43,7 @@ export function Navbar() {
             PulseCode
           </span>
           <span className="hidden rounded-full border border-[var(--color-border)] bg-[var(--color-card)] px-2 py-0.5 font-mono text-[11px] text-[var(--color-muted-foreground)] sm:inline-block">
-            v0.1.2
+            v{SITE_VERSION}
           </span>
         </Link>
 
@@ -26,35 +51,23 @@ export function Navbar() {
           aria-label="Primary"
           className="hidden items-center gap-7 text-sm font-medium text-[var(--color-muted-foreground)] md:flex"
         >
-          <Link
-            href="/#features"
-            className="transition-colors duration-200 hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-ring)]"
-          >
+          <Link href="/#features" className={desktopLinkClass}>
             Features
           </Link>
-          <Link
-            href="/#architecture"
-            className="transition-colors duration-200 hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-ring)]"
-          >
+          <Link href="/#architecture" className={desktopLinkClass}>
             Architecture
           </Link>
-          <Link
-            href="/docs"
-            className="transition-colors duration-200 hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-ring)]"
-          >
+          <Link href="/docs" className={desktopLinkClass}>
             Docs
           </Link>
-          <Link
-            href="/changelog"
-            className="transition-colors duration-200 hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-ring)]"
-          >
+          <Link href="/changelog" className={desktopLinkClass}>
             Changelog
           </Link>
           <a
-            href="https://github.com/Xenonesis/monocode"
+            href={GITHUB_REPO_URL}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 transition-colors duration-200 hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-ring)]"
+            className={`inline-flex items-center gap-1 ${desktopLinkClass}`}
           >
             GitHub
             <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -62,16 +75,77 @@ export function Navbar() {
         </nav>
 
         <div className="flex items-center gap-2.5">
+          <button
+            ref={buttonRef}
+            type="button"
+            aria-expanded={open}
+            aria-controls="mobile-nav"
+            aria-label={open ? "Close navigation menu" : "Open navigation menu"}
+            onClick={() => setOpen((value) => !value)}
+            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-foreground)] transition-colors duration-200 hover:bg-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)] md:hidden"
+          >
+            {open ? (
+              <X className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            )}
+          </button>
           <ThemeToggle />
           <Link
             href="/#download"
             className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-semibold text-[var(--color-on-accent)] transition-colors duration-200 hover:bg-[var(--color-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)]"
+            onClick={() => setOpen(false)}
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             <span className="hidden sm:inline">Download</span>
           </Link>
         </div>
       </div>
+
+      <nav
+        id="mobile-nav"
+        aria-label="Mobile navigation"
+        className={
+          open
+            ? "border-t border-[var(--color-border)]/80 bg-[var(--color-background)]/95 px-4 py-2 sm:px-6 md:hidden"
+            : "hidden"
+        }
+      >
+        <ul className="flex flex-col">
+          <li>
+            <Link href="/#features" className={mobileLinkClass} onClick={() => setOpen(false)}>
+              Features
+            </Link>
+          </li>
+          <li>
+            <Link href="/#architecture" className={mobileLinkClass} onClick={() => setOpen(false)}>
+              Architecture
+            </Link>
+          </li>
+          <li>
+            <Link href="/docs" className={mobileLinkClass} onClick={() => setOpen(false)}>
+              Docs
+            </Link>
+          </li>
+          <li>
+            <Link href="/changelog" className={mobileLinkClass} onClick={() => setOpen(false)}>
+              Changelog
+            </Link>
+          </li>
+          <li>
+            <a
+              href={GITHUB_REPO_URL}
+              target="_blank"
+              rel="noreferrer"
+              className={`${mobileLinkClass} gap-1`}
+              onClick={() => setOpen(false)}
+            >
+              GitHub
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          </li>
+        </ul>
+      </nav>
     </header>
   );
 }

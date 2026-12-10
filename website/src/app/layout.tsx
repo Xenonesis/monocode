@@ -3,7 +3,13 @@ import { IBM_Plex_Sans, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { SiteBackground } from "@/components/SiteBackground";
 import { SiteLoader } from "@/components/SiteLoader";
+import { PROVIDER_LABELS } from "@/lib/site";
 import "./globals.css";
+
+const providerList = new Intl.ListFormat("en", {
+  style: "long",
+  type: "conjunction",
+});
 
 const ibmPlexSans = IBM_Plex_Sans({
   subsets: ["latin"],
@@ -28,13 +34,11 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: "PulseCode — A GUI for Your Coding Agents",
-  description:
-    "Run Claude Code, Codex, Cursor, Antigravity, OpenCode, and Pi side by side, with voice dictation, effort control, and live thinking indicators. Built with a Rust daemon, Git worktree hooks, SSH remote mode, and zero-knowledge E2EE web & mobile pairing.",
+  description: `Run ${providerList.format([...PROVIDER_LABELS])} side by side, with voice dictation, effort control, and live thinking indicators. Built with a Rust daemon, Git worktree hooks, an experimental SSH remote host, E2EE web pairing through a self-hostable relay, and direct QUIC/mTLS phone pairing (invite-only iPhone beta).`,
   keywords: [
     "PulseCode",
     "coding agent GUI",
-    "Claude Code",
-    "Codex",
+    ...PROVIDER_LABELS,
     "Git worktrees",
     "developer workspace",
     "Tauri",
@@ -43,14 +47,14 @@ export const metadata: Metadata = {
   openGraph: {
     title: "PulseCode — A GUI for Your Coding Agents",
     description:
-      "Multi-agent tabs, parallel Git worktrees, headless SSH daemon, and E2EE web companion. Zero token markup.",
+      "Multi-agent tabs, parallel Git worktrees, an experimental SSH remote host, an E2EE web companion, and direct phone pairing over QUIC (invite-only iPhone beta). Zero token markup.",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
     title: "PulseCode — A GUI for Your Coding Agents",
     description:
-      "Run all your coding agents side by side with parallel Git worktrees, SSH remote mode, and E2EE relay.",
+      "Run all your coding agents side by side with parallel Git worktrees, an experimental SSH remote mode, an E2EE web relay, and direct QUIC phone pairing (invite-only iPhone beta).",
   },
 };
 
@@ -71,6 +75,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col bg-[var(--color-background)] text-[var(--color-foreground)] selection:bg-[#4da3f5]/30 selection:text-[var(--color-foreground)]">
+        <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[var(--color-accent)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[var(--color-on-accent)] focus:outline-2 focus:outline-offset-2 focus:outline-[var(--color-ring)]">Skip to content</a>
         <ThemeProvider>
           <SiteLoader />
           <SiteBackground />

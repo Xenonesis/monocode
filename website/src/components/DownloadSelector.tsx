@@ -2,6 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { Check, Copy, Download, Laptop, Monitor, Terminal } from "lucide-react";
+import {
+  GITHUB_RELEASES_URL,
+  GITHUB_REPO_URL,
+  LATEST_RELEASE_API_URL,
+  SITE_VERSION,
+} from "@/lib/site";
 
 type PlatformKey = "windows" | "macos" | "linux";
 
@@ -27,16 +33,15 @@ interface GitHubLatestRelease {
   assets?: GitHubReleaseAsset[];
 }
 
-const GITHUB_LATEST_API = "https://api.github.com/repos/Xenonesis/monocode/releases/latest";
-const GITHUB_RELEASES_LATEST_URL = "https://github.com/Xenonesis/monocode/releases/latest";
+const GITHUB_RELEASES_LATEST_URL = `${GITHUB_RELEASES_URL}/latest`;
 
 const DEFAULT_RELEASES: Record<PlatformKey, PlatformRelease> = {
   windows: {
     label: "Windows (x64)",
     subtitle: "NSIS Installer + Auto-Updater",
-    primaryLabel: "Download PulseCode_0.1.2_x64-setup.exe",
-    primaryUrl: `${GITHUB_RELEASES_LATEST_URL}/download/PulseCode_0.1.2_x64-setup.exe`,
-    secondaryLabel: "Release Notes (v0.1.2)",
+    primaryLabel: `Download PulseCode_${SITE_VERSION}_x64-setup.exe`,
+    primaryUrl: `${GITHUB_RELEASES_LATEST_URL}/download/PulseCode_${SITE_VERSION}_x64-setup.exe`,
+    secondaryLabel: `Release Notes (v${SITE_VERSION})`,
     secondaryUrl: GITHUB_RELEASES_LATEST_URL,
     command: "monocode-daemon.exe --service --port 8787",
     notes: "Windows 10 / 11 x86_64 · Signed NSIS installer with in-app auto-updater",
@@ -44,22 +49,24 @@ const DEFAULT_RELEASES: Record<PlatformKey, PlatformRelease> = {
   macos: {
     label: "macOS",
     subtitle: "Apple Silicon & Intel (Build from Source)",
-    primaryLabel: "macOS Build Guide (Docs)",
-    primaryUrl: "/docs",
+    primaryLabel: "macOS Build Guide",
+    primaryUrl: `${GITHUB_REPO_URL}/blob/main/docs/building.md`,
     secondaryLabel: "Release Roadmap",
     secondaryUrl: "/changelog",
     command: "monocode-daemon relay --bind 127.0.0.1:8787",
-    notes: "macOS 13+ · Prebuilt .dmg packages coming soon; build locally via Docs",
+    notes:
+      "macOS 13+ · No prebuilt .dmg in the latest PulseCode release; build locally via the build guide",
   },
   linux: {
     label: "Linux (x86_64)",
-    subtitle: ".deb, .rpm, and AppImage (Build from Source)",
-    primaryLabel: "Linux Build Guide (Docs)",
-    primaryUrl: "/docs",
+    subtitle: ".deb, .rpm, and AppImage (Upstream Releases)",
+    primaryLabel: "Linux Install Guide",
+    primaryUrl: `${GITHUB_REPO_URL}/blob/main/docs/install.md`,
     secondaryLabel: "Release Roadmap",
     secondaryUrl: "/changelog",
     command: "monocode-daemon --service --bind 127.0.0.1:8787",
-    notes: "Ubuntu / Debian / Fedora · Wayland & X11 supported",
+    notes:
+      "Ubuntu / Debian / Fedora · .deb, .rpm, and AppImage packages are published with upstream releases (see install guide); Wayland & X11 supported",
   },
 };
 
@@ -73,7 +80,7 @@ export function DownloadSelector() {
 
     async function loadLatestRelease() {
       try {
-        const response = await fetch(GITHUB_LATEST_API, {
+        const response = await fetch(LATEST_RELEASE_API_URL, {
           headers: { Accept: "application/vnd.github+json" },
           signal: controller.signal,
         });
@@ -118,6 +125,7 @@ export function DownloadSelector() {
                 primaryUrl: macDmg.browser_download_url,
                 secondaryLabel: `Release Notes (${tag})`,
                 secondaryUrl: releaseUrl,
+                notes: "macOS 13+ · Prebuilt .dmg package",
               }
             : prev.macos,
           linux: linuxPkg
@@ -128,6 +136,7 @@ export function DownloadSelector() {
                 primaryUrl: linuxPkg.browser_download_url,
                 secondaryLabel: `Release Notes (${tag})`,
                 secondaryUrl: releaseUrl,
+                notes: "Ubuntu / Debian / Fedora · Wayland & X11 supported",
               }
             : prev.linux,
         }));
@@ -141,7 +150,6 @@ export function DownloadSelector() {
   }, []);
 
   const active = releases[platform];
-  const isLocalDownload = active.primaryUrl.startsWith("/downloads/");
 
   const handleCopy = async () => {
     try {
@@ -156,7 +164,7 @@ export function DownloadSelector() {
   return (
     <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)]/85 p-6 backdrop-blur-sm sm:p-8">
       <div
-        role="tablist"
+        role="group"
         aria-label="Select operating system"
         className="mb-6 inline-flex flex-wrap gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-1.5"
       >
@@ -172,8 +180,7 @@ export function DownloadSelector() {
             <button
               key={key}
               type="button"
-              role="tab"
-              aria-selected={selected}
+              aria-pressed={selected}
               onClick={() => setPlatform(key)}
               className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)] ${
                 selected
@@ -201,9 +208,8 @@ export function DownloadSelector() {
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <a
               href={active.primaryUrl}
-              download={isLocalDownload ? "PulseCode_0.1.2_x64-setup.exe" : undefined}
-              target={isLocalDownload ? undefined : "_blank"}
-              rel={isLocalDownload ? undefined : "noreferrer"}
+              target="_blank"
+              rel="noreferrer"
               className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-[var(--color-accent)] px-5 py-2.5 text-sm font-semibold text-[var(--color-on-accent)] transition-colors duration-200 hover:bg-[var(--color-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)]"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
@@ -230,7 +236,7 @@ export function DownloadSelector() {
               type="button"
               onClick={handleCopy}
               aria-label="Copy daemon command"
-              className="inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-md border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-1 font-mono text-xs text-[var(--color-foreground)] transition-colors duration-200 hover:border-[var(--color-border-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)]"
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-md border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-1 font-mono text-xs text-[var(--color-foreground)] transition-colors duration-200 hover:border-[var(--color-border-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)]"
             >
               {copied ? (
                 <>

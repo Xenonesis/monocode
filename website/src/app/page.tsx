@@ -6,23 +6,22 @@ import { PulseCodeLogo } from "@/components/PulseCodeLogo";
 import { BentoShowcase } from "@/components/BentoShowcase";
 import { RecentUpdates } from "@/components/RecentUpdates";
 import { DownloadSelector } from "@/components/DownloadSelector";
+import {
+  GITHUB_ISSUES_URL,
+  GITHUB_RELEASES_URL,
+  GITHUB_REPO_URL,
+  PROVIDER_LABELS,
+  SITE_VERSION,
+} from "@/lib/site";
 
-const SUPPORTED_AGENTS = [
-  "Claude Code",
-  "Codex",
-  "Cursor",
-  "Antigravity",
-  "OpenCode",
-  "Grok Build",
-  "Pi",
-  "Devin",
-];
+const SUPPORTED_AGENTS = PROVIDER_LABELS;
 
 const ARCH_SPECS = [
   {
     label: "Daemon RPC Surface",
-    value: "25+ JSON-RPC Methods",
-    detail: "system, kv, board, worktreeHooks, fs, pty, relay, orchestrator",
+    value: "39 JSON-RPC Methods",
+    detail:
+      "system, kv, board, worktreeHooks, sessions, notes, paths, fs, pty, relay, orchestrator",
   },
   {
     label: "Relay Encryption",
@@ -31,8 +30,9 @@ const ARCH_SPECS = [
   },
   {
     label: "Storage Engine",
-    value: "SQLite WAL + .bak Guard",
-    detail: "Idempotent unified store shared across Tauri 2, Web UI, and GPUI",
+    value: "SQLite WAL",
+    detail:
+      "Unified store shared by the production Tauri 2 app and the experimental GPUI preview; the legacy GPUI SQLite migration keeps a .bak copy before merging",
   },
 ];
 
@@ -41,7 +41,7 @@ export default function HomePage() {
     <div className="min-h-screen bg-transparent text-[var(--color-foreground)]">
       <Navbar />
 
-      <main>
+      <main id="main" tabIndex={-1}>
         {/* Hero Section */}
         <section className="relative overflow-hidden border-b border-[var(--color-border)]/70">
           <div className="relative z-10 mx-auto max-w-6xl px-4 pb-16 pt-16 sm:px-6 sm:pt-24 lg:px-8">
@@ -51,7 +51,7 @@ export default function HomePage() {
                   className="h-2 w-2 rounded-full bg-[var(--color-live)] animate-pulse-live"
                   aria-hidden="true"
                 />
-                <span>v0.1.2 · Unified Rust Daemon + Tauri 2 + GPUI Preview</span>
+                <span>v{SITE_VERSION} · Unified Rust Daemon + Tauri 2 + Experimental GPUI Preview</span>
               </div>
 
               <h1 className="mt-6 font-[family-name:var(--font-space-grotesk)] text-4xl font-bold tracking-tight text-[var(--color-foreground)] sm:text-6xl">
@@ -60,9 +60,9 @@ export default function HomePage() {
 
               <p className="mt-5 text-base leading-relaxed text-[var(--color-muted-foreground)] sm:text-lg">
                 Tabs are sessions. The composer is the input. Speak prompts, tune
-                effort, and watch thinking unfold — while running Claude Code,
-                Codex, Cursor, and Antigravity side by side with parallel Git
-                worktrees, SSH remote daemons, and E2EE web pairing.
+                effort, and watch thinking unfold — while running your coding
+                agents side by side with parallel Git worktrees, an experimental
+                remote host over SSH, and phone pairing directly over QUIC in the invite-only iPhone beta.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
@@ -110,8 +110,8 @@ export default function HomePage() {
                 </span>
               </div>
               <Image
-                src="/images/monocode-workspace.jpg"
-                alt="PulseCode desktop workspace showing multiple coding agent sessions open side by side"
+                src="/images/pulsecode-workspace.jpg"
+                alt="PulseCode desktop workspace showing the sidebar with Inbox, Notes and Automations, an empty Sessions list, and a new session composer"
                 width={1680}
                 height={1050}
                 priority
@@ -170,11 +170,11 @@ export default function HomePage() {
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
-                <span>Thin React 19 Web UI parity over WebSocket</span>
+                <span>E2EE web companion pairing via the self-hostable relay</span>
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
-                <span>Credential env stripping on orchestrated turns</span>
+                <span>Credential-isolation flag on orchestrated turns</span>
               </div>
             </div>
           </div>
@@ -193,7 +193,7 @@ export default function HomePage() {
               Install PulseCode on your machine
             </h2>
             <p className="mt-3 text-base text-[var(--color-muted-foreground)]">
-              Pick your OS to grab the latest release or launch the always-on daemon for remote &amp; web access.
+              Pick your OS to grab the latest release. For experimental SSH remote sessions, set up the separate monocode-host on the remote machine — see Docs for packaged-host requirements (v0.5.0+) and the manual host build.
             </p>
           </div>
 
@@ -220,7 +220,7 @@ export default function HomePage() {
               Changelog
             </Link>
             <a
-              href="https://github.com/Xenonesis/monocode"
+              href={GITHUB_REPO_URL}
               target="_blank"
               rel="noreferrer"
               className="transition-colors hover:text-[var(--color-foreground)]"
@@ -228,7 +228,7 @@ export default function HomePage() {
               GitHub
             </a>
             <a
-              href="https://github.com/Xenonesis/monocode/releases"
+              href={GITHUB_RELEASES_URL}
               target="_blank"
               rel="noreferrer"
               className="transition-colors hover:text-[var(--color-foreground)]"
@@ -236,7 +236,7 @@ export default function HomePage() {
               Releases
             </a>
             <a
-              href="https://github.com/Xenonesis/monocode/issues"
+              href={GITHUB_ISSUES_URL}
               target="_blank"
               rel="noreferrer"
               className="transition-colors hover:text-[var(--color-foreground)]"

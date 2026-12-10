@@ -19,9 +19,9 @@ const UPDATES = [
   },
   {
     title: "Live Thinking & Pulses",
-    badge: "ThoughtLine · Starburst",
+    badge: "ThoughtLine · Pulses (Experimental)",
     description:
-      "Follow reasoning steps in real time with ThoughtLine's elapsed timer and expandable trace, alongside Pulses autonomous workspace agents featuring the Living Core Starburst mark.",
+      "Follow reasoning steps in real time with ThoughtLine's elapsed timer and expandable trace. Pulses (experimental) are autonomous workspace agents that keep a memory and can run scheduled tasks you set up with them, featuring the Living Core Starburst mark. Type /operator to let an agent open sessions, manage worktrees, and work with notes.",
     Icon: Brain,
     snippet: "expand steps · live timer · starburst",
   },
