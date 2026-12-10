@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Download, Menu, X } from "lucide-react";
+import { Download, Menu, X } from "lucide-react";
 import { PulseCodeLogo } from "./PulseCodeLogo";
 import { ThemeToggle } from "./ThemeToggle";
-import { GITHUB_REPO_URL, SITE_VERSION } from "@/lib/site";
+import { SITE_VERSION } from "@/lib/site";
 
 const desktopLinkClass =
   "transition-colors duration-200 hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-ring)]";
@@ -63,15 +63,6 @@ export function Navbar() {
           <Link href="/changelog" className={desktopLinkClass}>
             Changelog
           </Link>
-          <a
-            href={GITHUB_REPO_URL}
-            target="_blank"
-            rel="noreferrer"
-            className={`inline-flex items-center gap-1 ${desktopLinkClass}`}
-          >
-            GitHub
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
         </nav>
 
         <div className="flex items-center gap-2.5">
@@ -131,18 +122,6 @@ export function Navbar() {
             <Link href="/changelog" className={mobileLinkClass} onClick={() => setOpen(false)}>
               Changelog
             </Link>
-          </li>
-          <li>
-            <a
-              href={GITHUB_REPO_URL}
-              target="_blank"
-              rel="noreferrer"
-              className={`${mobileLinkClass} gap-1`}
-              onClick={() => setOpen(false)}
-            >
-              GitHub
-              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
           </li>
         </ul>
       </nav>

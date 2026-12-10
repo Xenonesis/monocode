@@ -1,13 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Check, Copy, Download, Laptop, Monitor, Terminal } from "lucide-react";
-import {
-  GITHUB_RELEASES_URL,
-  GITHUB_REPO_URL,
-  LATEST_RELEASE_API_URL,
-  SITE_VERSION,
-} from "@/lib/site";
+import { SITE_VERSION } from "@/lib/site";
 
 type PlatformKey = "windows" | "macos" | "linux";
 
@@ -22,134 +17,48 @@ interface PlatformRelease {
   notes: string;
 }
 
-interface GitHubReleaseAsset {
-  name: string;
-  browser_download_url: string;
-}
-
-interface GitHubLatestRelease {
-  tag_name?: string;
-  html_url?: string;
-  assets?: GitHubReleaseAsset[];
-}
-
-const GITHUB_RELEASES_LATEST_URL = `${GITHUB_RELEASES_URL}/latest`;
 
 const DEFAULT_RELEASES: Record<PlatformKey, PlatformRelease> = {
   windows: {
     label: "Windows (x64)",
     subtitle: "NSIS Installer + Auto-Updater",
     primaryLabel: `Download PulseCode_${SITE_VERSION}_x64-setup.exe`,
-    primaryUrl: `${GITHUB_RELEASES_LATEST_URL}/download/PulseCode_${SITE_VERSION}_x64-setup.exe`,
-    secondaryLabel: `Release Notes (v${SITE_VERSION})`,
-    secondaryUrl: GITHUB_RELEASES_LATEST_URL,
+    primaryUrl: "/api/download?platform=windows",
+    secondaryLabel: "Release Notes",
+    secondaryUrl: "/api/release-notes",
     command: "monocode-daemon.exe --service --port 8787",
     notes: "Windows 10 / 11 x86_64 · Signed NSIS installer with in-app auto-updater",
   },
   macos: {
     label: "macOS",
-    subtitle: "Apple Silicon & Intel (Build from Source)",
-    primaryLabel: "macOS Build Guide",
-    primaryUrl: `${GITHUB_REPO_URL}/blob/main/docs/building.md`,
-    secondaryLabel: "Release Roadmap",
-    secondaryUrl: "/changelog",
+    subtitle: "Apple Silicon & Intel",
+    primaryLabel: "Download for macOS",
+    primaryUrl: "/api/download?platform=macos",
+    secondaryLabel: "Release Notes",
+    secondaryUrl: "/api/release-notes",
     command: "monocode-daemon relay --bind 127.0.0.1:8787",
     notes:
-      "macOS 13+ · No prebuilt .dmg in the latest PulseCode release; build locally via the build guide",
+      "macOS 13+ · Prebuilt package downloads here when published; build info in Docs",
   },
   linux: {
     label: "Linux (x86_64)",
-    subtitle: ".deb, .rpm, and AppImage (Upstream Releases)",
-    primaryLabel: "Linux Install Guide",
-    primaryUrl: `${GITHUB_REPO_URL}/blob/main/docs/install.md`,
-    secondaryLabel: "Release Roadmap",
-    secondaryUrl: "/changelog",
+    subtitle: ".deb, .rpm, and AppImage",
+    primaryLabel: "Download for Linux",
+    primaryUrl: "/api/download?platform=linux",
+    secondaryLabel: "Release Notes",
+    secondaryUrl: "/api/release-notes",
     command: "monocode-daemon --service --bind 127.0.0.1:8787",
     notes:
-      "Ubuntu / Debian / Fedora · .deb, .rpm, and AppImage packages are published with upstream releases (see install guide); Wayland & X11 supported",
+      "Ubuntu / Debian / Fedora · Package downloads appear here when published; Wayland & X11 supported",
   },
 };
 
 export function DownloadSelector() {
   const [platform, setPlatform] = useState<PlatformKey>("windows");
   const [copied, setCopied] = useState(false);
-  const [releases, setReleases] = useState<Record<PlatformKey, PlatformRelease>>(DEFAULT_RELEASES);
 
-  useEffect(() => {
-    const controller = new AbortController();
 
-    async function loadLatestRelease() {
-      try {
-        const response = await fetch(LATEST_RELEASE_API_URL, {
-          headers: { Accept: "application/vnd.github+json" },
-          signal: controller.signal,
-        });
-        if (!response.ok) return;
-
-        const data = (await response.json()) as GitHubLatestRelease;
-        const assets = data.assets ?? [];
-        const tag = data.tag_name?.trim() || "latest";
-        const releaseUrl = data.html_url || GITHUB_RELEASES_LATEST_URL;
-
-        const winExe = assets.find(
-          (asset) => asset.name.endsWith(".exe") && !asset.name.endsWith(".sig"),
-        );
-        const macDmg = assets.find(
-          (asset) => asset.name.endsWith(".dmg") && !asset.name.endsWith(".sig"),
-        );
-        const linuxPkg = assets.find(
-          (asset) =>
-            (asset.name.endsWith(".AppImage") || asset.name.endsWith(".deb")) &&
-            !asset.name.endsWith(".sig"),
-        );
-
-        setReleases((prev) => ({
-          windows: winExe
-            ? {
-                ...prev.windows,
-                primaryLabel: `Download ${winExe.name}`,
-                primaryUrl: winExe.browser_download_url,
-                secondaryLabel: `Release Notes (${tag})`,
-                secondaryUrl: releaseUrl,
-              }
-            : {
-                ...prev.windows,
-                secondaryLabel: `Release Notes (${tag})`,
-                secondaryUrl: releaseUrl,
-              },
-          macos: macDmg
-            ? {
-                ...prev.macos,
-                subtitle: "Apple Silicon & Intel (.dmg)",
-                primaryLabel: `Download ${macDmg.name}`,
-                primaryUrl: macDmg.browser_download_url,
-                secondaryLabel: `Release Notes (${tag})`,
-                secondaryUrl: releaseUrl,
-                notes: "macOS 13+ · Prebuilt .dmg package",
-              }
-            : prev.macos,
-          linux: linuxPkg
-            ? {
-                ...prev.linux,
-                subtitle: ".deb, .rpm, and AppImage",
-                primaryLabel: `Download ${linuxPkg.name}`,
-                primaryUrl: linuxPkg.browser_download_url,
-                secondaryLabel: `Release Notes (${tag})`,
-                secondaryUrl: releaseUrl,
-                notes: "Ubuntu / Debian / Fedora · Wayland & X11 supported",
-              }
-            : prev.linux,
-        }));
-      } catch {
-        // Keep default fallback URLs if GitHub API is unreachable or rate-limited.
-      }
-    }
-
-    void loadLatestRelease();
-    return () => controller.abort();
-  }, []);
-
-  const active = releases[platform];
+  const active = DEFAULT_RELEASES[platform];
 
   const handleCopy = async () => {
     try {

@@ -6,13 +6,7 @@ import { PulseCodeLogo } from "@/components/PulseCodeLogo";
 import { BentoShowcase } from "@/components/BentoShowcase";
 import { RecentUpdates } from "@/components/RecentUpdates";
 import { DownloadSelector } from "@/components/DownloadSelector";
-import {
-  GITHUB_ISSUES_URL,
-  GITHUB_RELEASES_URL,
-  GITHUB_REPO_URL,
-  PROVIDER_LABELS,
-  SITE_VERSION,
-} from "@/lib/site";
+import { PROVIDER_LABELS, SITE_VERSION, SUPPORT_EMAIL } from "@/lib/site";
 
 const SUPPORTED_AGENTS = PROVIDER_LABELS;
 
@@ -219,30 +213,9 @@ export default function HomePage() {
             <Link href="/changelog" className="transition-colors hover:text-[var(--color-foreground)]">
               Changelog
             </Link>
-            <a
-              href={GITHUB_REPO_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="transition-colors hover:text-[var(--color-foreground)]"
-            >
-              GitHub
-            </a>
-            <a
-              href={GITHUB_RELEASES_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="transition-colors hover:text-[var(--color-foreground)]"
-            >
-              Releases
-            </a>
-            <a
-              href={GITHUB_ISSUES_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="transition-colors hover:text-[var(--color-foreground)]"
-            >
-              Report an Issue
-            </a>
+            <Link href={`mailto:${SUPPORT_EMAIL}`} className="transition-colors hover:text-[var(--color-foreground)]">
+              Support
+            </Link>
           </div>
         </div>
       </footer>

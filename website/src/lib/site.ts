@@ -14,8 +14,4 @@ export const PROVIDER_LABELS = [
   "Devin",
 ] as const;
 
-export const GITHUB_REPO_URL = "https://github.com/Xenonesis/monocode";
-export const GITHUB_RELEASES_URL = "https://github.com/Xenonesis/monocode/releases";
-export const GITHUB_ISSUES_URL = "https://github.com/Xenonesis/monocode/issues";
-export const LATEST_RELEASE_API_URL =
-  "https://api.github.com/repos/Xenonesis/monocode/releases/latest";
+export const SUPPORT_EMAIL = "itisaddy7@gmail.com";

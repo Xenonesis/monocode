@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Sparkles } from "lucide-react";
-import { GITHUB_REPO_URL } from "@/lib/site";
 import { Navbar } from "@/components/Navbar";
 
 export const metadata: Metadata = {
@@ -73,16 +72,6 @@ const RELEASES: Release[] = [
       "Experimental Rust + GPUI native preview builds; macOS is the primary verified preview target, while Linux and Windows packages still need broader runtime testing.",
       "React/Tauri remains the production app. The native preview uses the existing MonoCode database and stores its own preferences separately.",
       "Eleven providers have discovery, model selection, and native transports in source; live coverage varies by provider and platform — see the preview limitations.",
-    ],
-    links: [
-      {
-        label: "Preview limitations (parity)",
-        href: `${GITHUB_REPO_URL}/blob/main/docs/native/parity.md`,
-      },
-      {
-        label: "Native preview release notes",
-        href: `${GITHUB_REPO_URL}/blob/main/docs/native/preview-release-notes.md`,
-      },
     ],
   },
 ];

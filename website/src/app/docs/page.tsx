@@ -9,7 +9,6 @@ import {
   Terminal,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
-import { GITHUB_REPO_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Docs — PulseCode",
@@ -110,12 +109,6 @@ monocode-daemon relay --bind 127.0.0.1:8787`,
   },
 ];
 
-const DOC_LINKS = [
-  { label: "Providers", href: `${GITHUB_REPO_URL}/blob/main/docs/providers.md` },
-  { label: "Install", href: `${GITHUB_REPO_URL}/blob/main/docs/install.md` },
-  { label: "Remote access", href: `${GITHUB_REPO_URL}/blob/main/docs/remote-access.md` },
-  { label: "Agent access", href: `${GITHUB_REPO_URL}/blob/main/docs/agent-access.md` },
-];
 
 export default function DocsPage() {
   return (
@@ -195,24 +188,6 @@ export default function DocsPage() {
           ))}
         </div>
 
-        <section
-          aria-label="Further reading"
-          className="mt-8 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)]/85 p-6 backdrop-blur-sm sm:p-8"
-        >
-          <h2 className="font-[family-name:var(--font-space-grotesk)] text-xl font-bold text-[var(--color-foreground)]">
-            Further reading
-          </h2>
-          <ul className="mt-4 flex flex-wrap gap-2">
-            {DOC_LINKS.map((d) => (
-              <li key={d.href}>
-                <a
-                  href={d.href}
-                  className="inline-block rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-1.5 font-mono text-xs text-[var(--color-subtle-foreground)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-foreground)]"
-                >{d.label}</a>
-              </li>
-            ))}
-          </ul>
-        </section>
       </main>
     </div>
   );
