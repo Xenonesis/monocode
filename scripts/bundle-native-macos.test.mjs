@@ -47,6 +47,9 @@ test("Finder launches use development data for dev bundles and installed data fo
       assert.equal(packaged.status, 0, packaged.stdout + packaged.stderr);
       const bundle = join(output, "Monocode Native.app/Contents");
       const plist = await readFile(join(bundle, "Info.plist"), "utf8");
+      for (const key of ["CFBundleName", "CFBundleDisplayName"]) {
+        assert.ok(plist.includes(`<key>${key}</key><string>PulseCode Native</string>`));
+      }
       assert.ok(plist.includes(`<key>MonocodeDataMode</key><string>${mode}</string>`));
       // macOS rejects menu bar items from a process that exec'd after launch.
       assert.ok(plist.includes("<key>CFBundleExecutable</key><string>monocode-gpui</string>"));

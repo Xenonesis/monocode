@@ -1,4 +1,4 @@
-# Monocode mobile
+# PulseCode mobile
 
 The Expo app lives in this directory and has its own npm dependencies and lockfile. The app pairs with the desktop over QUIC and shows its real workspace. Use a Node.js LTS release for development.
 

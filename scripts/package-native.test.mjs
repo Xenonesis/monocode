@@ -28,7 +28,7 @@ test(
     const binary = join(release, "monocode-gpui");
     await writeFile(
       binary,
-      "#!/bin/sh\nprintf 'Monocode Native 0.16.0-preview.2\\n'\n",
+      "#!/bin/sh\nprintf 'PulseCode Native 0.16.0-preview.2\\n'\n",
     );
     await chmod(binary, 0o755);
     const fakeTool = `#!/usr/bin/env node
@@ -120,6 +120,7 @@ if (name === 'xcrun' && args[0] === 'stapler' && process.env.NATIVE_TEST_STAPLER
     const imageArgs = JSON.parse(
       await readFile(process.env.NATIVE_TEST_HDIUTIL_ARGS, "utf8"),
     );
+    assert.equal(imageArgs[imageArgs.indexOf("-volname") + 1], "PulseCode Native");
     assert.equal(imageArgs[imageArgs.indexOf("-fs") + 1], "HFS+");
     const imageSize = imageArgs[imageArgs.indexOf("-size") + 1];
     assert.match(imageSize, /^\d+m$/);
@@ -220,7 +221,7 @@ if (name === 'xcrun' && args[0] === 'stapler' && process.env.NATIVE_TEST_STAPLER
     );
     await writeFile(
       binary,
-      "#!/bin/sh\nprintf 'Monocode Native 0.16.0-preview.3\\n'\n",
+      "#!/bin/sh\nprintf 'PulseCode Native 0.16.0-preview.3\\n'\n",
     );
     await assert.rejects(
       () =>

@@ -1,0 +1,214 @@
+#!/usr/bin/env node
+// Push & release gate. Run by .githooks/pre-push and by publish-release.mjs.
+//   node scripts/push-gate.mjs                      (git pre-push: ref lines on stdin)
+//   node scripts/push-gate.mjs --verify-release X.Y.Z
+//   node scripts/push-gate.mjs --versions           (only manifest parity)
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { spawnSync } from "node:child_process";
+
+export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+export const REPO = "Xenonesis/monocode";
+export const ZERO_SHA = "0".repeat(40);
+const MIN_BINARY_BYTES = 1024 * 1024;
+
+const read = (root, rel) => readFileSync(join(root, rel), "utf8");
+
+/** Every place the app version lives. Returns [{file, version}]. */
+export function collectVersions(root = ROOT) {
+  const out = [];
+  const add = (file, version) => out.push({ file, version: version ?? null });
+  const json = (rel) => JSON.parse(read(root, rel));
+
+  add("package.json", json("package.json").version);
+  const lock = json("package-lock.json");
+  add("package-lock.json", lock.version);
+  add("package-lock.json (packages[\"\"])", lock.packages?.[""]?.version);
+  add("Cargo.toml", read(root, "Cargo.toml").match(/^version\s*=\s*"([^"]+)"/m)?.[1]);
+  add("src-tauri/tauri.conf.json", json("src-tauri/tauri.conf.json").version);
+  add(
+    "Cargo.lock (monocode)",
+    read(root, "Cargo.lock").match(/name = "monocode"\r?\nversion = "([^"]+)"/)?.[1],
+  );
+  add("mobile/package.json", json("mobile/package.json").version);
+  add("mobile/app.json", json("mobile/app.json").expo?.version);
+  add("website/package.json", json("website/package.json").version);
+  add(
+    "website/src/lib/site.ts",
+    read(root, "website/src/lib/site.ts").match(/SITE_VERSION\s*=\s*"([^"]+)"/)?.[1],
+  );
+  return out;
+}
+
+/** Returns error strings; empty when all versions agree (and equal `expected` if given). */
+export function checkVersionParity(versions, expected) {
+  const errors = [];
+  const target = expected ?? versions[0]?.version;
+  for (const { file, version } of versions) {
+    if (!version) errors.push(`${file}: version not found`);
+    else if (version !== target) errors.push(`${file}: ${version} (expected ${target})`);
+  }
+  return errors;
+}
+
+export function checkChangelog(text, version) {
+  return text.includes(`## [${version}]`) ? [] : [`CHANGELOG.md: missing "## [${version}]" heading`];
+}
+
+/** Validates a latest.json buffer against the sig contents. */
+export function checkLatestJson(buffer, version, signature) {
+  const errors = [];
+  if (buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) {
+    return ["latest.json: starts with a UTF-8 BOM (Tauri updater rejects it)"];
+  }
+  let data;
+  try {
+    data = JSON.parse(buffer.toString("utf8"));
+  } catch (e) {
+    return [`latest.json: invalid JSON (${e.message})`];
+  }
+  const base = `https://github.com/${REPO}/releases/download/v${version}`;
+  const win = data.platforms?.["windows-x86_64"];
+  if (data.version !== version) errors.push(`latest.json: version ${data.version} != ${version}`);
+  if (!win) errors.push("latest.json: missing platforms.windows-x86_64");
+  else {
+    if (win.signature !== signature) errors.push("latest.json: windows signature does not match .exe.sig");
+    const url = `${base}/PulseCode_${version}_x64-setup.exe`;
+    if (win.url !== url) errors.push(`latest.json: windows url ${win.url} != ${url}`);
+  }
+  if (!data.android) errors.push("latest.json: missing android entry");
+  else {
+    if (data.android.version !== version) errors.push(`latest.json: android.version ${data.android.version} != ${version}`);
+    const url = `${base}/PulseCode-${version}-android.apk`;
+    if (data.android.url !== url) errors.push(`latest.json: android.url ${data.android.url} != ${url}`);
+  }
+  return errors;
+}
+
+export function artifactPaths(version, root = ROOT) {
+  const dir = join(root, "target", "release", "bundle", "nsis");
+  return {
+    dir,
+    exe: join(dir, `PulseCode_${version}_x64-setup.exe`),
+    sig: join(dir, `PulseCode_${version}_x64-setup.exe.sig`),
+    apk: join(dir, `PulseCode-${version}-android.apk`),
+    latest: join(dir, "latest.json"),
+  };
+}
+
+export function checkArtifacts(version, root = ROOT) {
+  const errors = [];
+  const p = artifactPaths(version, root);
+  for (const [label, path] of [["exe", p.exe], ["apk", p.apk]]) {
+    if (!existsSync(path)) errors.push(`missing ${path}`);
+    else if (statSync(path).size < MIN_BINARY_BYTES) errors.push(`${label} suspiciously small: ${path}`);
+  }
+  let signature = "";
+  if (!existsSync(p.sig)) errors.push(`missing ${p.sig}`);
+  else {
+    signature = readFileSync(p.sig, "utf8").trim();
+    if (!signature) errors.push(`empty signature file ${p.sig}`);
+  }
+  if (!existsSync(p.latest)) errors.push(`missing ${p.latest}`);
+  else errors.push(...checkLatestJson(readFileSync(p.latest), version, signature));
+  return errors;
+}
+
+/** Tag versions pushed in git's pre-push stdin; deletions ignored. */
+export function parsePushRefs(stdin) {
+  const refs = [];
+  for (const line of stdin.split(/\r?\n/)) {
+    const [localRef, localSha, remoteRef] = line.trim().split(/\s+/);
+    if (!localRef || localSha === ZERO_SHA) continue;
+    refs.push({ localRef, remoteRef });
+  }
+  return refs;
+}
+
+export function releaseVersionsFromRefs(refs) {
+  const versions = [];
+  for (const { remoteRef } of refs) {
+    const m = /^refs\/tags\/v(\d+\.\d+\.\d+)$/.exec(remoteRef ?? "");
+    if (m) versions.push(m[1]);
+  }
+  return versions;
+}
+
+function run(cmd, args, cwd = ROOT) {
+  console.error(`\n> ${cmd} ${args.join(" ")}`);
+  const r = spawnSync(cmd, args, { cwd, stdio: ["ignore", process.stderr, process.stderr], shell: process.platform === "win32" });
+  return r.status === 0;
+}
+
+function dirtyTree() {
+  const r = spawnSync("git", ["status", "--porcelain", "--untracked-files=normal"], { cwd: ROOT, encoding: "utf8" });
+  return r.stdout.split(/\r?\n/).filter(Boolean);
+}
+
+function fail(errors) {
+  console.error("\npush-gate: BLOCKED");
+  for (const e of errors) console.error(`  - ${e}`);
+  process.exit(1);
+}
+
+export function verifyRelease(version, { requireClean = true } = {}) {
+  const errors = [
+    ...checkVersionParity(collectVersions(), version),
+    ...checkChangelog(read(ROOT, "CHANGELOG.md"), version),
+    ...checkArtifacts(version),
+  ];
+  if (requireClean) {
+    const dirty = dirtyTree();
+    if (dirty.length) errors.push(`working tree not clean:\n      ${dirty.join("\n      ")}`);
+  }
+  return errors;
+}
+
+async function readStdin() {
+  if (process.stdin.isTTY) return "";
+  let data = "";
+  for await (const chunk of process.stdin) data += chunk;
+  return data;
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  if (args[0] === "--verify-release") {
+    const v = args[1];
+    if (!/^\d+\.\d+\.\d+$/.test(v ?? "")) fail(["usage: --verify-release X.Y.Z"]);
+    const errors = verifyRelease(v, { requireClean: !args.includes("--allow-dirty") });
+    if (errors.length) fail(errors);
+    console.error(`push-gate: release ${v} verified`);
+    return;
+  }
+  if (args[0] === "--versions") {
+    const errors = checkVersionParity(collectVersions());
+    if (errors.length) fail(errors);
+    console.error("push-gate: versions in sync");
+    return;
+  }
+
+  const refs = parsePushRefs(await readStdin());
+  if (refs.length === 0) return; // deletion-only push
+
+  const errors = checkVersionParity(collectVersions());
+  if (errors.length) fail(errors);
+
+  const steps = [
+    ["npm", ["run", "check:web"]],
+    ["npm", ["--prefix", "website", "exec", "--", "tsc", "--noEmit"]],
+    ["cargo", ["fmt", "--check"]],
+    ["cargo", ["check", "--workspace"]],
+    ["node", ["--test", "scripts/push-gate.test.mjs", "scripts/agent-push-guard.test.mjs"]],
+  ];
+  for (const [cmd, a] of steps) if (!run(cmd, a)) fail([`${cmd} ${a.join(" ")} failed`]);
+
+  for (const version of releaseVersionsFromRefs(refs)) {
+    const relErrors = verifyRelease(version);
+    if (relErrors.length) fail(relErrors);
+  }
+  console.error("push-gate: OK");
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) await main();

@@ -80,4 +80,15 @@ if (mobileVerMatch[2] !== version) {
   if (nextMobileApp !== mobileAppText) writeFileSync(mobileAppPath, nextMobileApp);
 }
 
+replaceFirst(
+  join(root, "website/package.json"),
+  /("version": ")[^"]+(")/,
+  `$1${version}$2`,
+);
+replaceFirst(
+  join(root, "website/src/lib/site.ts"),
+  /(SITE_VERSION\s*=\s*")[^"]+(")/,
+  `$1${version}$2`,
+);
+
 console.log(`version ${version}`);

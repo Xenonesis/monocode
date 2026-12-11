@@ -106,7 +106,7 @@ impl Shell {
             .id("github-star")
             .debug_selector(|| "github-star".into())
             .role(Role::Button)
-            .aria_label("Star MonoCode on GitHub")
+            .aria_label("Star PulseCode on GitHub")
             .size_full()
             .pl_2()
             .pr(px(32.))

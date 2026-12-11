@@ -698,7 +698,7 @@ pub fn run() {
             preview::preview_close,
         ])
         .build(context)
-        .expect("error while building MonoCode");
+        .expect("error while building PulseCode");
 
     app.run(|handle, event| match event {
         #[cfg(target_os = "macos")]

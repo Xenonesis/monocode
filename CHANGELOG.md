@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-12
+
+### Added
+
+- **Push & release gate**: `.githooks/pre-push` runs version-parity, web, website and Rust checks before any push, and verifies the signed `.exe`, `.exe.sig`, Android APK and BOM-free `latest.json` before a `v*` tag can be pushed. Agent sessions are guarded by `.agents/hooks.json` and `AGENTS.md`; releases are published only through `scripts/publish-release.mjs`.
+
+### Fixed
+
+- Agent CLI settings, update dialogs and mobile sessions polish from the 0.1.5 audit pass.
+- `scripts/bump-version.mjs` now also syncs `website/package.json` and `website/src/lib/site.ts`.
+
 ## [0.1.4] - 2026-12-11
 
 ### Added
