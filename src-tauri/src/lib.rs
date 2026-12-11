@@ -517,6 +517,7 @@ pub fn run() {
             harness::harness_resolve_codex,
             harness::harness_resolve_opencode,
             harness::harness_resolve_configured,
+            harness::harness_resolve_provider,
             harness::harness_runtime_binary_paths,
             harness::harness_resolve_claude,
             harness::claude_mcp_list,
@@ -702,6 +703,7 @@ pub fn run() {
     app.run(|handle, event| match event {
         #[cfg(target_os = "macos")]
         tauri::RunEvent::Reopen { .. } => {
+            let _ = daemon::ensure_running(handle);
             // A visible floating panel must not make a hidden workspace
             // unreachable from the Dock.
             if !window::workspace_windows(handle)

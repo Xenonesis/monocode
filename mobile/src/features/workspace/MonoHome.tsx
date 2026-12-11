@@ -1,7 +1,8 @@
 import * as Haptics from "expo-haptics";
 import { Link, router, Stack, useIsFocused, useNavigation } from "expo-router";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { showAlert } from "@/ui/alert";
 import Animated, {
   FadeIn,
   FadeOut,
@@ -139,7 +140,7 @@ export function MonoHome() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await refresh();
     } catch (reason) {
-      Alert.alert("Couldn’t do that", reason instanceof Error ? reason.message : String(reason));
+      showAlert("Couldn’t do that", reason instanceof Error ? reason.message : String(reason));
     }
   };
   // Out of the list now, and back if the desktop refuses.
@@ -150,7 +151,7 @@ export function MonoHome() {
       .then(() => refresh())
       .catch((reason: unknown) => {
         setGoneId(mono.id, false);
-        Alert.alert("Couldn’t do that", reason instanceof Error ? reason.message : String(reason));
+        showAlert("Couldn’t do that", reason instanceof Error ? reason.message : String(reason));
       });
   };
   const handlers: RowActions = {
@@ -161,7 +162,7 @@ export function MonoHome() {
       : undefined,
     reset: tools
       ? (mono) =>
-          Alert.alert(
+          showAlert(
             "Reset conversation?",
             `The chat with ${mono.name} will be cleared. Its soul, memory and habits stay.`,
             [
@@ -183,7 +184,7 @@ export function MonoHome() {
       : undefined,
     remove: tools
       ? (mono) =>
-          Alert.alert(
+          showAlert(
             `Delete ${mono.name}?`,
             "Its scheduled habits stop. Sessions and notes it created stay saved.",
             [
@@ -273,27 +274,31 @@ export function MonoHome() {
           native items, so they morph into a chat's back and ⋯ as one is
           pushed. */}
       <Stack.Screen options={{ headerTitle: "" }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.View hidesSharedBackground>
-          <View style={styles.markBox}>
-            <Image
-              source={MONOCODE_MARK}
-              style={[styles.mark, { tintColor: colors.content }]}
-              accessibilityLabel="PulseCode"
-              accessibilityIgnoresInvertColors
-            />
-          </View>
-        </Stack.Toolbar.View>
-      </Stack.Toolbar>
-      {/* The older desktop app can't make a Mono from the phone. */}
-      {tools ? (
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button
-            icon="plus"
-            accessibilityLabel="New Mono"
-            onPress={() => router.push("/mono-new")}
-          />
-        </Stack.Toolbar>
+      {Platform.OS === "ios" ? (
+        <>
+          <Stack.Toolbar placement="left">
+            <Stack.Toolbar.View hidesSharedBackground>
+              <View style={styles.markBox}>
+                <Image
+                  source={MONOCODE_MARK}
+                  style={[styles.mark, { tintColor: colors.content }]}
+                  accessibilityLabel="PulseCode"
+                  accessibilityIgnoresInvertColors
+                />
+              </View>
+            </Stack.Toolbar.View>
+          </Stack.Toolbar>
+          {/* The older desktop app can't make a Mono from the phone. */}
+          {tools ? (
+            <Stack.Toolbar placement="right">
+              <Stack.Toolbar.Button
+                icon="plus"
+                accessibilityLabel="New Mono"
+                onPress={() => router.push("/mono-new")}
+              />
+            </Stack.Toolbar>
+          ) : null}
+        </>
       ) : null}
 
       {/* The app's own gradual blur under the header and the foot, as

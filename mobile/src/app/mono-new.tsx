@@ -3,13 +3,13 @@ import { router, Stack } from "expo-router";
 import { useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { showAlert } from "@/ui/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useConnection } from "@/features/connection/ConnectionProvider";
@@ -63,7 +63,7 @@ export default function NewMonoScreen() {
       monoCreated(monoId);
     } catch (reason) {
       setCreating(false);
-      Alert.alert(
+      showAlert(
         "Couldn’t create a Mono",
         reason instanceof Error ? reason.message : String(reason),
       );

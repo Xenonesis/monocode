@@ -265,6 +265,15 @@ class DaemonPulsesStore {
     return client;
   }
 
+  async get(pulseId: string): Promise<DaemonPulseNode | null> {
+    const node = await this.requireClient().call<DaemonPulseNode | null>(
+      "pulses.get",
+      { pulseId },
+    );
+    if (node) this.upsertNode(node);
+    return node;
+  }
+
   async respondApproval(
     pulseId: string,
     requestId: string | undefined,
@@ -274,6 +283,20 @@ class DaemonPulsesStore {
       pulseId,
       requestId,
       decision,
+    });
+    this.upsertNode(node);
+    return node;
+  }
+
+  async answer(
+    pulseId: string,
+    requestId: string | undefined,
+    answers: string[][],
+  ): Promise<DaemonPulseNode> {
+    const node = await this.requireClient().call<DaemonPulseNode>("pulses.answer", {
+      pulseId,
+      requestId,
+      answers,
     });
     this.upsertNode(node);
     return node;

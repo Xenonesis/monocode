@@ -18,11 +18,78 @@ type PulsesSheetProps = {
   onDismiss: () => void;
 };
 
+type RawDaemonBlockedReason = {
+  kind?: string;
+  request_id?: string;
+  tool?: string;
+  summary?: string;
+  prompt?: string;
+  metric?: string;
+};
+
+type RawDaemonPulseNode = {
+  id: string;
+  title?: string;
+  role?: string;
+  harness?: string;
+  status?: string;
+  cwd?: string;
+  worktreeCwd?: string;
+  blockedReason?: RawDaemonBlockedReason | null;
+};
+
+type NormalizedPulse = PulseSummary & {
+  blockedKind?: string;
+  requestId?: string;
+};
+
+type PulsesListPayload =
+  | NormalizedPulse[]
+  | {
+      pulses?: NormalizedPulse[];
+      nodes?: RawDaemonPulseNode[];
+      unreadByPulse?: Record<string, unknown[]>;
+    };
+
+function normalizePulsesPayload(res: PulsesListPayload | undefined): NormalizedPulse[] {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res.pulses)) return res.pulses;
+  if (!Array.isArray(res.nodes)) return [];
+  return res.nodes.map((node) => {
+    const blocked = node.blockedReason ?? undefined;
+    const question =
+      blocked?.kind === "question"
+        ? blocked.prompt
+        : blocked?.kind === "approval"
+          ? blocked.summary || `Approve tool: ${blocked.tool ?? "action"}`
+          : blocked?.kind === "loop_detected"
+            ? `Loop detected on ${blocked.tool ?? "tool"}`
+            : blocked?.kind === "budget_exceeded"
+              ? `Budget exceeded (${blocked.metric ?? "usage"})`
+              : undefined;
+    return {
+      pulseId: node.id,
+      id: node.id,
+      name: node.title ?? node.id,
+      role: node.role,
+      harness: node.harness,
+      status: node.status,
+      cwd: node.cwd,
+      workspacePath: node.worktreeCwd ?? node.cwd,
+      unread: res.unreadByPulse?.[node.id]?.length ?? 0,
+      question,
+      blockedKind: blocked?.kind,
+      requestId: blocked?.request_id,
+    };
+  });
+}
+
 export function PulsesSheet({ isPresented, onDismiss }: PulsesSheetProps) {
   const colors = useColors();
   const styles = useStyles();
   const { catalog, command } = useConnection();
-  const [pulses, setPulses] = useState<PulseSummary[]>(catalog.pulses ?? []);
+  const [pulses, setPulses] = useState<NormalizedPulse[]>(catalog.pulses ?? []);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [draftByPulse, setDraftByPulse] = useState<Record<string, string>>({});
@@ -32,9 +99,8 @@ export function PulsesSheet({ isPresented, onDismiss }: PulsesSheetProps) {
     setLoading(true);
     setError(null);
     try {
-      const res = await command<PulseSummary[] | { pulses?: PulseSummary[] }>("pulses.list", {});
-      const list = Array.isArray(res) ? res : res?.pulses ?? [];
-      setPulses(list);
+      const res = await command<PulsesListPayload>("pulses.list", {});
+      setPulses(normalizePulsesPayload(res));
     } catch (reason) {
       setPulses(catalog.pulses ?? []);
       setError(reason instanceof Error ? reason.message : String(reason));
@@ -45,28 +111,45 @@ export function PulsesSheet({ isPresented, onDismiss }: PulsesSheetProps) {
 
   useEffect(() => {
     if (!isPresented) return;
-    void loadPulses();
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void loadPulses();
+    });
+    return () => {
+      active = false;
+    };
   }, [isPresented, loadPulses]);
 
   const sendAction = async (
-    pulse: PulseSummary,
-    action: "respond" | "steer" | "stop",
+    pulse: NormalizedPulse,
+    action: "respond" | "answer" | "steer" | "stop" | "allow" | "deny",
   ) => {
     const id = pulse.pulseId ?? pulse.id;
     if (!id) return;
     const text = (draftByPulse[id] ?? "").trim();
-    if ((action === "respond" || action === "steer") && !text) return;
+    if ((action === "answer" || action === "steer") && !text) return;
     setBusyId(id);
     setError(null);
     try {
       if (action === "stop") {
         await command("pulses.stop", { pulseId: id });
-      } else if (action === "respond") {
-        await command("pulses.respond", { pulseId: id, response: text });
+      } else if (action === "allow" || action === "deny" || action === "respond") {
+        const decision = action === "allow" ? "allow" : action === "deny" ? "deny" : "allow";
+        await command("pulses.respond", {
+          pulseId: id,
+          ...(pulse.requestId ? { requestId: pulse.requestId } : {}),
+          decision,
+        });
+      } else if (action === "answer") {
+        await command("pulses.answer", {
+          pulseId: id,
+          ...(pulse.requestId ? { requestId: pulse.requestId } : {}),
+          answers: [[text]],
+        });
       } else {
-        await command("pulses.steer", { pulseId: id, message: text });
+        await command("pulses.steer", { pulseId: id, text });
       }
-      if (action !== "stop") {
+      if (action === "answer" || action === "steer") {
         setDraftByPulse((prev) => ({ ...prev, [id]: "" }));
       }
       await loadPulses();
@@ -117,7 +200,11 @@ export function PulsesSheet({ isPresented, onDismiss }: PulsesSheetProps) {
             {pulses.map((pulse, idx) => {
               const id = pulse.pulseId ?? pulse.id ?? `pulse-${idx}`;
               const status = pulse.status ?? "running";
-              const waiting = status === "waiting" || Boolean(pulse.question);
+              const isApproval = pulse.blockedKind === "approval";
+              const isQuestion =
+                pulse.blockedKind === "question" ||
+                (!isApproval && (status === "waiting" || Boolean(pulse.question)));
+              const waiting = isApproval || isQuestion || status === "blocked";
               const draft = draftByPulse[id] ?? "";
               const isBusy = busyId === id;
 
@@ -157,50 +244,89 @@ export function PulsesSheet({ isPresented, onDismiss }: PulsesSheetProps) {
                     <Text style={styles.questionText}>{pulse.question}</Text>
                   ) : null}
 
-                  <View style={styles.inputRow}>
-                    <TextInput
-                      value={draft}
-                      onChangeText={(next) =>
-                        setDraftByPulse((prev) => ({ ...prev, [id]: next }))
-                      }
-                      placeholder={waiting ? "Reply to Pulse..." : "Steer this Pulse..."}
-                      placeholderTextColor={colors.muted}
-                      style={styles.input}
-                      editable={!isBusy}
-                    />
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={isBusy || !draft.trim()}
-                      onPress={() =>
-                        void sendAction(pulse, waiting ? "respond" : "steer")
-                      }
-                      style={[
-                        styles.actionBtn,
-                        {
-                          backgroundColor: draft.trim()
-                            ? colors.accent
-                            : withAlpha(colors.muted, 0.2),
-                        },
-                      ]}
-                    >
-                      <Text style={styles.actionText}>
-                        {waiting ? "Reply" : "Steer"}
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={isBusy}
-                      onPress={() => void sendAction(pulse, "stop")}
-                      style={[
-                        styles.stopBtn,
-                        { backgroundColor: withAlpha(colors.deletions, 0.16) },
-                      ]}
-                    >
-                      <Text style={[styles.stopText, { color: colors.deletions }]}>
-                        Stop
-                      </Text>
-                    </Pressable>
-                  </View>
+                  {isApproval ? (
+                    <View style={styles.inputRow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={isBusy}
+                        onPress={() => void sendAction(pulse, "allow")}
+                        style={[styles.actionBtn, { backgroundColor: colors.accent }]}
+                      >
+                        <Text style={styles.actionText}>Allow</Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={isBusy}
+                        onPress={() => void sendAction(pulse, "deny")}
+                        style={[
+                          styles.stopBtn,
+                          { backgroundColor: withAlpha(colors.deletions, 0.16) },
+                        ]}
+                      >
+                        <Text style={[styles.stopText, { color: colors.deletions }]}>
+                          Deny
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={isBusy}
+                        onPress={() => void sendAction(pulse, "stop")}
+                        style={[
+                          styles.stopBtn,
+                          { backgroundColor: withAlpha(colors.deletions, 0.16) },
+                        ]}
+                      >
+                        <Text style={[styles.stopText, { color: colors.deletions }]}>
+                          Stop
+                        </Text>
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <View style={styles.inputRow}>
+                      <TextInput
+                        value={draft}
+                        onChangeText={(next) =>
+                          setDraftByPulse((prev) => ({ ...prev, [id]: next }))
+                        }
+                        placeholder={isQuestion ? "Reply to Pulse..." : "Steer this Pulse..."}
+                        placeholderTextColor={colors.muted}
+                        style={styles.input}
+                        editable={!isBusy}
+                      />
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={isBusy || !draft.trim()}
+                        onPress={() =>
+                          void sendAction(pulse, isQuestion ? "answer" : "steer")
+                        }
+                        style={[
+                          styles.actionBtn,
+                          {
+                            backgroundColor: draft.trim()
+                              ? colors.accent
+                              : withAlpha(colors.muted, 0.2),
+                          },
+                        ]}
+                      >
+                        <Text style={styles.actionText}>
+                          {isQuestion ? "Reply" : "Steer"}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={isBusy}
+                        onPress={() => void sendAction(pulse, "stop")}
+                        style={[
+                          styles.stopBtn,
+                          { backgroundColor: withAlpha(colors.deletions, 0.16) },
+                        ]}
+                      >
+                        <Text style={[styles.stopText, { color: colors.deletions }]}>
+                          Stop
+                        </Text>
+                      </Pressable>
+                    </View>
+                  )}
                 </View>
               );
             })}

@@ -66,13 +66,23 @@ export function QuickModelSelector({
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();
-  const providers = HARNESSES.filter((id) =>
+  const providers: HarnessId[] = HARNESSES.filter((id) =>
     showProviderInModelPicker(
       id,
       availableHarnesses?.includes(id) ?? false,
       availableHarnesses != null,
     ),
   );
+  if (
+    showProviderInModelPicker(
+      "custom",
+      availableHarnesses?.includes("custom") ?? false,
+      availableHarnesses != null,
+    ) &&
+    modelsFor("custom").length > 0
+  ) {
+    providers.push("custom");
+  }
   const tabs: ModelPickerTab[] = ["favorites", ...providers];
   const visibleTab = tabs.includes(tab) ? tab : "favorites";
   const pool =
@@ -178,7 +188,7 @@ export function QuickModelSelector({
       <nav
         role="tablist"
         aria-label="Providers"
-        className="grid h-11 shrink-0 grid-flow-col auto-cols-fr items-center gap-1 border-b border-stroke px-2"
+        className="flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-stroke px-2"
       >
         {tabs.map((id, index) => {
           const title = id === "favorites" ? "Favorites" : HARNESS_TITLE[id];
@@ -207,7 +217,7 @@ export function QuickModelSelector({
                   ?.querySelectorAll<HTMLButtonElement>("button")
                   [next]?.focus({ preventScroll: true });
               }}
-              className={`flex h-8 w-full min-w-0 items-center justify-center rounded-lg transition-colors ${visibleTab === id ? "bg-selection-emphasis text-content" : "text-content/40 hover:text-content hover:bg-selection-hover"}`}
+              className={`flex h-8 min-w-8 flex-1 shrink-0 items-center justify-center rounded-lg px-1.5 transition-colors ${visibleTab === id ? "bg-selection-emphasis text-content" : "text-content/40 hover:text-content hover:bg-selection-hover"}`}
             >
               {id === "favorites" ? (
                 <Star

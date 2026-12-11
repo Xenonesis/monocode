@@ -168,6 +168,7 @@ type Shared = {
     sessionId: string,
     prompt: string,
     targets: { harness: HarnessId; model: string; modelSettings?: Record<string, string> }[],
+    attachments?: Attachment[],
   ) => void;
   onHandoff?: (sessionId: string, target: ModelTarget, turn: Block[]) => void;
   onBtwSubmit?: (
@@ -197,6 +198,7 @@ type Shared = {
   ) => void;
   onNewTerminal: (sessionId: string) => void;
   onTerminalMetaChange?: (fileId: string, patch: TerminalMetaPatch) => void;
+  onUpdateAppPreviewUrl?: (previewId: string, url: string) => void;
   transcriptPool?: TranscriptPool;
 };
 
@@ -285,6 +287,7 @@ function PaneTreeComponent({
   onDetachPane,
   onNewTerminal,
   onTerminalMetaChange,
+  onUpdateAppPreviewUrl,
   transcriptPool,
 }: Props) {
   const treeRef = useRef<HTMLDivElement>(null);
@@ -781,6 +784,7 @@ function PaneTreeComponent({
                   editorNavigation={editorNavigation}
                   onPaneDragStart={onPaneDragStart}
                   onTerminalMetaChange={onTerminalMetaChange}
+                  onUpdateAppPreviewUrl={onUpdateAppPreviewUrl}
                 />
               ) : session ? (
                 <SessionPane

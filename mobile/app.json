@@ -3,7 +3,7 @@
     "name": "PulseCode",
     "slug": "monocode-mobile",
     "owner": "hardbeat920",
-    "version": "0.1.4",
+    "version": "0.1.5",
     "runtimeVersion": {
       "policy": "fingerprint"
     },
@@ -39,7 +39,6 @@
       ],
       "permissions": [
         "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS"
       ]
     },
@@ -75,7 +74,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Scan the pairing code from your Monocode desktop.",
+          "cameraPermission": "Scan the pairing code from your PulseCode desktop.",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
         }
@@ -84,13 +83,13 @@
         "expo-image-picker",
         {
           "photosPermission": "Choose photos to attach to messages, or as the background of new sessions.",
-          "cameraPermission": "Scan the pairing code from your Monocode desktop."
+          "cameraPermission": "Scan the pairing code from your PulseCode desktop."
         }
       ],
       [
         "expo-audio",
         {
-          "microphonePermission": "Dictate messages to your Monocode sessions.",
+          "microphonePermission": "Dictate messages to your PulseCode sessions.",
           "recordAudioAndroid": false,
           "enableBackgroundRecording": false,
           "enableBackgroundPlayback": false

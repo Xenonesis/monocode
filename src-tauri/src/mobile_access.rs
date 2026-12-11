@@ -100,6 +100,8 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
         Config::default()
     };
     let enabled = config.enabled;
+    let relay_enabled = config.relay_enabled;
+    let web_companion_enabled = config.web_companion_enabled;
     let gate = Gate::default();
     for device in &config.devices {
         gate.allow(device.fingerprint.clone(), None);
@@ -126,7 +128,7 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
         path,
     };
     app.manage(host.clone());
-    let should_bridge = enabled || config_relay_enabled(&host);
+    let should_bridge = enabled || relay_enabled || web_companion_enabled;
     if should_bridge {
         let app = app.clone();
         let host_clone = host.clone();
@@ -241,13 +243,104 @@ pub fn mobile_status(host: State<'_, MobileHost>) -> Result<Value, String> {
         "webCompanionUrl": web_companion_url(&inner),
     }))
 }
-fn config_relay_enabled(host: &MobileHost) -> bool {
-    host.inner
-        .lock()
-        .map(|i| i.config.relay_enabled)
-        .unwrap_or(false)
+const ALLOWED_MOBILE_APP_METHODS: &[&str] = &[
+    "conversation.read",
+    "conversation.older",
+    "models.list",
+    "accounts.usage",
+    "session.configure",
+    "project.changes",
+    "project.worktrees",
+    "project.files",
+    "project.file",
+    "project.search",
+    "project.fileHighlight",
+    "project.git",
+    "project.gitAction",
+    "session.start",
+    "conversation.send",
+    "session.answerQuestion",
+    "session.keepQuestionOpen",
+    "session.resumeUsage",
+    "session.resumeUsageAtReset",
+    "session.cancel",
+    "session.rename",
+    "session.delete",
+    "session.archive",
+    "pulses.list",
+    "pulses.get",
+    "pulses.respond",
+    "pulses.answer",
+    "pulses.steer",
+    "pulses.stop",
+    "preview.snapshot",
+    "mono.document",
+    "mono.profile",
+    "mono.update",
+    "mono.reset",
+    "mono.delete",
+    "mono.create",
+    "mono.file",
+    "mono.saveFile",
+];
+
+fn resolve_mobile_request_owner(
+    app: &AppHandle,
+    inner: &mut Inner,
+    method: &str,
+    params: &Value,
+) -> Result<String, String> {
+    let _catalog = merged_catalog(app, inner);
+    if method.starts_with("pulses.")
+        || method == "preview.snapshot"
+        || method == "mono.create"
+        || method == "mono.document"
+    {
+        return Ok(inner
+            .catalogs
+            .keys()
+            .next()
+            .cloned()
+            .unwrap_or_else(|| "main".to_string()));
+    }
+    if method.starts_with("mono.") {
+        let mono_id = params["monoId"]
+            .as_str()
+            .filter(|v| !v.is_empty())
+            .ok_or("Missing workspace item")?;
+        let scoped = format!("mono:{mono_id}");
+        return pick_owner(&inner.catalogs, "mono.profile", &scoped)
+            .ok_or_else(|| "Mono is no longer available".into());
+    }
+    // The model sheet asks about a conversation when it has one, else a
+    // project, and goes to the window that owns whichever it named.
+    let route = match method {
+        "models.list" if params["conversationId"].is_string() => "conversation.read",
+        "models.list"
+        | "accounts.usage"
+        | "project.worktrees"
+        | "project.files"
+        | "project.file"
+        | "project.search"
+        | "project.fileHighlight"
+        | "project.git"
+        | "project.gitAction" => "project.changes",
+        _ => method,
+    };
+    let entity = if route == "session.start" || route == "project.changes" {
+        params["projectId"].as_str()
+    } else {
+        params["conversationId"].as_str()
+    }
+    .ok_or("Missing workspace item")?;
+    pick_owner(&inner.catalogs, route, entity)
+        .ok_or_else(|| "This workspace item is no longer available".into())
 }
+
 fn web_companion_url(inner: &Inner) -> Option<String> {
+    if !inner.config.web_companion_enabled {
+        return None;
+    }
     let port = inner.web_port?;
     if port == 0 {
         return None;
@@ -277,7 +370,9 @@ async fn sync_daemon_companion(app: &AppHandle, host: &MobileHost) -> Result<(),
             let _ = tx.send(true);
         }
         (
-            inner.config.enabled || inner.config.relay_enabled,
+            inner.config.enabled
+                || inner.config.relay_enabled
+                || inner.config.web_companion_enabled,
             inner.config.relay_enabled,
             inner.config.relay_url.clone(),
             inner.relay_room_id.take(),
@@ -357,9 +452,10 @@ async fn sync_daemon_companion(app: &AppHandle, host: &MobileHost) -> Result<(),
     )
     .await
     {
-        let port = info["port"].as_u64().unwrap_or(0) as u16;
+        let result = &info["result"];
+        let port = result["port"].as_u64().unwrap_or(0) as u16;
         if let Ok(mut inner) = host.inner.lock() {
-            inner.web_port = if info["enabled"] == true && port > 0 {
+            inner.web_port = if result["enabled"] == true && port > 0 {
                 Some(port)
             } else {
                 None
@@ -378,13 +474,20 @@ async fn sync_daemon_companion(app: &AppHandle, host: &MobileHost) -> Result<(),
             std::time::Duration::from_secs(15),
         )
         .await?;
+        if res["ok"] != true {
+            return Err(res["error"]
+                .as_str()
+                .unwrap_or("Failed to connect to relay server")
+                .to_string());
+        }
+        let result = &res["result"];
         let mut inner = host
             .inner
             .lock()
             .map_err(|_| "Mobile service unavailable")?;
-        inner.relay_room_id = res["roomId"].as_str().map(str::to_string);
-        inner.relay_secret = res["pairingSecretBase64"].as_str().map(str::to_string);
-        inner.relay_pairing_uri = res["pairingUri"].as_str().map(str::to_string);
+        inner.relay_room_id = result["roomId"].as_str().map(str::to_string);
+        inner.relay_secret = result["pairingSecretBase64"].as_str().map(str::to_string);
+        inner.relay_pairing_uri = result["pairingUri"].as_str().map(str::to_string);
     } else if let Ok(mut inner) = host.inner.lock() {
         inner.relay_pairing_uri = None;
         inner.relay_secret = None;
@@ -495,8 +598,15 @@ pub fn mobile_invite(host: State<'_, MobileHost>) -> Result<Value, String> {
         .inner
         .lock()
         .map_err(|_| "Mobile service unavailable")?;
-    if !inner.config.enabled || inner.endpoint.is_none() {
-        return Err("Enable mobile access first".into());
+    let bridge_enabled =
+        inner.config.enabled || inner.config.relay_enabled || inner.config.web_companion_enabled;
+    if !bridge_enabled
+        || (inner.config.enabled
+            && inner.endpoint.is_none()
+            && !inner.config.relay_enabled
+            && !inner.config.web_companion_enabled)
+    {
+        return Err("Enable mobile access, relay, or web companion first".into());
     }
     // One visible invitation at a time; closing or replacing it revokes its key.
     for key in inner.invitations.keys() {
@@ -966,78 +1076,16 @@ async fn handle(
             let catalog = merged_catalog(app, &mut inner);
             return Ok(session_page(&catalog["sessions"], &params));
         }
-        if ![
-            "conversation.read",
-            "conversation.older",
-            "models.list",
-            "accounts.usage",
-            "session.configure",
-            "project.changes",
-            "project.worktrees",
-            "project.files",
-            "project.file",
-            "project.search",
-            "project.fileHighlight",
-            "project.git",
-            "project.gitAction",
-            "session.start",
-            "conversation.send",
-            "session.answerQuestion",
-            "session.keepQuestionOpen",
-            "session.resumeUsage",
-            "session.resumeUsageAtReset",
-            "session.cancel",
-            "session.rename",
-            "session.delete",
-            "session.archive",
-            "pulses.list",
-            "pulses.get",
-            "pulses.respond",
-            "pulses.answer",
-            "pulses.steer",
-            "pulses.stop",
-            "preview.snapshot",
-        ]
-        .contains(&method)
-        {
+        if method == "device.push" {
+            return Ok(json!({ "ok": true }));
+        }
+        if !ALLOWED_MOBILE_APP_METHODS.contains(&method) {
             return Err("Unsupported mobile operation".into());
         }
         if inner.pending.len() >= 16 {
             return Err("Desktop is busy; try again".into());
         }
-        let _catalog = merged_catalog(app, &mut inner);
-        // The model sheet asks about a conversation when it has one, else a
-        // project, and goes to the window that owns whichever it named.
-        let route = match method {
-            "models.list" if params["conversationId"].is_string() => "conversation.read",
-            "models.list"
-            | "accounts.usage"
-            | "project.worktrees"
-            | "project.files"
-            | "project.file"
-            | "project.search"
-            | "project.fileHighlight"
-            | "project.git"
-            | "project.gitAction" => "project.changes",
-            _ => method,
-        };
-        let owner = if method.starts_with("pulses.") || method == "preview.snapshot" {
-            inner
-                .catalogs
-                .keys()
-                .next()
-                .cloned()
-                .unwrap_or_else(|| "main".to_string())
-        } else {
-            let entity = if route == "session.start" || route == "project.changes" {
-                params["projectId"].as_str()
-            } else {
-                params["conversationId"].as_str()
-            }
-            .ok_or("Missing workspace item")?;
-            pick_owner(&inner.catalogs, route, entity)
-                .ok_or("This workspace item is no longer available")?
-        };
+        let owner = resolve_mobile_request_owner(app, &mut inner, method, &params)?;
         let id = uuid::Uuid::new_v4().to_string();
         let command_id = request["id"]
             .as_str()
@@ -1111,13 +1159,16 @@ async fn handle_forwarded(
             let catalog = merged_catalog(app, &mut inner);
             return Ok(session_page(&catalog["sessions"], &params));
         }
-        let _catalog = merged_catalog(app, &mut inner);
-        let owner = inner
-            .catalogs
-            .keys()
-            .next()
-            .cloned()
-            .unwrap_or_else(|| "main".to_string());
+        if method == "device.push" {
+            return Ok(json!({ "ok": true }));
+        }
+        if !ALLOWED_MOBILE_APP_METHODS.contains(&method) {
+            return Err("Unsupported mobile operation".into());
+        }
+        if inner.pending.len() >= 16 {
+            return Err("Desktop is busy; try again".into());
+        }
+        let owner = resolve_mobile_request_owner(app, &mut inner, method, &params)?;
         let id = uuid::Uuid::new_v4().to_string();
         let command_id = request["id"]
             .as_str()

@@ -290,7 +290,7 @@ function FilterMenu({
   const colors = useColors();
   const on = filter !== "all" || show !== "both";
   // The SwiftUI menu has no Android view, so Android groups the same choices in a sheet.
-  if (Platform.OS === "android") return (
+  if (Platform.OS !== "ios") return (
     <ChoiceMenu label={on ? "Filter, on" : "Filter"} title="Filter" sections={[
       SHOWS.map((option) => ({
         label: option.label,

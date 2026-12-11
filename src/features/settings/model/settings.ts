@@ -1541,9 +1541,11 @@ function parseKeybindingOverrides(raw: string | null): KeybindingOverrides {
   const value = JSON.parse(raw ?? "{}");
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const next: KeybindingOverrides = {};
-  for (const [command, entry] of Object.entries(
+  for (const [rawCommand, entry] of Object.entries(
     value as Record<string, unknown>,
   )) {
+    const command =
+      rawCommand === "App: Toggle Mono" ? "App: Toggle Pulse" : rawCommand;
     if (!VALID_COMMANDS.has(command) || !entry || typeof entry !== "object")
       continue;
     const override = entry as { disabled?: unknown; shortcut?: unknown };

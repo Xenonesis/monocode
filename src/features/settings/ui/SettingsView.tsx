@@ -223,6 +223,14 @@ import {
   type RecentProject,
 } from "../../projects/model/recents";
 import {
+  useCustomClis,
+  addCustomCli,
+  removeCustomCli,
+  updateCustomCli,
+  testCustomCliBinary,
+  type CustomCliProtocol,
+} from "../../providers/model/customClis";
+import {
   HARNESSES,
   HARNESS_TITLE,
   sessionDisplayTitle,
@@ -3585,6 +3593,32 @@ function ProvidersPage({
     loadHiddenPickerProviders,
   );
 
+  const customClis = useCustomClis();
+  const [addingCustomCli, setAddingCustomCli] = useState(false);
+  const [editingCustomCliId, setEditingCustomCliId] = useState<string | null>(
+    null,
+  );
+  const [customRowTestById, setCustomRowTestById] = useState<
+    Record<string, string>
+  >({});
+  const [customName, setCustomName] = useState("");
+  const [customCommand, setCustomCommand] = useState("");
+  const [customArgs, setCustomArgs] = useState("--acp");
+  const [customProtocol, setCustomProtocol] = useState<CustomCliProtocol>("acp");
+  const [customModels, setCustomModels] = useState("");
+  const [customTestStatus, setCustomTestStatus] = useState<string | null>(null);
+
+  const resetCustomForm = useCallback(() => {
+    setAddingCustomCli(false);
+    setEditingCustomCliId(null);
+    setCustomName("");
+    setCustomCommand("");
+    setCustomArgs("--acp");
+    setCustomProtocol("acp");
+    setCustomModels("");
+    setCustomTestStatus(null);
+  }, []);
+
   const scopeOptions = useMemo(() => {
     const options: { value: string; label: string; icon?: ReactNode }[] = [
       {
@@ -3693,12 +3727,26 @@ function ProvidersPage({
         id="agent-clis"
         title="Agent CLIs"
         action={
-          <Select
-            label="Provider defaults scope"
-            value={scope}
-            options={scopeOptions}
-            onChange={setScope}
-          />
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <SecondaryButton
+              onClick={() => {
+                if (addingCustomCli) {
+                  resetCustomForm();
+                } else {
+                  resetCustomForm();
+                  setAddingCustomCli(true);
+                }
+              }}
+            >
+              {addingCustomCli ? "Cancel" : "+ Add Custom CLI"}
+            </SecondaryButton>
+            <Select
+              label="Provider defaults scope"
+              value={scope}
+              options={scopeOptions}
+              onChange={setScope}
+            />
+          </div>
         }
         description={
           project
@@ -3743,6 +3791,165 @@ function ProvidersPage({
               onModelChange={onModelChange}
               onPickerVisible={(visible) => onPickerVisible(harness, visible)}
             />
+          );
+        })}
+
+        {addingCustomCli && (
+          <div className="border-b border-content/5 bg-content/[0.02] px-4 py-3.5 flex flex-col gap-2.5">
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                placeholder="Display Name (e.g. My Agent)"
+                value={customName}
+                onChange={(e) => setCustomName(e.target.value)}
+                className="h-8 w-full rounded-md border border-content/10 bg-content/[0.04] px-2.5 text-[12px] text-content outline-none placeholder:text-content/35 focus:border-accent/45"
+              />
+              <input
+                type="text"
+                placeholder="Command / Binary (e.g. my-agent)"
+                value={customCommand}
+                onChange={(e) => setCustomCommand(e.target.value)}
+                className="h-8 w-full rounded-md border border-content/10 bg-content/[0.04] px-2.5 font-mono text-[12px] text-content outline-none placeholder:font-sans placeholder:text-content/35 focus:border-accent/45"
+              />
+            </div>
+            <div className="grid grid-cols-[140px_1fr] gap-2 items-center">
+              <Select
+                label="Protocol"
+                value={customProtocol}
+                options={[
+                  { value: "acp", label: "ACP (stdio)" },
+                  { value: "generic", label: "Generic CLI" },
+                ]}
+                onChange={(v) => {
+                  const next = v as CustomCliProtocol;
+                  setCustomProtocol(next);
+                  if (next === "acp" && !customArgs.trim()) setCustomArgs("--acp");
+                  if (next === "generic" && customArgs === "--acp") setCustomArgs("-p {prompt}");
+                }}
+              />
+              <input
+                type="text"
+                placeholder="Args template (e.g. --acp or -p {prompt})"
+                value={customArgs}
+                onChange={(e) => setCustomArgs(e.target.value)}
+                className="h-8 w-full rounded-md border border-content/10 bg-content/[0.04] px-2.5 font-mono text-[12px] text-content outline-none placeholder:font-sans placeholder:text-content/35 focus:border-accent/45"
+              />
+            </div>
+            <input
+              type="text"
+              placeholder="Optional models (comma-separated, e.g. default, fast)"
+              value={customModels}
+              onChange={(e) => setCustomModels(e.target.value)}
+              className="h-8 w-full rounded-md border border-content/10 bg-content/[0.04] px-2.5 text-[12px] text-content outline-none placeholder:text-content/35 focus:border-accent/45"
+            />
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <span className="text-[11px] text-content/70">{customTestStatus ?? ""}</span>
+              <div className="flex items-center gap-2">
+                <SecondaryButton
+                  onClick={() => {
+                    setCustomTestStatus("Checking…");
+                    void testCustomCliBinary(customCommand).then((res) => {
+                      setCustomTestStatus(
+                        res.ok ? `Found: ${res.path}` : `Not found: ${res.error ?? "unknown"}`,
+                      );
+                    });
+                  }}
+                >
+                  Test
+                </SecondaryButton>
+                <SecondaryButton
+                  onClick={() => {
+                    if (!customName.trim() || !customCommand.trim()) {
+                      setCustomTestStatus("Display Name and Command are required.");
+                      return;
+                    }
+                    const payload = {
+                      name: customName.trim(),
+                      command: customCommand.trim(),
+                      argsTemplate: customArgs.trim(),
+                      protocol: customProtocol,
+                      models: customModels
+                        .split(",")
+                        .map((m) => m.trim())
+                        .filter(Boolean),
+                    };
+                    if (editingCustomCliId) {
+                      updateCustomCli(editingCustomCliId, payload);
+                    } else {
+                      addCustomCli({ ...payload, enabled: true });
+                    }
+                    resetCustomForm();
+                  }}
+                >
+                  {editingCustomCliId ? "Update CLI" : "Save CLI"}
+                </SecondaryButton>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {customClis.map((cli) => {
+          const testStatus = customRowTestById[cli.id];
+          return (
+            <Row
+              key={cli.id}
+              label={cli.name}
+              description={
+                testStatus
+                  ? `${cli.protocol.toUpperCase()} · ${cli.command} ${cli.argsTemplate} — ${testStatus}`
+                  : `${cli.protocol.toUpperCase()} · ${cli.command} ${cli.argsTemplate}`.trim()
+              }
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <SecondaryButton
+                  onClick={() => {
+                    setCustomRowTestById((prev) => ({
+                      ...prev,
+                      [cli.id]: "Checking…",
+                    }));
+                    void testCustomCliBinary(cli.command).then((res) => {
+                      setCustomRowTestById((prev) => ({
+                        ...prev,
+                        [cli.id]: res.ok
+                          ? `Found: ${res.path}`
+                          : `Not found: ${res.error ?? "unknown"}`,
+                      }));
+                    });
+                  }}
+                >
+                  Test
+                </SecondaryButton>
+                <SecondaryButton
+                  onClick={() => {
+                    setEditingCustomCliId(cli.id);
+                    setCustomName(cli.name);
+                    setCustomCommand(cli.command);
+                    setCustomArgs(cli.argsTemplate);
+                    setCustomProtocol(cli.protocol);
+                    setCustomModels(cli.models.join(", "));
+                    setCustomTestStatus(null);
+                    setAddingCustomCli(true);
+                  }}
+                >
+                  Edit
+                </SecondaryButton>
+                <Toggle
+                  on={cli.enabled}
+                  onChange={(enabled) => updateCustomCli(cli.id, { enabled })}
+                  label={`Enable ${cli.name}`}
+                />
+                <SecondaryButton
+                  onClick={() => {
+                    if (editingCustomCliId === cli.id) {
+                      resetCustomForm();
+                    }
+                    removeCustomCli(cli.id);
+                  }}
+                >
+                  Remove
+                </SecondaryButton>
+              </div>
+            </Row>
           );
         })}
       </Group>
@@ -4185,6 +4392,7 @@ function ProviderRow({
 }) {
   const models = modelsFor(harness);
   const available = isHarnessAvailable(harness);
+  const [retrying, setRetrying] = useState(false);
   const current =
     models.length > 0 ? resolveModel(harness, selectedModel) : null;
 
@@ -4250,7 +4458,25 @@ function ProviderRow({
             disabled={pickerLocked}
           />
         </div>
-      ) : null}
+      ) : (
+        <SecondaryButton
+          onClick={() => {
+            if (retrying) return;
+            setRetrying(true);
+            void probeHarnessAvailability({ force: true })
+              .then(() => {
+                if (isHarnessAvailable(harness)) {
+                  return refreshHarnessCatalogs([harness], { force: true });
+                }
+                return undefined;
+              })
+              .finally(() => setRetrying(false));
+          }}
+          disabled={retrying}
+        >
+          {retrying ? "Checking…" : "Retry"}
+        </SecondaryButton>
+      )}
     </Row>
   );
 }

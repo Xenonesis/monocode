@@ -89,6 +89,7 @@ type Props = {
   editorNavigation?: EditorNavigationTarget | null;
   onPaneDragStart?: (event: ReactPointerEvent<HTMLElement>) => void;
   onTerminalMetaChange?: (fileId: string, patch: TerminalMetaPatch) => void;
+  onUpdateAppPreviewUrl?: (previewId: string, url: string) => void;
 };
 
 function FilePaneComponent({
@@ -114,6 +115,7 @@ function FilePaneComponent({
   editorNavigation,
   onPaneDragStart,
   onTerminalMetaChange,
+  onUpdateAppPreviewUrl,
 }: Props) {
   const diffViewer = useSyncExternalStore(
     subscribeDiffViewer,
@@ -230,7 +232,15 @@ function FilePaneComponent({
               ) : isReleaseNotesTab(file) ? (
                 <ReleaseNotesSurface source={file.releaseNotes} />
               ) : isAppPreviewTab(file) ? (
-                <PreviewPane source={file.appPreview} visible={active} />
+                <PreviewPane
+                  source={file.appPreview}
+                  visible={active}
+                  onUpdateUrl={
+                    onUpdateAppPreviewUrl
+                      ? (url) => onUpdateAppPreviewUrl(file.appPreview.id, url)
+                      : undefined
+                  }
+                />
               ) : isTerminalTab(file) ? (
                 <TerminalView
                   id={file.id}
@@ -301,7 +311,8 @@ export const FilePane = memo(FilePaneComponent, (previous, next) => {
     previous.onBuildPlan !== next.onBuildPlan ||
     previous.editorNavigation !== next.editorNavigation ||
     Boolean(previous.onPaneDragStart) !== Boolean(next.onPaneDragStart) ||
-    previous.onTerminalMetaChange !== next.onTerminalMetaChange
+    previous.onTerminalMetaChange !== next.onTerminalMetaChange ||
+    previous.onUpdateAppPreviewUrl !== next.onUpdateAppPreviewUrl
   ) {
     return false;
   }

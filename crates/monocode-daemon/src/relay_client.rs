@@ -14,12 +14,13 @@ use tokio::sync::{broadcast, watch};
 use tokio_tungstenite::tungstenite::Message;
 use uuid::Uuid;
 
+use crate::companion_router;
 use crate::relay_e2ee::{
     decrypt_envelope, derive_session_key_from_secret, encrypt_envelope, generate_pairing_secret,
     EcdhHelloPayload, EphemeralP256Pair, ReplayGuard,
 };
 use crate::relay_server::{RelayRole, RelayWireMessage};
-use crate::{dispatch_rpc_text_async, DaemonState};
+use crate::DaemonState;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -223,16 +224,17 @@ impl DaemonRelayHost {
                                             if replay_guard.check_and_record(&envelope.sender_id, envelope.seq).is_err() {
                                                 continue;
                                             }
-                                            let plain_bytes = if let Ok(bytes) = decrypt_envelope(&active_key, &envelope) {
-                                                bytes
-                                            } else if active_key != session_key {
-                                                let Ok(bytes) = decrypt_envelope(&session_key, &envelope) else {
+                                            let (plain_bytes, reply_with_session_key) =
+                                                if let Ok(bytes) = decrypt_envelope(&active_key, &envelope) {
+                                                    (bytes, false)
+                                                } else if active_key != session_key {
+                                                    let Ok(bytes) = decrypt_envelope(&session_key, &envelope) else {
+                                                        continue;
+                                                    };
+                                                    (bytes, true)
+                                                } else {
                                                     continue;
                                                 };
-                                                bytes
-                                            } else {
-                                                continue;
-                                            };
                                             let Ok(plain_text) = String::from_utf8(plain_bytes) else {
                                                 continue;
                                             };
@@ -275,13 +277,18 @@ impl DaemonRelayHost {
                                                     ),
                                                 }
                                             } else {
-                                                (dispatch_rpc_text_async(&state, &plain_text).await, None)
+                                                (dispatch_relay_rpc(&state, &plain_text).await, None)
                                             };
                                             let Ok(resp_json) = serde_json::to_vec(&response) else {
                                                 continue;
                                             };
+                                            let reply_key = if reply_with_session_key {
+                                                &session_key
+                                            } else {
+                                                &active_key
+                                            };
                                             let Ok(resp_env) = encrypt_envelope(
-                                                &active_key,
+                                                reply_key,
                                                 &task_room_id,
                                                 &task_device_id,
                                                 seq,
@@ -413,4 +420,91 @@ fn url_encode_component(input: &str) -> String {
         }
     }
     out
+}
+
+async fn dispatch_relay_rpc(state: &Arc<DaemonState>, raw: &str) -> serde_json::Value {
+    let req: crate::JsonRpcRequest = match serde_json::from_str(raw) {
+        Ok(req) => req,
+        Err(err) => {
+            return json!({
+                "jsonrpc": "2.0",
+                "id": serde_json::Value::Null,
+                "error": { "code": -32700, "message": format!("Parse error: {err}") }
+            });
+        }
+    };
+    let id = req.id.unwrap_or(serde_json::Value::Null);
+    let res = match req.method.as_str() {
+        "system.health" => Ok(json!({
+            "status": "ok",
+            "version": env!("CARGO_PKG_VERSION"),
+            "pid": std::process::id(),
+            "uptimeMs": state.started_at.elapsed().as_millis() as u64,
+            "serviceMode": state.config.service_mode,
+        })),
+        "companion.status" => Ok(state.companion.status()),
+        "companion.webInfo" => {
+            let info = state.companion.web_info();
+            serde_json::to_value(info).map_err(|e| (-32000, e.to_string()))
+        }
+        "device.push" => Ok(json!({ "ok": true })),
+        "workspace.list"
+        | "sessions.list"
+        | "conversation.read"
+        | "conversation.older"
+        | "conversation.send"
+        | "session.start"
+        | "session.configure"
+        | "session.answerQuestion"
+        | "session.keepQuestionOpen"
+        | "session.cancel"
+        | "session.rename"
+        | "session.delete"
+        | "session.archive"
+        | "session.resumeUsage"
+        | "session.resumeUsageAtReset"
+        | "models.list"
+        | "accounts.usage"
+        | "project.changes"
+        | "project.worktrees"
+        | "project.files"
+        | "project.file"
+        | "project.search"
+        | "project.fileHighlight"
+        | "project.git"
+        | "project.gitAction"
+        | "mono.document"
+        | "mono.profile"
+        | "mono.update"
+        | "mono.reset"
+        | "mono.delete"
+        | "mono.create"
+        | "mono.file"
+        | "mono.saveFile"
+        | "pulses.list"
+        | "pulses.get"
+        | "pulses.respond"
+        | "pulses.answer"
+        | "pulses.steer"
+        | "pulses.stop"
+        | "preview.snapshot" => {
+            companion_router::dispatch_companion_rpc(state, &req.method, req.params).await
+        }
+        _ => Err((
+            -32601,
+            format!("Relay method not permitted: {}", req.method),
+        )),
+    };
+    match res {
+        Ok(result) => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": result,
+        }),
+        Err((code, message)) => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": { "code": code, "message": message },
+        }),
+    }
 }

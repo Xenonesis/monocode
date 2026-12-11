@@ -37,12 +37,18 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Build web companion assets
+        run: |
+          npm --prefix mobile ci
+          npx --prefix mobile expo export --platform web --output-dir ../src-tauri/companion-dist
+          node -e "require('fs').writeFileSync('src-tauri/tauri.companion.conf.json', JSON.stringify({ bundle: { resources: { 'companion-dist/**': 'companion-dist' } } }))"
+
       - name: Build & sign Windows NSIS installer
         env:
           RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-msvc
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npx tauri build --bundles nsis
+        run: npx tauri build --bundles nsis --config src-tauri/tauri.companion.conf.json
 
       - name: Ensure NSIS installer is signed
         env:
@@ -164,8 +170,31 @@ jobs:
           name: android-release-apk
           path: android-artifacts/*.apk
 
+  build-host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies & package remote host archives
+        run: |
+          npm ci
+          npm run host:package -- --all
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: remote-host-packages
+          path: |
+            build/host-packages/*.tar.gz
+            build/host-packages/*.zip
+            build/host-packages/*.sha256
+
   publish-release:
-    needs: [build-windows, build-android]
+    needs: [build-windows, build-android, build-host]
     if: always() && needs.build-windows.result == 'success'
     runs-on: windows-latest
     steps:
@@ -181,6 +210,12 @@ jobs:
         with:
           name: android-release-apk
           path: release-artifacts
+
+      - uses: actions/download-artifact@v4
+        if: needs.build-host.result == 'success'
+        with:
+          name: remote-host-packages
+          path: release-artifacts/host-packages
 
       - name: Upload assets & publish BOM-free latest.json
         env:
@@ -205,6 +240,11 @@ jobs:
           $localApk = Get-ChildItem "release-artifacts" -Filter "*.apk" | Select-Object -First 1
           if ($localApk) {
             $uploadFiles += $localApk.FullName
+          }
+          if (Test-Path "release-artifacts/host-packages") {
+            Get-ChildItem "release-artifacts/host-packages" -File | ForEach-Object {
+              $uploadFiles += $_.FullName
+            }
           }
           gh release upload $tag @uploadFiles --repo $repo --clobber
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -250,6 +250,7 @@ export type SessionPaneProps = {
     sessionId: string,
     prompt: string,
     targets: { harness: HarnessId; model: string; modelSettings?: Record<string, string> }[],
+    attachments?: Attachment[],
   ) => void;
   onHandoff?: (sessionId: string, target: ModelTarget, turn: Block[]) => void;
   onBtwSubmit?: (
@@ -791,7 +792,8 @@ const LocalSessionPane = memo(function LocalSessionPane({
       }}
       onStartRace={
         onStartRace
-          ? (prompt, targets) => onStartRace(session.id, prompt, targets)
+          ? (prompt, targets, attachments) =>
+              onStartRace(session.id, prompt, targets, attachments)
           : undefined
       }
       onBtwCommand={btw.openWith}

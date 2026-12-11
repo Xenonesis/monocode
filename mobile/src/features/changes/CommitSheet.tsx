@@ -2,7 +2,6 @@ import { AdaptiveBottomSheet } from "@/ui/AdaptiveBottomSheet";
 import { useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
-  Alert,
   type LayoutChangeEvent,
   Linking,
   Pressable,
@@ -10,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { showAlert } from "@/ui/alert";
 
 import { Icon, type IconName } from "@/ui/Icon";
 
@@ -94,14 +94,14 @@ export function CommitSheet({
   const setText = setMessage;
 
   const fail = (title: string, reason: unknown) =>
-    Alert.alert(title, reason instanceof Error ? reason.message : String(reason));
+    showAlert(title, reason instanceof Error ? reason.message : String(reason));
 
   // As the desktop asks before pushing to, or opening a PR from, the default branch.
   const confirmDefault = (kind: "push" | "pr") =>
     !onDefault
       ? Promise.resolve(true)
       : new Promise<boolean>((resolve) =>
-          Alert.alert(
+          showAlert(
             kind === "pr"
               ? `Create a pull request from default branch "${status?.branch}"?`
               : `Push to default branch "${status?.branch}"?`,

@@ -100,9 +100,11 @@ const SELF = "[data-model-picker]";
 const PROVIDER_TAB_SIZE = 32;
 const PROVIDER_TAB_GAP = 4;
 const PROVIDER_RAIL_PADDING = 12;
+const MAX_VISIBLE_PROVIDER_TABS = 11;
+const VISIBLE_PROVIDER_TABS = Math.min(HARNESSES.length, MAX_VISIBLE_PROVIDER_TABS);
 const MODEL_MENU_HEIGHT =
-  (HARNESSES.length + 1) * PROVIDER_TAB_SIZE +
-  HARNESSES.length * PROVIDER_TAB_GAP +
+  (VISIBLE_PROVIDER_TABS + 1) * PROVIDER_TAB_SIZE +
+  VISIBLE_PROVIDER_TABS * PROVIDER_TAB_GAP +
   PROVIDER_RAIL_PADDING;
 const MODEL_MENU_FRAME_HEIGHT = MODEL_MENU_HEIGHT + 2;
 
@@ -402,7 +404,11 @@ export function ModelPicker({
     void availabilityVersion;
     void visibilityVersion;
     void projectVersion;
-    return HARNESSES.filter(
+    const candidates: HarnessId[] =
+      source.available("custom") && source.modelsFor("custom").length > 0
+        ? [...HARNESSES, "custom"]
+        : HARNESSES;
+    return candidates.filter(
       (id) =>
         (!allowedHarnesses || allowedHarnesses.includes(id)) &&
         !isProviderHidden(project, id) &&

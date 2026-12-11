@@ -50,6 +50,13 @@ const APP_METHODS: &[&str] = &[
     "mono.create",
     "mono.file",
     "mono.saveFile",
+    "pulses.list",
+    "pulses.get",
+    "pulses.respond",
+    "pulses.answer",
+    "pulses.steer",
+    "pulses.stop",
+    "preview.snapshot",
 ];
 /// Under the phone's own wait, so it hears why rather than timing out.
 const REPLY_WAIT: Duration = Duration::from_secs(25);

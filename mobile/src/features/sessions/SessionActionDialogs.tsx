@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import type { SessionSummary } from "@/features/workspace/types";
@@ -14,6 +14,71 @@ export type SessionActionDialogsProps = {
   onPickDelete: (session: SessionSummary) => void;
 };
 
+function RenameSessionModal({
+  renaming,
+  onCancelRename,
+  onSubmitRename,
+}: {
+  renaming: SessionSummary | null;
+  onCancelRename: () => void;
+  onSubmitRename: (session: SessionSummary, nextTitle: string) => void;
+}) {
+  const colors = useColors();
+  const scheme = useScheme();
+  const styles = useStyles();
+  const [title, setTitle] = useState(renaming?.title ?? "");
+
+  return (
+    <Modal
+      visible={renaming != null}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={onCancelRename}
+    >
+      <View style={styles.backdrop}>
+        <View accessibilityViewIsModal style={styles.dialog}>
+          <Text accessibilityRole="header" style={styles.title}>
+            Rename session
+          </Text>
+          <TextInput
+            accessibilityLabel="Session name"
+            value={title}
+            onChangeText={setTitle}
+            autoFocus
+            selectTextOnFocus
+            keyboardAppearance={scheme}
+            cursorColor={colors.accent}
+            selectionColor={colors.accent}
+            style={styles.input}
+          />
+          <View style={styles.actions}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={onCancelRename}
+              style={styles.button}
+            >
+              <Text style={styles.buttonText}>Cancel</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={!title.trim()}
+              onPress={() => {
+                if (renaming) onSubmitRename(renaming, title.trim());
+              }}
+              style={styles.button}
+            >
+              <Text style={[styles.buttonText, { color: colors.accent }]}>
+                Rename
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 export function SessionActionDialogs({
   renaming,
   actionSession,
@@ -24,63 +89,16 @@ export function SessionActionDialogs({
   onPickDelete,
 }: SessionActionDialogsProps) {
   const colors = useColors();
-  const scheme = useScheme();
   const styles = useStyles();
-  const [title, setTitle] = useState("");
-
-  useEffect(() => {
-    setTitle(renaming?.title ?? "");
-  }, [renaming]);
 
   return (
     <>
-      <Modal
-        visible={renaming != null}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={onCancelRename}
-      >
-        <View style={styles.backdrop}>
-          <View accessibilityViewIsModal style={styles.dialog}>
-            <Text accessibilityRole="header" style={styles.title}>
-              Rename session
-            </Text>
-            <TextInput
-              accessibilityLabel="Session name"
-              value={title}
-              onChangeText={setTitle}
-              autoFocus
-              selectTextOnFocus
-              keyboardAppearance={scheme}
-              cursorColor={colors.accent}
-              selectionColor={colors.accent}
-              style={styles.input}
-            />
-            <View style={styles.actions}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={onCancelRename}
-                style={styles.button}
-              >
-                <Text style={styles.buttonText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                disabled={!title.trim()}
-                onPress={() => {
-                  if (renaming) onSubmitRename(renaming, title.trim());
-                }}
-                style={styles.button}
-              >
-                <Text style={[styles.buttonText, { color: colors.accent }]}>
-                  Rename
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      <RenameSessionModal
+        key={renaming?.id ?? "none"}
+        renaming={renaming}
+        onCancelRename={onCancelRename}
+        onSubmitRename={onSubmitRename}
+      />
 
       <Modal
         visible={actionSession != null}

@@ -107,6 +107,29 @@ monocode-daemon relay --bind 127.0.0.1:8787`,
       "Live status updates stream over orchestrator.taskUpdated notifications.",
     ],
   },
+  {
+    id: "build-source",
+    title: "6. Desktop Builds (Windows, macOS & Linux)",
+    Icon: Terminal,
+    summary:
+      "Automated GitHub Releases ship Windows (.exe) and Android (.apk) binaries. On macOS and Linux, build PulseCode locally from source with Node.js 24+, Rust stable, and Tauri 2.",
+    code: `# Prerequisites: Node.js 24+, Rust toolchain, and Tauri system deps
+git clone https://github.com/Xenonesis/monocode.git
+cd monocode
+npm ci
+
+# macOS (.app / .dmg)
+npx tauri build
+
+# Linux (.deb / .AppImage)
+npm run setup:linux:deb
+npm run build:linux`,
+    notes: [
+      "macOS: requires Xcode Command Line Tools (`xcode-select --install`). Outputs appear under target/release/bundle/dmg/.",
+      "Linux: Fedora users can run `npm run setup:linux:fedora` followed by `npm run build:fedora` for RPM packages.",
+      "Windows installers and Android companion APKs are published automatically on each tagged release.",
+    ],
+  },
 ];
 
 

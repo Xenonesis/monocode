@@ -28,8 +28,14 @@ const RELEASES: Release[] = [
       "Added automatic post-update What's New comparison dialog showing Major and Minor changes between your previous version and current version (0.1.1+).",
     ],
     links: [
-      { label: "Download Windows .exe", href: "/api/download?platform=windows" },
-      { label: "Download Android .apk", href: "/api/download?platform=android" },
+      {
+        label: "v0.1.3 Windows .exe",
+        href: "https://github.com/Xenonesis/monocode/releases/download/v0.1.3/PulseCode_0.1.3_x64-setup.exe",
+      },
+      {
+        label: "v0.1.3 Release Notes",
+        href: "https://github.com/Xenonesis/monocode/releases/tag/v0.1.3",
+      },
     ],
   },
   {
@@ -39,11 +45,17 @@ const RELEASES: Release[] = [
     highlights: [
       "Added Pulse CLI and headless monocode-daemon supervisor JSON-RPC methods (pulses.spawn, pulses.gate, pulses.await, pulses.list, system.health) synchronized across desktop GUI and daemon.",
       "Added Embedded App Preview pane with Design Mode element inspection and structured ElementContextPill composer attachments.",
-      "Added signed Android companion APK build alongside zero-knowledge E2EE web relay and daemon companion serving.",
+      "Added Android companion APK build alongside zero-knowledge E2EE web relay and daemon companion serving.",
     ],
     links: [
-      { label: "Download Windows .exe", href: "/api/download?platform=windows" },
-      { label: "Download Android .apk", href: "/api/download?platform=android" },
+      {
+        label: "v0.1.3 Windows .exe",
+        href: "https://github.com/Xenonesis/monocode/releases/download/v0.1.3/PulseCode_0.1.3_x64-setup.exe",
+      },
+      {
+        label: "v0.1.3 Release Notes",
+        href: "https://github.com/Xenonesis/monocode/releases/tag/v0.1.3",
+      },
     ],
   },
   {
@@ -68,19 +80,9 @@ const RELEASES: Release[] = [
     ],
   },
   {
-    version: "v0.16.0 — iPhone Companion (Beta) & New Sidebar",
-    tag: "Beta",
-    date: "2026-10-19",
-    highlights: [
-      "Pair an iPhone from Settings → Connections → Your phones to browse projects and conversations, start and continue sessions, follow streamed replies, stop responses, and view code changes. The iPhone companion is currently an invite-only TestFlight beta.",
-      "Swipe between projects in the new sidebar, with keyboard-accessible context menus for Project and Inbox actions.",
-      "The new sidebar keeps Open project and Settings available before a project is selected, and phone connections on Windows accept both IPv4 and IPv6.",
-    ],
-  },
-  {
     version: "v0.1.0 — Initial PulseCode Release (Phases 1–4)",
     tag: "Archive",
-    date: "December 2026",
+    date: "2026-12-08",
     highlights: [
       "Unified SQLite WAL storage (kv_preferences, work_item_board_state, sessions, notes), including a one-time .bak-guarded merge of the legacy GPUI store into the unified database.",
       "Native Rust GPUI daemon bridge (daemon_bridge) for discovering live monocode-daemon instances via daemon-lock.json.",
@@ -90,6 +92,16 @@ const RELEASES: Release[] = [
       "Browser companion client (relayClient.ts) wire-compatible with the daemon relay, using Web Crypto SubtleCrypto.",
       "Experimental SSH remote host mode: sessions run on another machine, which owns the provider processes and session database.",
       "Dual-mode daemon launcher: GUI-scoped (--gui-pid) and always-on service mode (--service).",
+    ],
+  },
+  {
+    version: "v0.16.0 — Upstream MonoCode Legacy Base (iPhone Beta & Sidebar)",
+    tag: "Legacy",
+    date: "2026-10-19",
+    highlights: [
+      "Pair an iPhone from Settings → Connections → Your phones to browse projects and conversations, start and continue sessions, follow streamed replies, stop responses, and view code changes. The iPhone companion is currently an invite-only TestFlight beta.",
+      "Swipe between projects in the new sidebar, with keyboard-accessible context menus for Project and Inbox actions.",
+      "The new sidebar keeps Open project and Settings available before a project is selected, and phone connections on Windows accept both IPv4 and IPv6.",
     ],
   },
   {

@@ -34,7 +34,7 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: "PulseCode — A GUI for Your Coding Agents",
-  description: `Run ${providerList.format([...PROVIDER_LABELS])} side by side, with voice dictation, effort control, and live thinking indicators. Built with a Rust daemon, Git worktree hooks, an experimental SSH remote host, E2EE web pairing through a self-hostable relay, and direct QUIC/mTLS phone pairing (invite-only iPhone beta).`,
+  description: `Run ${providerList.format([...PROVIDER_LABELS])} side by side (plus custom ACP/CLI agents), with voice dictation, effort control, and live UI preview. Built with a Rust daemon, Git worktree hooks, experimental SSH remote hosts, E2EE web pairing, Android APK companion, and direct QUIC/mTLS phone pairing.`,
   keywords: [
     "PulseCode",
     "coding agent GUI",
@@ -47,14 +47,14 @@ export const metadata: Metadata = {
   openGraph: {
     title: "PulseCode — A GUI for Your Coding Agents",
     description:
-      "Multi-agent tabs, parallel Git worktrees, an experimental SSH remote host, an E2EE web companion, and direct phone pairing over QUIC (invite-only iPhone beta). Zero token markup.",
+      "Multi-agent tabs, parallel Git worktrees, experimental SSH remote hosts, an E2EE web companion, and Android + iPhone pairing over QUIC/mTLS. Zero token markup.",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
     title: "PulseCode — A GUI for Your Coding Agents",
     description:
-      "Run all your coding agents side by side with parallel Git worktrees, an experimental SSH remote mode, an E2EE web relay, and direct QUIC phone pairing (invite-only iPhone beta).",
+      "Run 26+ coding agents side by side with parallel Git worktrees, experimental SSH remote mode, an E2EE web relay, and Android + iPhone companion pairing.",
   },
 };
 

@@ -333,7 +333,13 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     } catch {
       decoded = encoded;
     }
-    void pair(decoded);
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void pair(decoded);
+    });
+    return () => {
+      active = false;
+    };
   }, [pair]);
   const command = useCallback(
     async <T,>(

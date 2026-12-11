@@ -191,7 +191,7 @@ export function MobileSettings() {
       relayEnabled: overrides?.relayEnabled ?? status?.relayEnabled ?? false,
       relayUrl: overrides?.relayUrl ?? relayUrl,
       webCompanionEnabled:
-        overrides?.webCompanionEnabled ?? status?.webCompanionEnabled ?? true,
+        overrides?.webCompanionEnabled ?? status?.webCompanionEnabled ?? false,
     });
   // The desktop only listens while a phone is paired or being paired.
   const stopListening = () => configure(false, status?.openRouter ?? false);
@@ -418,7 +418,7 @@ export function MobileSettings() {
             <label className="flex items-center gap-2 text-[13px] text-content/70">
               <input
                 type="checkbox"
-                checked={status.webCompanionEnabled ?? true}
+                checked={status.webCompanionEnabled ?? false}
                 disabled={busy}
                 onChange={(event) =>
                   void act(() =>

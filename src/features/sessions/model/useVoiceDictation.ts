@@ -64,6 +64,8 @@ export interface UseVoiceDictationOptions {
   getSelection: () => { start: number; end: number };
   /** Replaces the entire draft text and places the caret at `caret`. */
   setText: (nextText: string, caret: number) => void;
+  /** Invoked when dictation fails asynchronously so UI controls can exit listening state. */
+  onAbort?: () => void;
 }
 
 function getSpeechRecognitionCtor(): SpeechRecognitionCtor | undefined {
@@ -120,6 +122,7 @@ export function useVoiceDictation({
   getText,
   getSelection,
   setText,
+  onAbort,
 }: UseVoiceDictationOptions) {
   const [error, setError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
@@ -127,6 +130,7 @@ export function useVoiceDictation({
   const nativeActiveRef = useRef(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
+  const whisperOwnsStreamRef = useRef(false);
   const audioChunksRef = useRef<Blob[]>([]);
   const snapshotRef = useRef<{
     prefix: string;
@@ -136,6 +140,8 @@ export function useVoiceDictation({
     finalText: string;
   } | null>(null);
   const activeRef = useRef(false);
+  const onAbortRef = useRef(onAbort);
+  onAbortRef.current = onAbort;
 
   const stopWebRecognizer = useCallback((abort: boolean) => {
     const rec = recognitionRef.current;
@@ -172,11 +178,35 @@ export function useVoiceDictation({
 
   const releaseWhisperStream = useCallback(() => {
     const stream = mediaStreamRef.current;
+    const owned = whisperOwnsStreamRef.current;
     mediaStreamRef.current = null;
-    if (stream) {
+    whisperOwnsStreamRef.current = false;
+    if (stream && owned) {
       stream.getTracks().forEach((track) => track.stop());
     }
   }, []);
+
+  const failDictation = useCallback(
+    (message: string) => {
+      activeRef.current = false;
+      snapshotRef.current = null;
+      stopWebRecognizer(true);
+      stopNativeRecognizer();
+      try {
+        if (mediaRecorderRef.current?.state !== "inactive") {
+          mediaRecorderRef.current?.stop();
+        }
+      } catch {
+        // ignore
+      }
+      mediaRecorderRef.current = null;
+      audioChunksRef.current = [];
+      releaseWhisperStream();
+      setError(message);
+      onAbortRef.current?.();
+    },
+    [releaseWhisperStream, stopNativeRecognizer, stopWebRecognizer],
+  );
 
   const stopWhisperRecorder = useCallback(
     async (
@@ -282,29 +312,32 @@ export function useVoiceDictation({
     [releaseWhisperStream, setText],
   );
 
-  const startWhisperRecorder = useCallback(async () => {
+  const startWhisperRecorder = useCallback(async (sharedStream?: MediaStream | null) => {
     if (!activeRef.current) return;
     if (
-      typeof navigator === "undefined" ||
-      !navigator.mediaDevices?.getUserMedia ||
-      typeof MediaRecorder === "undefined"
+      typeof MediaRecorder === "undefined" ||
+      (!sharedStream &&
+        (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia))
     ) {
-      setError("Microphone audio recording is unavailable here.");
+      failDictation("Microphone audio recording is unavailable here.");
       return;
     }
     const endpoint = loadVoiceWhisperEndpoint();
     const apiKey = loadVoiceWhisperApiKey();
     if (!apiKey && !isLocalWhisperEndpoint(endpoint)) {
-      setError("Add a Whisper API key in Settings → Chat → Voice dictation.");
+      failDictation("Add a Whisper API key in Settings → Chat → Voice dictation.");
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const owned = !sharedStream;
+      const stream =
+        sharedStream ?? (await navigator.mediaDevices.getUserMedia({ audio: true }));
       if (!activeRef.current) {
-        stream.getTracks().forEach((track) => track.stop());
+        if (owned) stream.getTracks().forEach((track) => track.stop());
         return;
       }
       mediaStreamRef.current = stream;
+      whisperOwnsStreamRef.current = owned;
       audioChunksRef.current = [];
       const mimeType =
         typeof MediaRecorder.isTypeSupported === "function" &&
@@ -323,16 +356,16 @@ export function useVoiceDictation({
       recorder.start(250);
     } catch (err) {
       releaseWhisperStream();
-      setError(
+      failDictation(
         err instanceof Error
           ? err.message
           : "Could not start microphone recording.",
       );
     }
-  }, [releaseWhisperStream]);
+  }, [failDictation, releaseWhisperStream]);
 
   const startNativeRecognizer = useCallback(
-    async (lang: string) => {
+    async (lang: string, sharedStream?: MediaStream | null) => {
       if (!isTauri() || !activeRef.current) return;
       stopNativeRecognizer();
       nativeActiveRef.current = true;
@@ -366,9 +399,18 @@ export function useVoiceDictation({
             } else if (payload.type === "error") {
               if (canUseWhisperFallback()) {
                 stopNativeRecognizer();
-                void startWhisperRecorder();
+                void startWhisperRecorder(sharedStream);
               } else {
-                setError(payload.message || "Native speech recognition failed.");
+                failDictation(
+                  payload.message || "Native speech recognition failed.",
+                );
+              }
+            } else if (payload.type === "stopped" && nativeActiveRef.current) {
+              if (canUseWhisperFallback()) {
+                stopNativeRecognizer();
+                void startWhisperRecorder(sharedStream);
+              } else {
+                failDictation("Native speech recognition stopped unexpectedly.");
               }
             }
           },
@@ -382,9 +424,9 @@ export function useVoiceDictation({
       } catch (err) {
         nativeActiveRef.current = false;
         if (canUseWhisperFallback()) {
-          void startWhisperRecorder();
+          void startWhisperRecorder(sharedStream);
         } else {
-          setError(
+          failDictation(
             err instanceof Error
               ? err.message
               : "Could not start speech dictation.",
@@ -392,10 +434,10 @@ export function useVoiceDictation({
         }
       }
     },
-    [setText, startWhisperRecorder, stopNativeRecognizer],
+    [failDictation, setText, startWhisperRecorder, stopNativeRecognizer],
   );
 
-  const start = useCallback(() => {
+  const start = useCallback((sharedStream?: MediaStream | null) => {
     setError(null);
     activeRef.current = true;
     const text = getText();
@@ -422,18 +464,18 @@ export function useVoiceDictation({
         : browserLang;
 
     if (loadVoiceEngine() === "whisper") {
-      void startWhisperRecorder();
+      void startWhisperRecorder(sharedStream);
       return;
     }
 
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
       if (isTauri()) {
-        void startNativeRecognizer(lang);
+        void startNativeRecognizer(lang, sharedStream);
       } else if (canUseWhisperFallback()) {
-        void startWhisperRecorder();
+        void startWhisperRecorder(sharedStream);
       } else {
-        setError("Speech recognition is not supported in this environment.");
+        failDictation("Speech recognition is not supported in this environment.");
       }
       return;
     }
@@ -470,13 +512,13 @@ export function useVoiceDictation({
           isTauri()
         ) {
           stopWebRecognizer(true);
-          void startNativeRecognizer(lang);
+          void startNativeRecognizer(lang, sharedStream);
           return;
         }
         if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-          setError("Microphone permission denied.");
+          failDictation("Microphone permission denied.");
         } else if (event.error !== "aborted" && event.error !== "no-speech") {
-          setError(`Voice input error: ${event.error}`);
+          failDictation(`Voice input error: ${event.error}`);
         }
       };
 
@@ -488,12 +530,12 @@ export function useVoiceDictation({
       rec.start();
     } catch {
       if (isTauri()) {
-        void startNativeRecognizer(lang);
+        void startNativeRecognizer(lang, sharedStream);
       } else {
-        setError("Could not start speech recognition.");
+        failDictation("Could not start speech recognition.");
       }
     }
-  }, [getSelection, getText, setText, startNativeRecognizer, stopWebRecognizer]);
+  }, [failDictation, getSelection, getText, setText, startNativeRecognizer, startWhisperRecorder, stopWebRecognizer]);
 
   const stop = useCallback(
     (reason: VoicePillStopReason) => {

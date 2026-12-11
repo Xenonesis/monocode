@@ -54,6 +54,9 @@ export function OrchestrationSidebarAgents({
   const daemonChildren = daemonPulsesForParent(daemonPulses.nodes, leadId);
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
+  const [daemonDraftByPulse, setDaemonDraftByPulse] = useState<
+    Record<string, string>
+  >({});
   // Rows expand independently, so several agents can be watched side by side.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -369,6 +372,116 @@ export function OrchestrationSidebarAgents({
                     }
                   >
                     Deny
+                  </button>
+                </div>
+              ) : pulse.blockedReason?.kind === "question" ? (
+                <div className="mt-1.5 space-y-1">
+                  <p className="text-[11px] leading-snug text-content/75">
+                    {pulse.blockedReason.prompt}
+                  </p>
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={daemonDraftByPulse[pulse.id] ?? ""}
+                      onChange={(e) => {
+                        const value = e.currentTarget.value;
+                        setDaemonDraftByPulse((prev) => ({
+                          ...prev,
+                          [pulse.id]: value,
+                        }));
+                      }}
+                      placeholder="Reply to question…"
+                      disabled={pending}
+                      className="h-6 min-w-0 flex-1 rounded border border-stroke bg-background px-1.5 text-[11px] text-content outline-none focus:border-accent"
+                    />
+                    <button
+                      type="button"
+                      className={solidAction}
+                      disabled={
+                        pending || !(daemonDraftByPulse[pulse.id] ?? "").trim()
+                      }
+                      onClick={() => {
+                        const reply = (daemonDraftByPulse[pulse.id] ?? "").trim();
+                        if (!reply) return;
+                        const reqId =
+                          pulse.blockedReason?.kind === "question"
+                            ? pulse.blockedReason.request_id
+                            : undefined;
+                        void perform(async () => {
+                          await daemonPulsesStore.answer(pulse.id, reqId, [
+                            [reply],
+                          ]);
+                          setDaemonDraftByPulse((prev) => ({
+                            ...prev,
+                            [pulse.id]: "",
+                          }));
+                        });
+                      }}
+                    >
+                      Answer
+                    </button>
+                    <button
+                      type="button"
+                      className={action}
+                      disabled={pending}
+                      onClick={() =>
+                        void perform(async () => {
+                          await daemonPulsesStore.stop(pulse.id);
+                        })
+                      }
+                    >
+                      Stop
+                    </button>
+                  </div>
+                </div>
+              ) : pulse.blockedReason?.kind === "loop_detected" ||
+                pulse.blockedReason?.kind === "budget_exceeded" ? (
+                <div className="mt-1.5 flex items-center gap-1">
+                  <input
+                    type="text"
+                    value={daemonDraftByPulse[pulse.id] ?? ""}
+                    onChange={(e) => {
+                      const value = e.currentTarget.value;
+                      setDaemonDraftByPulse((prev) => ({
+                        ...prev,
+                        [pulse.id]: value,
+                      }));
+                    }}
+                    placeholder="Send guidance to resume…"
+                    disabled={pending}
+                    className="h-6 min-w-0 flex-1 rounded border border-stroke bg-background px-1.5 text-[11px] text-content outline-none focus:border-accent"
+                  />
+                  <button
+                    type="button"
+                    className={solidAction}
+                    disabled={
+                      pending || !(daemonDraftByPulse[pulse.id] ?? "").trim()
+                    }
+                    onClick={() => {
+                      const guidance = (daemonDraftByPulse[pulse.id] ?? "").trim();
+                      if (!guidance) return;
+                      void perform(async () => {
+                        await daemonPulsesStore.steer(pulse.id, guidance);
+                        setDaemonDraftByPulse((prev) => ({
+                          ...prev,
+                          [pulse.id]: "",
+                        }));
+                      });
+                    }}
+                  >
+                    Steer
+                  </button>
+                  <button
+                    type="button"
+                    className={action}
+                    disabled={pending}
+                    onClick={() =>
+                      void perform(async () => {
+                        await daemonPulsesStore.stop(pulse.id);
+                      })
+                    }
+                  >
+                    Stop
                   </button>
                 </div>
               ) : pulse.status === "working" || pulse.status === "blocked" ? (

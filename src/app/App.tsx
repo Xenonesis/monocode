@@ -1,6 +1,14 @@
 import { recoverMobileUsage } from "../features/mobile/model/mobileUsageLimit";
 import { sessionConversationPage } from "../features/agent-app/model/sessionConversation";
 import { useMobileWorkspace } from "../features/mobile/hooks/useMobileWorkspace";
+import {
+  handleMobileMonoCreate,
+  handleMobileMonoDocument,
+  handleMobileMonoFile,
+  handleMobileMonoProfile,
+  handleMobileMonoSaveFile,
+  handleMobileMonoUpdate,
+} from "../features/mobile/model/mobileMono";
 import { hasMobileAttachments, mobileAttachments } from "../features/mobile/model/mobileAttachments";
 import {
   applyMobileChoice,
@@ -187,7 +195,10 @@ import {
   type BoardCard,
   type BoardLiveSessionInfo,
 } from "../features/inbox/model/kanbanBoard";
-import { hasPendingApproval } from "../features/sessions/model/session";
+import {
+  harnessSupportsAttachments,
+  hasPendingApproval,
+} from "../features/sessions/model/session";
 import {
   deriveRaceEntryStatus,
   planWinnerSelection,
@@ -242,6 +253,8 @@ import {
 import { resolveZoomKeybinding } from "../features/settings/model/zoomKeybinding";
 import { resolveAppShortcut } from "../features/settings/model/appShortcuts";
 import {
+  getUpdaterSnapshot,
+  readAppVersion,
   registerBeforeUpdateInstall,
   runUpdateFlow,
   startUpdaterMonitor,
@@ -3113,6 +3126,22 @@ function Workspace({
     [updateNotice],
   );
 
+  const onOpenWhatsNewFromMenu = useCallback(() => {
+    const snapshotVersion = getUpdaterSnapshot().currentVersion;
+    if (snapshotVersion && snapshotVersion !== "…") {
+      onOpenWhatsNew(snapshotVersion);
+      return;
+    }
+    void readAppVersion().then((version) => {
+      if (version && version !== "…" && version !== "0.0.0") {
+        onOpenWhatsNew(version);
+        return;
+      }
+      const latest = releaseHistorySince(DEFAULT_CHANGELOG_FLOOR)[0]?.version;
+      if (latest) onOpenWhatsNew(latest);
+    });
+  }, [onOpenWhatsNew]);
+
   const createWorkspaceTab = useCallback(
     (cwd: string, focus?: WorktreeFocus) => {
       const session = {
@@ -3654,6 +3683,38 @@ function Workspace({
 
     void confirmCloseTerminals(closingFiles).then((ok) => ok && finishClose());
   }, []);
+
+  const onUpdateAppPreviewUrl = useCallback(
+    (previewId: string, url: string) => {
+      setTabs((prev) =>
+        prev.map((tab) => {
+          let changed = false;
+          const editorPanes = tab.editorPanes.map((pane) => {
+            let paneChanged = false;
+            const files = pane.files.map((file) => {
+              if (!file.appPreview || file.appPreview.id !== previewId) {
+                return file;
+              }
+              if (file.appPreview.url === url) return file;
+              paneChanged = true;
+              return {
+                ...file,
+                appPreview: {
+                  ...file.appPreview,
+                  url,
+                },
+              };
+            });
+            if (!paneChanged) return pane;
+            changed = true;
+            return { ...pane, files };
+          });
+          return changed ? { ...tab, editorPanes } : tab;
+        }),
+      );
+    },
+    [],
+  );
 
   const onTerminalMetaChange = useCallback(
     (fileId: string, patch: TerminalMetaPatch) => {
@@ -9463,23 +9524,90 @@ function Workspace({
       if (method === "pulses.list") {
         return daemonPulsesStore.snapshot();
       }
+      if (method === "pulses.get") {
+        return daemonPulsesStore.get(String(params.pulseId ?? ""));
+      }
       if (method === "pulses.respond") {
+        const rawDecision =
+          typeof params.decision === "string"
+            ? params.decision
+            : typeof params.response === "string"
+              ? params.response.trim().toLowerCase()
+              : "";
+        const decision =
+          rawDecision === "allow" || rawDecision === "yes" || rawDecision === "approve"
+            ? "allow"
+            : rawDecision === "session"
+              ? "session"
+              : "deny";
         return daemonPulsesStore.respondApproval(
           String(params.pulseId ?? ""),
           typeof params.requestId === "string" ? params.requestId : undefined,
-          params.decision === "allow" || params.decision === "session"
-            ? params.decision
-            : "deny",
+          decision,
+        );
+      }
+      if (method === "pulses.answer") {
+        const rawAnswers = Array.isArray(params.answers)
+          ? (params.answers as string[][])
+          : [[String(params.text ?? params.response ?? "")]];
+        return daemonPulsesStore.answer(
+          String(params.pulseId ?? ""),
+          typeof params.requestId === "string" ? params.requestId : undefined,
+          rawAnswers,
         );
       }
       if (method === "pulses.steer") {
         return daemonPulsesStore.steer(
           String(params.pulseId ?? ""),
-          String(params.text ?? ""),
+          String(params.text ?? params.message ?? ""),
         );
       }
       if (method === "pulses.stop") {
         return daemonPulsesStore.stop(String(params.pulseId ?? ""));
+      }
+      if (method === "mono.create") {
+        return handleMobileMonoCreate();
+      }
+      if (method === "mono.document") {
+        return handleMobileMonoDocument(params);
+      }
+      if (method === "mono.profile") {
+        return handleMobileMonoProfile(String(params.monoId ?? ""), sessionsRef.current);
+      }
+      if (method === "mono.update") {
+        return handleMobileMonoUpdate(params);
+      }
+      if (method === "mono.file") {
+        return handleMobileMonoFile(params);
+      }
+      if (method === "mono.saveFile") {
+        return handleMobileMonoSaveFile(params);
+      }
+      if (method === "mono.reset") {
+        const monoTarget = findMono(String(params.monoId ?? ""));
+        if (!monoTarget) throw new Error("Mono is no longer available");
+        if (monoTarget.sessionId) {
+          await onResetMono(monoTarget.sessionId);
+        }
+        return { monoId: monoTarget.id };
+      }
+      if (method === "mono.delete") {
+        const monoId = String(params.monoId ?? "");
+        const monoTarget = findMono(monoId);
+        if (!monoTarget) throw new Error("Mono is no longer available");
+        if (monoTarget.sessionId) {
+          if (monoViewIdRef.current === monoTarget.sessionId) closeMonoView();
+          const hasSaved =
+            sessionsRef.current.some((s) => s.id === monoTarget.sessionId) ||
+            history.some((e) => e.id === monoTarget.sessionId);
+          if (hasSaved) {
+            const removed = await onRemoveHistorySession(monoTarget.sessionId, "delete", true, "cli");
+            if (!removed) throw new Error("Mono could not be deleted right now");
+          }
+        }
+        removeMono(monoId);
+        if (lastMonoIdRef.current === monoId) lastMonoIdRef.current = undefined;
+        return { monoId };
       }
       const text = typeof params.text === "string" ? params.text.trim() : "";
       if (
@@ -10384,6 +10512,7 @@ function Workspace({
       sourceId: string,
       prompt: string,
       targets: RaceCandidateTarget[],
+      attachments: Attachment[] = [],
     ) => {
       const source = sessionsRef.current.find((s) => s.id === sourceId);
       if (!source || targets.length < 2) return;
@@ -10417,7 +10546,10 @@ function Workspace({
               resolveModel(target.harness, target.model),
               target.modelSettings ?? {},
             ),
-            title: formatSessionTitle(target.harness, `Race · ${prompt.slice(0, 32)}`),
+            title: formatSessionTitle(
+              target.harness,
+              `Race · ${(prompt || attachments[0]?.name || "Attachment").slice(0, 32)}`,
+            ),
           };
           const entry: RaceEntry = {
             sessionId: session.id,
@@ -10433,7 +10565,9 @@ function Workspace({
       );
 
       const newSessions = prepared.map((p) => p.session);
-      setSessions((prev) => [...prev, ...newSessions]);
+      const nextSessions = [...sessionsRef.current, ...newSessions];
+      sessionsRef.current = nextSessions;
+      setSessions(nextSessions);
 
       const tab = tabsRef.current.find((t) =>
         leafIds(t.layout).includes(sourceId),
@@ -10477,7 +10611,12 @@ function Workspace({
 
       for (const { session, entry } of prepared) {
         if (entry.status !== "error") {
-          onSubmit(session.id, prompt, []);
+          const accepted = harnessSupportsAttachments(session.harness)
+            ? attachments
+            : [];
+          if (prompt.trim() || accepted.length > 0) {
+            onSubmit(session.id, prompt, accepted);
+          }
         }
       }
     },
@@ -13853,7 +13992,10 @@ function Workspace({
           run("toggle_sidebar", a.onToggleSidebar);
         else if (shortcut === "App: Toggle Session Sidebar")
           run("toggle_session_sidebar", a.onToggleSessionSidebar);
-        else if (shortcut === "App: Toggle Mono")
+        else if (
+          shortcut === "App: Toggle Pulse" ||
+          shortcut === "App: Toggle Mono"
+        )
           run("toggle_mono", a.onToggleMono);
         else if (shortcut === "App: Go to File")
           run("go_to_file", a.onGoToFile);
@@ -14992,6 +15134,8 @@ function Workspace({
                         onSearch={onOpenSearch}
                         onOpenInbox={onOpenInbox}
                         onOpenNotes={notesEnabled ? onOpenNotes : undefined}
+                        onOpenSettings={() => openSettings()}
+                        onOpenWhatsNew={onOpenWhatsNewFromMenu}
                         onZoomIn={() => {
                           const next = saveUiScale(
                             zoomInUiScale(loadUiScale()),
@@ -15147,6 +15291,9 @@ function Workspace({
                                         onDetachPane={onDetachPane}
                                         onTerminalMetaChange={
                                           onTerminalMetaChange
+                                        }
+                                        onUpdateAppPreviewUrl={
+                                          onUpdateAppPreviewUrl
                                         }
                                       />
                                     </div>

@@ -45,7 +45,7 @@ const BENTO_CARDS = [
     title: "Zero-Knowledge E2EE Relay",
     badge: "AES-256-GCM",
     description:
-      "Pair your web companion to your desktop daemon through a self-hostable WebSocket relay: both sides derive the session key from the pairing secret with HKDF-SHA256 and encrypt with AES-256-GCM. The mobile companion instead pairs directly with the desktop over QUIC/mTLS (invite-only iPhone beta).",
+      "Pair your Android APK, browser Web Companion, or iPhone beta to your desktop daemon through direct QUIC/mTLS or a self-hostable WebSocket relay: both sides derive the session key from the pairing secret with HKDF-SHA256 and encrypt with AES-256-GCM.",
     Icon: Lock,
     span: "lg:col-span-2",
     snippet: "monocode-daemon relay --bind 127.0.0.1:8787",

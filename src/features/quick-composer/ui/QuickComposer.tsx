@@ -192,6 +192,7 @@ export function QuickComposer({ onShown }: { onShown: () => void }) {
       }
       setPrompt(nextText);
     },
+    onAbort: () => voicePillRef.current?.stop(),
   });
 
   const focusPrompt = useCallback(() => {
@@ -778,9 +779,9 @@ export function QuickComposer({ onShown }: { onShown: () => void }) {
                   setMicModalMode("prompt");
                   return false;
                 }}
-                onStart={() => {
+                onStart={({ stream }) => {
                   voice.clearError();
-                  voice.start();
+                  voice.start(stream);
                 }}
                 onStop={({ reason }) => {
                   voice.stop(reason);

@@ -1,6 +1,7 @@
 import * as Haptics from "expo-haptics";
 import { createElement, useEffect, useRef, useState } from "react";
 import { ActionSheetIOS, Alert, Platform } from "react-native";
+import { showAlert } from "@/ui/alert";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 
 import type { SessionSummary } from "@/features/workspace/types";
@@ -12,7 +13,7 @@ import { SessionActionDialogs } from "./SessionActionDialogs";
 export const REMOVE_MS = 240;
 
 const failed = (title: string) => (reason: unknown) =>
-  Alert.alert(title, reason instanceof Error ? reason.message : String(reason));
+  showAlert(title, reason instanceof Error ? reason.message : String(reason));
 
 /**
  * What the desktop sidebar's menu does for a session, from a swipe or a long

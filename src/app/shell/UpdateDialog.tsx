@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import QRCode from "qrcode";
 import { AgentMarkdown } from "../../features/sessions/ui/AgentMarkdown";
 import { Modal } from "../../shared/ui/Modal";
@@ -351,15 +352,14 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
                 )}
                 {copiedUrl ? "Copied" : "Copy link"}
               </button>
-              <a
-                href={snapshot.android!.url}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                onClick={() => void openUrl(snapshot.android!.url).catch(() => undefined)}
                 className="inline-flex items-center justify-center gap-1 rounded-lg border border-content/12 bg-content/5 px-2.5 py-1.5 text-[11px] font-medium text-content/80 hover:bg-content/10"
               >
                 <ExternalLink className="size-3" aria-hidden />
                 Open
-              </a>
+              </button>
             </div>
           </aside>
         ) : null}

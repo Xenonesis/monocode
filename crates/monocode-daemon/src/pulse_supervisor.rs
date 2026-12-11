@@ -333,6 +333,9 @@ impl PulseSupervisor {
                 effort,
                 runtime_mode,
                 initial_prompt,
+                None,
+                0,
+                0,
                 record_port,
                 max_turns,
                 max_tokens,
@@ -491,9 +494,14 @@ impl PulseSupervisor {
             .conn
             .lock()
             .map_err(|_| "Daemon store is locked".to_string())?;
-        let current = get_pulse_node(&conn, pulse_id)?
+        let mut current = get_pulse_node(&conn, pulse_id)?
             .ok_or_else(|| format!("Pulse '{pulse_id}' not found"))?;
-        if !sent_live && current.status != PulseStatus::Idle {
+        let can_resume_blocked = current.status == PulseStatus::Blocked
+            && matches!(
+                current.blocked_reason,
+                Some(BlockedReason::LoopDetected { .. } | BlockedReason::BudgetExceeded { .. })
+            );
+        if !sent_live && current.status != PulseStatus::Idle && !can_resume_blocked {
             return Err(format!("Pulse '{pulse_id}' is not active or resumable"));
         }
         let msg_id = format!("msg-{}", Uuid::new_v4().simple());
@@ -510,6 +518,80 @@ impl PulseSupervisor {
                 payload: &payload,
             },
         );
+        if !sent_live {
+            let kind = Kind::parse(&current.harness).ok_or_else(|| {
+                format!("Unsupported pulse harness '{}' for resume", current.harness)
+            })?;
+            let bumped_turns = current.max_turns.max(current.turns_used.saturating_add(8));
+            let bumped_tokens = current
+                .max_tokens
+                .max(current.tokens_used.saturating_add(100_000));
+            current = update_pulse_node(
+                &conn,
+                pulse_id,
+                PulseNodeUpdate {
+                    status: Some(PulseStatus::Working),
+                    blocked_reason: Some(None),
+                    ..Default::default()
+                },
+            )?;
+            let exec_cwd = current
+                .worktree_cwd
+                .clone()
+                .unwrap_or_else(|| current.cwd.clone());
+            let record_model = current.model.clone();
+            let record_port = current.leased_port;
+            let turns_used = current.turns_used;
+            let tokens_used = current.tokens_used;
+            let provider_session_id = current.provider_session_id.clone();
+            let timeout_secs = current.timeout_secs;
+            let isolate_credentials = current.isolate_credentials;
+            let cancel = Arc::new(AtomicBool::new(false));
+            let (follow_up_tx, follow_up_rx) = tokio_mpsc::unbounded_channel();
+            {
+                let mut guard = state
+                    .pulses
+                    .active
+                    .lock()
+                    .map_err(|_| "Pulse supervisor lock poisoned".to_string())?;
+                guard.insert(
+                    pulse_id.to_string(),
+                    ActivePulseHandle {
+                        cancel: Arc::clone(&cancel),
+                        controls: None,
+                        pending_request_id: None,
+                        follow_up_tx,
+                    },
+                );
+            }
+            Self::emit_status(&state.events, &current);
+            let daemon_state = Arc::clone(state);
+            let pulse_id_owned = pulse_id.to_string();
+            let steer_prompt = trimmed.to_string();
+            tokio::spawn(async move {
+                run_pulse_loop(
+                    daemon_state,
+                    pulse_id_owned,
+                    kind,
+                    exec_cwd,
+                    record_model,
+                    None,
+                    None,
+                    steer_prompt,
+                    provider_session_id,
+                    turns_used,
+                    tokens_used,
+                    record_port,
+                    bumped_turns,
+                    bumped_tokens,
+                    timeout_secs,
+                    isolate_credentials,
+                    cancel,
+                    follow_up_rx,
+                )
+                .await;
+            });
+        }
         Ok(current)
     }
 
@@ -854,6 +936,9 @@ async fn run_pulse_loop(
     effort: Option<String>,
     runtime_mode: Option<String>,
     initial_prompt: String,
+    initial_provider_session_id: Option<String>,
+    initial_turns_used: u32,
+    initial_tokens_used: u64,
     leased_port: Option<u16>,
     max_turns: u32,
     max_tokens: u64,
@@ -863,9 +948,9 @@ async fn run_pulse_loop(
     mut follow_up_rx: tokio_mpsc::UnboundedReceiver<String>,
 ) {
     let mut prompt = initial_prompt;
-    let mut turns_used: u32 = 0;
-    let mut tokens_used: u64 = 0;
-    let mut provider_session_id: Option<String> = None;
+    let mut turns_used: u32 = initial_turns_used;
+    let mut tokens_used: u64 = initial_tokens_used;
+    let mut provider_session_id: Option<String> = initial_provider_session_id;
     let started = std::time::Instant::now();
 
     loop {

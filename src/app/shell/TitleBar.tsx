@@ -16,6 +16,7 @@ import {
   X,
   Zap,
 } from "../../shared/ui/icons";
+import { requestOpenUpdateDialog, useUpdaterSnapshot } from "../model/updater";
 import {
   memo,
   useCallback,
@@ -1076,7 +1077,20 @@ function TitleBarComponent({
   const changesDot = rightPanelDot && !rightPanelOff;
   const showAttentionPill =
     Boolean(onOpenAttentionQueue) && attentionCount > 0;
+  const updater = useUpdaterSnapshot();
+  const hasPendingUpdate =
+    updater.phase === "available" ||
+    updater.phase === "downloading" ||
+    updater.phase === "ready";
+  const updateLabel =
+    updater.phase === "downloading"
+      ? `Downloading PulseCode ${updater.availableVersion ?? "update"}...`
+      : updater.phase === "ready"
+        ? `PulseCode ${updater.availableVersion ?? "update"} ready — Click to install`
+        : `PulseCode ${updater.availableVersion ?? "update"} available — Click to view`;
+
   const trailingControls =
+    hasPendingUpdate ||
     showAttentionPill ||
     Boolean(onOpenPreview) ||
     showTrailingActions ||
@@ -1137,6 +1151,26 @@ function TitleBarComponent({
             onOpenSettings={onOpenMonoSettings}
             className="px-3"
           />
+        ) : null}
+        {hasPendingUpdate ? (
+          <div className="flex items-center px-1">
+            <IconButton label={updateLabel} onClick={requestOpenUpdateDialog}>
+              <svg
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.75}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className={`size-3.5 text-sky-400 ${updater.phase === "downloading" ? "animate-pulse" : ""}`}
+                aria-hidden="true"
+              >
+                <path d="M8 2.5v7.5" />
+                <path d="M4.75 7.25 8 10.5l3.25-3.25" />
+                <path d="M3 13.25h10" />
+              </svg>
+            </IconButton>
+          </div>
         ) : null}
         {showTrailingActions ? (
           <div className="flex items-center gap-0.5 px-2">

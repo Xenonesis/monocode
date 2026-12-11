@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams, useNavigationContainerRef } from "expo-router";
 import { Fragment, useState } from "react";
-import { Alert, Linking, StyleSheet, Switch, Text, View } from "react-native";
+import { Linking, StyleSheet, Switch, Text, View } from "react-native";
+import { showAlert } from "@/ui/alert";
 
 import { useConnection } from "@/features/connection/ConnectionProvider";
 import { MONOS_ENABLED } from "@/features/connection/selection";
@@ -63,7 +64,7 @@ export default function SettingsScreen() {
   const connection = useConnection();
   const selected = connection.selection;
   const disconnect = () =>
-    Alert.alert(
+    showAlert(
       "Disconnect desktop?",
       "You can pair again by scanning a new code. Your workspace choices will be remembered.",
       [
@@ -76,7 +77,7 @@ export default function SettingsScreen() {
               .disconnect()
               .then(() => router.replace("/"))
               .catch((reason) =>
-                Alert.alert("Could not disconnect", String(reason)),
+                showAlert("Could not disconnect", String(reason)),
               );
           },
         },

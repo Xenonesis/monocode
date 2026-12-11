@@ -50,13 +50,14 @@ export interface VoicePillProps {
   ariaLabel?: string;
   beforeStart?: () => boolean;
   pillRef?: RefObject<VoicePillHandle | null>;
-  onStart?: (info: { source: VoicePillSource }) => void;
+  onStart?: (info: { source: VoicePillSource; stream?: MediaStream | null }) => void;
   onStop?: (info: { reason: VoicePillStopReason; duration: number }) => void;
   className?: string;
 }
 
 export interface VoicePillHandle {
   start: () => void;
+  stop: () => void;
 }
 
 interface AudioBits {
@@ -125,12 +126,6 @@ const SYLLABLES = [
   [3.4, 0.12, 0.75],
   [3.6, 0.16, 0.9],
 ];
-const MIC_BINS = [
-  [1, 4],
-  [4, 11],
-  [11, 33],
-];
-const MIC_GAIN = 2.2;
 const DT_MAX = 0.05;
 const SLIDE_MIN = 4;
 const WAVE_EVERY = 4;
@@ -149,14 +144,17 @@ const simulatedLevel = (t: number) => {
 };
 
 const micLevel = (analyser: AnalyserNode, buf: Uint8Array<ArrayBuffer>) => {
-  analyser.getByteFrequencyData(buf);
-  let total = 0;
-  for (const [lo, hi] of MIC_BINS) {
-    let s = 0;
-    for (let i = lo; i < hi; i += 1) s += buf[i];
-    total += s / ((hi - lo) * 255);
+  analyser.getByteTimeDomainData(buf);
+  let sumSq = 0;
+  for (let i = 0; i < buf.length; i += 1) {
+    const centered = (buf[i] - 128) / 128;
+    sumSq += centered * centered;
   }
-  return (total / MIC_BINS.length) * MIC_GAIN;
+  const rms = Math.sqrt(sumSq / buf.length);
+  // Noise gate + perceptual curve so room noise stays near floor while speech bounces dynamically
+  const gated = Math.max(0, rms - 0.012);
+  if (gated === 0) return 0;
+  return Math.min(1, Math.pow(gated * 4.5, 0.7));
 };
 
 const drawWave = (
@@ -339,7 +337,7 @@ export function VoicePill({
     s.raf = s.listening ? requestAnimationFrame(frame) : 0;
   };
 
-  const end = (reason: VoicePillStopReason) => {
+  const end = (reason: VoicePillStopReason, notify = true) => {
     const s = st.current;
     const c = cfg.current;
     if (!s.listening) return;
@@ -347,7 +345,9 @@ export function VoicePill({
     closeMic(s);
     setListening(false);
     setInput(reason === "key" || reason === "escape" ? "key" : "pointer");
-    c.onStop?.({ reason, duration: Math.round(performance.now() - s.startedAt) });
+    if (notify) {
+      c.onStop?.({ reason, duration: Math.round(performance.now() - s.startedAt) });
+    }
   };
 
   const begin = (kind: "pointer" | "key") => {
@@ -367,12 +367,24 @@ export function VoicePill({
     setListening(true);
     setInput(kind);
     if (!s.raf) s.raf = requestAnimationFrame(frame);
-    c.onStart?.({ source: c.reactive });
-    if (c.reactive === "mic") openMic(s).catch(() => end("mic-denied"));
+    if (c.reactive === "mic") {
+      openMic(s)
+        .then(() => {
+          if (!s.listening) return;
+          cfg.current.onStart?.({
+            source: "mic",
+            ...(s.audio?.stream ? { stream: s.audio.stream } : {}),
+          });
+        })
+        .catch(() => end("mic-denied"));
+    } else {
+      c.onStart?.({ source: c.reactive });
+    }
   };
 
   useImperativeHandle(pillRef, () => ({
     start: () => begin("pointer"),
+    stop: () => end("disabled", false),
   }));
 
   const settleSlide = () => {

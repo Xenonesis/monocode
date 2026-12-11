@@ -419,7 +419,7 @@ export function ProjectScreen({
         options={
           sessionId
             ? // A session's title is on the left, beside the back button.
-              Platform.OS === "android"
+              Platform.OS !== "ios"
               ? {
                   ...androidBackHeader(sessionTitle),
                   headerTitleAlign: "left",
@@ -428,7 +428,7 @@ export function ProjectScreen({
               : { headerTitle: "", headerBackVisible: !sheet }
             : {
                 headerTitle: () => <ProjectSwitch pages={pages} />,
-                ...(Platform.OS === "android"
+                ...(Platform.OS !== "ios"
                   ? {
                       headerTitleAlign: "center" as const,
                       headerLeft: () => headerSurface(menuButton),
@@ -440,20 +440,20 @@ export function ProjectScreen({
         }
       />
       {sessionId ? (
-        Platform.OS === "android" ? null : (
+        Platform.OS !== "ios" ? null : (
           sessionTitle
         )
-      ) : Platform.OS === "android" ? null : (
+      ) : Platform.OS !== "ios" ? null : (
         <Stack.Toolbar placement="left">
           {/* The drawer's menu button in the bar's glass. */}
           <Stack.Toolbar.View>{menuButton}</Stack.Toolbar.View>
         </Stack.Toolbar>
       )}
       {sessionId ? (
-        Platform.OS === "android" ? null : (
+        Platform.OS !== "ios" ? null : (
           sessionToolbar
         )
-      ) : Platform.OS === "android" ? null : (
+      ) : Platform.OS !== "ios" ? null : (
         <Stack.Toolbar placement="right">
           {/* The app's own cog in the bar's glass, as the mascot on the left. */}
           <Stack.Toolbar.View>{settingsButton}</Stack.Toolbar.View>
@@ -598,7 +598,7 @@ function ProjectHeaderButton({ label, onPress, children }: {
   onPress: () => void;
   children: ReactNode;
 }) {
-  if (Platform.OS === "android")
+  if (Platform.OS !== "ios")
     return (
       <LiquidView
         accessibilityLabel={label}

@@ -40,6 +40,7 @@ enum DaemonBackend {
     Child(Child),
     InProcess {
         daemon: RunningDaemon,
+        web_server: Option<monocode_daemon::companion_router::CompanionWebHandle>,
         data_dir: PathBuf,
     },
 }
@@ -143,6 +144,30 @@ fn sibling_daemon_binary() -> Option<PathBuf> {
     candidate.is_file().then_some(candidate)
 }
 
+fn resolve_companion_dist() -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("companion-dist"));
+            candidates.push(dir.join("resources").join("companion-dist"));
+            if let Some(contents) = dir.parent() {
+                candidates.push(contents.join("Resources").join("companion-dist"));
+            }
+        }
+    }
+    if let Some(manifest_dir) = option_env!("CARGO_MANIFEST_DIR") {
+        candidates.push(
+            Path::new(manifest_dir)
+                .parent()
+                .map(|p| p.join("mobile").join("dist"))
+                .unwrap_or_else(|| PathBuf::from(manifest_dir)),
+        );
+    }
+    candidates
+        .into_iter()
+        .find(|dir| dir.join("index.html").is_file())
+}
+
 fn spawn_external_daemon(
     bin: &Path,
     data_dir: &Path,
@@ -157,6 +182,12 @@ fn spawn_external_daemon(
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .stdin(Stdio::null());
+    if let Some(dist) = resolve_companion_dist() {
+        cmd.arg("--companion-dist")
+            .arg(dist)
+            .arg("--web-bind")
+            .arg("0.0.0.0:0");
+    }
     if service_mode {
         cmd.arg("--service");
     } else {
@@ -214,16 +245,36 @@ fn spawn_external_daemon(
 fn start_in_process_daemon(
     data_dir: &Path,
     service_mode: bool,
-) -> Result<(RunningDaemon, DaemonStatus), String> {
+) -> Result<
+    (
+        RunningDaemon,
+        Option<monocode_daemon::companion_router::CompanionWebHandle>,
+        DaemonStatus,
+    ),
+    String,
+> {
     let token = uuid::Uuid::new_v4().to_string();
+    let companion_dist = resolve_companion_dist();
     let config = DaemonConfig {
         data_dir: data_dir.to_path_buf(),
         auth_token: token.clone(),
         gui_pid: None,
         service_mode,
+        companion_dist: companion_dist.clone(),
+        web_bind: "0.0.0.0:0".to_string(),
         ..Default::default()
     };
     let state = Arc::new(DaemonState::open(config)?);
+    let web_server = companion_dist.and_then(|dist| {
+        tauri::async_runtime::block_on(
+            monocode_daemon::companion_router::start_companion_http_server(
+                dist,
+                "0.0.0.0:0",
+                Arc::clone(&state.companion),
+            ),
+        )
+        .ok()
+    });
     let running = tauri::async_runtime::block_on(start_daemon(state))?;
     let ws_url = running.ws_url();
     let pid = std::process::id();
@@ -239,6 +290,7 @@ fn start_in_process_daemon(
     );
     Ok((
         running,
+        web_server,
         DaemonStatus {
             connected: true,
             ws_url: Some(ws_url),
@@ -271,10 +323,11 @@ fn launch_for_dir(
         let (child, status) = spawn_external_daemon(&bin, data_dir, service_mode)?;
         return Ok((DaemonBackend::Child(child), status));
     }
-    let (daemon, status) = start_in_process_daemon(data_dir, service_mode)?;
+    let (daemon, web_server, status) = start_in_process_daemon(data_dir, service_mode)?;
     Ok((
         DaemonBackend::InProcess {
             daemon,
+            web_server,
             data_dir: data_dir.to_path_buf(),
         },
         status,
@@ -290,6 +343,18 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
     guard.data_dir = Some(data_dir);
     guard.backend = backend;
     guard.status = status;
+    Ok(())
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn ensure_running(app: &AppHandle) -> Result<(), String> {
+    let connected = app
+        .try_state::<DaemonHost>()
+        .and_then(|host| host.inner.lock().ok().map(|g| g.status.connected))
+        .unwrap_or(false);
+    if !connected {
+        init(app)?;
+    }
     Ok(())
 }
 
@@ -317,8 +382,15 @@ pub fn shutdown(app: &AppHandle) {
                 remove_daemon_lock(dir);
             }
         }
-        DaemonBackend::InProcess { daemon, data_dir } => {
+        DaemonBackend::InProcess {
+            daemon,
+            web_server,
+            data_dir,
+        } => {
             remove_daemon_lock(&data_dir);
+            if let Some(web) = web_server {
+                tauri::async_runtime::block_on(web.shutdown());
+            }
             tauri::async_runtime::block_on(daemon.shutdown());
         }
     }
@@ -368,8 +440,15 @@ pub fn daemon_stop(host: State<'_, DaemonHost>) -> Result<(), String> {
                 remove_daemon_lock(dir);
             }
         }
-        DaemonBackend::InProcess { daemon, data_dir } => {
+        DaemonBackend::InProcess {
+            daemon,
+            web_server,
+            data_dir,
+        } => {
             remove_daemon_lock(&data_dir);
+            if let Some(web) = web_server {
+                tauri::async_runtime::block_on(web.shutdown());
+            }
             tauri::async_runtime::block_on(daemon.shutdown());
         }
     }

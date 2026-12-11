@@ -15,7 +15,7 @@ import {
   subscribeKeybindings,
 } from "../../features/settings/model/settings";
 
-type MenuKey = "file" | "view" | "terminal";
+type MenuKey = "file" | "view" | "terminal" | "help";
 
 type Props = {
   onNew: () => void;
@@ -33,6 +33,8 @@ type Props = {
   onSearch?: () => void;
   onOpenInbox?: () => void;
   onOpenNotes?: () => void;
+  onOpenSettings?: () => void;
+  onOpenWhatsNew?: () => void;
   onZoomIn?: () => void;
   onZoomOut?: () => void;
   onZoomReset?: () => void;
@@ -54,6 +56,8 @@ export function MenuBar({
   onSearch,
   onOpenInbox,
   onOpenNotes,
+  onOpenSettings,
+  onOpenWhatsNew,
   onZoomIn,
   onZoomOut,
   onZoomReset,
@@ -162,6 +166,12 @@ export function MenuBar({
         case "open_notes":
           onOpenNotes?.();
           break;
+        case "open_settings":
+          onOpenSettings?.();
+          break;
+        case "open_whats_new":
+          onOpenWhatsNew?.();
+          break;
         case "go_to_file":
           onGoToFile?.();
           break;
@@ -223,6 +233,8 @@ export function MenuBar({
       onSearch,
       onOpenInbox,
       onOpenNotes,
+      onOpenSettings,
+      onOpenWhatsNew,
       onShowSourceControl,
       onToggleSidebar,
       onToggleSessionSidebar,
@@ -306,6 +318,16 @@ export function MenuBar({
             shortcut: shortcut("Tab: Close All", `${MOD}${SHIFT}W`),
           },
           { kind: "sep" },
+          ...(onOpenSettings
+            ? [
+                {
+                  kind: "item" as const,
+                  id: "open_settings",
+                  label: "Settings…",
+                  shortcut: shortcut("App: Settings", `${MOD},`),
+                },
+              ]
+            : []),
           {
             kind: "item",
             id: "check_for_updates",
@@ -381,6 +403,23 @@ export function MenuBar({
             shortcut: shortcut("Terminal: Toggle Dock", `${MOD}J`),
           },
         ];
+      case "help":
+        return [
+          ...(onOpenWhatsNew
+            ? [
+                {
+                  kind: "item" as const,
+                  id: "open_whats_new",
+                  label: "What's New…",
+                },
+              ]
+            : []),
+          {
+            kind: "item",
+            id: "check_for_updates",
+            label: "Check for Updates…",
+          },
+        ];
     }
   };
 
@@ -392,6 +431,7 @@ export function MenuBar({
     { key: "file", label: "File" },
     { key: "view", label: "View" },
     { key: "terminal", label: "Terminal" },
+    { key: "help", label: "Help" },
   ];
 
   return (

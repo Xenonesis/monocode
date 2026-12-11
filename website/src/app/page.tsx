@@ -13,9 +13,9 @@ const SUPPORTED_AGENTS = PROVIDER_LABELS;
 const ARCH_SPECS = [
   {
     label: "Daemon RPC Surface",
-    value: "39 JSON-RPC Methods",
+    value: "81 JSON-RPC Methods",
     detail:
-      "system, kv, board, worktreeHooks, sessions, notes, paths, fs, pty, relay, orchestrator",
+      "system, kv, board, worktreeHooks, worktrees, sessions, notes, paths, fs, pty, relay, orchestrator, pulses, preview, companion",
   },
   {
     label: "Relay Encryption",
@@ -219,9 +219,9 @@ export default function HomePage() {
             <Link href="/changelog" className="transition-colors hover:text-[var(--color-foreground)]">
               Changelog
             </Link>
-            <Link href={`mailto:${SUPPORT_EMAIL}`} className="transition-colors hover:text-[var(--color-foreground)]">
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="transition-colors hover:text-[var(--color-foreground)]">
               Support
-            </Link>
+            </a>
           </div>
         </div>
       </footer>

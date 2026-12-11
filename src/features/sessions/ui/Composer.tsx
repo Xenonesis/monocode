@@ -297,7 +297,11 @@ type Props = {
     attachments: Attachment[],
     options?: ComposerTurnOptions,
   ) => boolean | void;
-  onStartRace?: (prompt: string, targets: RaceCandidateTarget[]) => void;
+  onStartRace?: (
+    prompt: string,
+    targets: RaceCandidateTarget[],
+    attachments?: Attachment[],
+  ) => void;
   /** `draft` opens the side question with the text unsent, for a typed `/btw `. */
   onBtwCommand?: (
     text: string,
@@ -592,6 +596,7 @@ export function Composer({
       onDraftChange?.(nextText);
       syncHasValue(nextText, attachmentsRef.current);
     },
+    onAbort: () => voicePillRef.current?.stop(),
   });
   const [runnerLive, setRunnerLive] = useState(
     () => busy && loadComposerRunner(),
@@ -1565,7 +1570,7 @@ export function Composer({
     // orchestration is paused). Keep the user's text, files and selected mode
     // intact so resolving the blocker never destroys their work.
     if (accepted === false) {
-      restoreDraft(text, files);
+      restoreDraft(value, files);
       return;
     }
     pasteGenerationRef.current += 1;
@@ -1938,21 +1943,6 @@ export function Composer({
           compactDisabled={busy}
         />
       </div>
-      {micModalMode ? (
-        <MicPermissionModal
-          mode={micModalMode}
-          onAllow={() => {
-            try {
-              localStorage.setItem("pulsecode.voiceMicPermission", "granted");
-            } catch {
-              // ignore storage errors
-            }
-            setMicModalMode(null);
-            queueMicrotask(() => voicePillRef.current?.start());
-          }}
-          onDeny={() => setMicModalMode(null)}
-        />
-      ) : null}
     </div>
   );
   return (
@@ -2613,15 +2603,18 @@ export function Composer({
                   disabled={disabled || busy}
                   onStartRace={(targets) => {
                     const text = (ref.current?.value ?? "").trim();
-                    if (!text) return;
+                    const draftAttachments = attachmentsRef.current;
+                    if (!text && draftAttachments.length === 0) return;
                     if (ref.current) {
                       ref.current.value = "";
                       ref.current.style.height = "auto";
                     }
                     setDraft("");
                     onDraftChange?.("");
-                    syncHasValue("", attachmentsRef.current);
-                    onStartRace(text, targets);
+                    attachmentsRef.current = [];
+                    setAttachments([]);
+                    syncHasValue("", []);
+                    onStartRace(text, targets, draftAttachments);
                   }}
                 />
               ) : null}
@@ -2657,7 +2650,7 @@ export function Composer({
                     setMicModalMode("prompt");
                     return false;
                   }}
-                  onStart={() => voice.start()}
+                  onStart={({ stream }) => voice.start(stream)}
                   onStop={({ reason }) => {
                     voice.stop(reason);
                     if (reason === "mic-denied") {

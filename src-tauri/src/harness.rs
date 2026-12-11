@@ -387,6 +387,39 @@ pub fn harness_resolve_codex() -> Result<CursorBinary, String> {
         })
 }
 
+/// Resolve any configured provider or custom CLI command by provider id or explicit command/path.
+#[tauri::command(async)]
+pub fn harness_resolve_provider(
+    provider: String,
+    command: Option<String>,
+) -> Result<CursorBinary, String> {
+    let provider = provider.trim();
+    if is_custom_provider_id(provider) {
+        let cmd = command
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| "Custom CLI command cannot be empty.".to_string())?;
+        return resolve_custom_binary(cmd).map(|path| CursorBinary {
+            path: path.to_string_lossy().into_owned(),
+        });
+    }
+    if let Some(cmd) = command
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        return resolve_harness_binary_override(provider, cmd).map(|path| CursorBinary {
+            path: path.to_string_lossy().into_owned(),
+        });
+    }
+    resolve_harness_binary_default(provider)
+        .map(|path| CursorBinary {
+            path: path.to_string_lossy().into_owned(),
+        })
+        .ok_or_else(|| format!("{provider} CLI not found on PATH."))
+}
+
 /// Resolve the OpenCode CLI (`opencode`).
 #[tauri::command(async)]
 pub fn harness_resolve_opencode() -> Result<CursorBinary, String> {
@@ -1476,6 +1509,10 @@ pub(crate) fn is_resolved_harness_binary(
     let Some(provider) = binary_provider else {
         return false;
     };
+    if is_custom_provider_id(provider) {
+        let target = binary_path.unwrap_or(command);
+        return resolve_custom_binary(target).is_ok_and(|path| path == Path::new(command));
+    }
     let resolved = match binary_path {
         Some(binary_path) => resolve_harness_binary_override(provider, binary_path),
         None => resolve_harness_binary_default(provider)
@@ -1863,6 +1900,23 @@ fn is_harness_argv_token(part: &str) -> bool {
             | "devin"
             | "agy_acp_server.par"
             | "pi"
+            | "gemini"
+            | "copilot"
+            | "aider"
+            | "goose"
+            | "qwen"
+            | "amp"
+            | "cline"
+            | "kiro-cli"
+            | "kiro"
+            | "roo"
+            | "crush"
+            | "vibe-acp"
+            | "vibe"
+            | "kimi"
+            | "junie"
+            | "auggie"
+            | "qoder"
             | "worker-server"
             | "app-server"
     )
@@ -2089,6 +2143,78 @@ fn resolve_cursor_agent() -> Option<PathBuf> {
     first_binary_matching(candidates, is_cursor_agent)
 }
 
+fn is_custom_provider_id(provider: &str) -> bool {
+    provider == "custom" || provider.starts_with("custom:")
+}
+
+fn simple_provider_binary_names(provider: &str) -> Option<&'static [&'static str]> {
+    match provider {
+        "gemini" => Some(&["gemini"]),
+        "copilot" => Some(&["copilot"]),
+        "aider" => Some(&["aider"]),
+        "goose" => Some(&["goose"]),
+        "qwen" => Some(&["qwen"]),
+        "amp" => Some(&["amp"]),
+        "cline" => Some(&["cline"]),
+        "kiro" => Some(&["kiro-cli", "kiro"]),
+        "roo" => Some(&["roo"]),
+        "crush" => Some(&["crush"]),
+        "vibe" => Some(&["vibe-acp", "vibe"]),
+        "kimi" => Some(&["kimi"]),
+        "junie" => Some(&["junie"]),
+        "auggie" => Some(&["auggie"]),
+        "qoder" => Some(&["qoder"]),
+        _ => None,
+    }
+}
+
+fn resolve_simple_cli(names: &[&str]) -> Option<PathBuf> {
+    let home = dirs_home().map(PathBuf::from);
+    for name in names {
+        if let Some(found) = which_via_login_shell(name) {
+            return Some(found);
+        }
+        let mut candidates: Vec<PathBuf> = Vec::new();
+        if let Some(home) = &home {
+            candidates.push(home.join(".local/bin").join(name));
+            candidates.push(home.join(".bun/bin").join(name));
+            candidates.push(home.join(".npm-global/bin").join(name));
+            candidates.push(home.join(".cargo/bin").join(name));
+            candidates.push(home.join("n/bin").join(name));
+        }
+        #[cfg(target_os = "macos")]
+        candidates.push(PathBuf::from("/opt/homebrew/bin").join(name));
+        candidates.push(PathBuf::from("/usr/local/bin").join(name));
+        candidates.push(PathBuf::from("/usr/bin").join(name));
+        candidates.push(PathBuf::from("/snap/bin").join(name));
+        if let Some(found) = first_binary(candidates) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn resolve_custom_binary(command: &str) -> Result<PathBuf, String> {
+    let trimmed = command.trim();
+    if trimmed.is_empty() {
+        return Err("Custom CLI command cannot be empty.".into());
+    }
+    if trimmed.contains('\0') {
+        return Err("Invalid custom CLI command.".into());
+    }
+    let expanded = expand_home(trimmed);
+    if expanded.is_absolute() {
+        return existing_binary(expanded)
+            .ok_or_else(|| format!("Custom CLI binary is not executable: {trimmed}"));
+    }
+    if trimmed.contains('/') || trimmed.contains('\\') || trimmed.chars().any(char::is_whitespace) {
+        return Err(
+            "Custom CLI command must be an executable name on PATH or an absolute path.".into(),
+        );
+    }
+    resolve_gui_binary(trimmed).ok_or_else(|| format!("Custom CLI `{trimmed}` not found on PATH."))
+}
+
 fn resolve_harness_binary_default(provider: &str) -> Option<PathBuf> {
     match provider {
         "claude" => resolve_claude(),
@@ -2102,7 +2228,7 @@ fn resolve_harness_binary_default(provider: &str) -> Option<PathBuf> {
         "hermes" => resolve_hermes(),
         "antigravity" => resolve_antigravity(),
         "devin" => resolve_devin(),
-        _ => None,
+        _ => simple_provider_binary_names(provider).and_then(resolve_simple_cli),
     }
 }
 
@@ -2133,6 +2259,9 @@ fn configured_binary_fingerprint(path: &Path) -> Option<String> {
 }
 
 fn resolve_harness_binary_override(provider: &str, binary_path: &str) -> Result<PathBuf, String> {
+    if is_custom_provider_id(provider) {
+        return resolve_custom_binary(binary_path);
+    }
     let names: &[&str] = match provider {
         "claude" => &["claude"],
         "codex" => &["codex"],
@@ -2151,13 +2280,13 @@ fn resolve_harness_binary_override(provider: &str, binary_path: &str) -> Result<
             }
         }
         "devin" => &["devin"],
-        _ => {
-            return Err(format!(
-                "Unsupported configured harness provider: {provider}"
-            ))
-        }
+        _ => simple_provider_binary_names(provider)
+            .ok_or_else(|| format!("Unsupported configured harness provider: {provider}"))?,
     };
     let path = resolve_configured_harness_binary(binary_path, provider, names)?;
+    if simple_provider_binary_names(provider).is_some() {
+        return Ok(path);
+    }
     let fingerprint = configured_binary_fingerprint(&path);
     let key = (provider.to_string(), binary_path.to_string());
     let cache = CONFIGURED_BINARY_VALIDATIONS.get_or_init(|| Mutex::new(HashMap::new()));

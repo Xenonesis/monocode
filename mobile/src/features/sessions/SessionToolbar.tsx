@@ -3,7 +3,6 @@ import * as Haptics from "expo-haptics";
 import { router, Stack } from "expo-router";
 import { useState } from "react";
 import {
-  Alert,
   Modal,
   Platform,
   Pressable,
@@ -18,13 +17,14 @@ import type { SessionSummary } from "@/features/workspace/types";
 import { useWorkspace } from "@/features/workspace/WorkspaceProvider";
 import { LiquidView } from "@/ui/LiquidView";
 import { ChoiceMenu } from "@/ui/ChoiceMenu";
+import { showAlert } from "@/ui/alert";
 import { useContentWidth } from "@/ui/ContentPane";
 import { themedStyles, useColors } from "@/ui/theme";
 
 import { useSessionActions } from "./useSessionActions";
 
 const failed = (title: string) => (reason: unknown) =>
-  Alert.alert(title, reason instanceof Error ? reason.message : String(reason));
+  showAlert(title, reason instanceof Error ? reason.message : String(reason));
 
 /** What the back button and the buttons on the right take of the header's
  *  width, with a little gap before them; the changes count's badge overlaps
@@ -153,7 +153,7 @@ export function SessionToolbar({
     remove(target.id).catch(failed(title));
   };
   const archive = (target: SessionSummary) =>
-    Alert.alert(
+    showAlert(
       `Archive “${target.title}”?`,
       "It moves to the archive on your desktop.",
       [
@@ -167,7 +167,7 @@ export function SessionToolbar({
       ],
     );
   const remove = (target: SessionSummary) =>
-    Alert.alert(`Delete “${target.title}”?`, "This can’t be undone.", [
+    showAlert(`Delete “${target.title}”?`, "This can’t be undone.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
@@ -177,7 +177,7 @@ export function SessionToolbar({
       },
     ]);
 
-  if (Platform.OS === "android")
+  if (Platform.OS !== "ios")
     return (
       <View style={styles.androidToolbar}>
         <LiquidView borderRadius={24} innerStyle={styles.androidActions}>
