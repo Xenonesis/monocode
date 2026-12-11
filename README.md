@@ -1,97 +1,82 @@
-<h1 align="center">PulseCode</h1>
+<div align="center">
 
-<p align="center">
-  <strong>A GUI for your coding agents.</strong>
-</p>
+<img src="./public/pulsecode.png" alt="PulseCode" width="96" height="96" />
 
-<p align="center">
-  <img width="1680" height="1050" alt="PulseCode with agent sessions open side by side" src="https://github.com/user-attachments/assets/89e04066-69de-473d-9aab-88b9ca3e3b7b" />
-</p>
+# PulseCode
 
-> [!NOTE]
-> **Download [PulseCode](https://github.com/Xenonesis/monocode/releases/latest)** with signed Windows auto-updates, VoicePill dictation, ThoughtLine reasoning, and **Pulses** autonomous workers.
+**Tabs are sessions.**  
+*One workspace for all your coding agents.*
 
-Works with your subscriptions on Claude Code, Codex, Cursor, Grok Build, OpenCode, Antigravity, Pi, omp, fx, Hermes Agent, and Devin. If they’re installed and logged in, PulseCode can run them. Tabs are sessions. The composer is the input. PulseCode does not sell tokens.
+[![Latest Release](https://img.shields.io/github/v/release/Xenonesis/monocode?style=flat-square&color=22C55E)](https://github.com/Xenonesis/monocode/releases/latest)
+[![License](https://img.shields.io/badge/license-Apache--2.0-0F172A?style=flat-square)](./LICENSE)
+[![Desktop](https://img.shields.io/badge/Desktop-Windows%20%7C%20macOS%20%7C%20Linux-38BDF8?style=flat-square)](https://github.com/Xenonesis/monocode/releases/latest)
+[![Android](https://img.shields.io/badge/Companion-Android%20APK-22C55E?style=flat-square)](https://github.com/Xenonesis/monocode/releases/latest)
 
-## Install
+[Download Desktop & Android](https://github.com/Xenonesis/monocode/releases/latest) · [Architecture](./docs/native/README.md) · [Providers](./docs/providers.md) · [Changelog](./CHANGELOG.md)
 
-Install and sign in to at least one supported agent first. See [provider setup](docs/providers.md) for instructions.
+<br />
 
-| Platform | Windows Auto-Updated Installer | Releases |
-| --- | --- | --- |
-| Windows, x86_64 | [PulseCode Setup (.exe)](https://github.com/Xenonesis/monocode/releases/latest) | [All Releases](https://github.com/Xenonesis/monocode/releases) |
-| macOS / Linux | Build from source below | [Docs](docs/install.md) |
+<img src="./website/public/images/pulsecode-workspace.jpg" alt="PulseCode Desktop Workspace" width="100%" />
 
-On Windows, run the installer (updates automatically inside the app via `latest.json`). See [Linux setup](docs/install.md) for dependencies and build instructions.
+</div>
 
-## Get started
+---
 
-Open a project folder, choose an agent, and send a message. Each tab is a session. Split panes to work with sessions side by side.
+## Brand & Design System
 
-- Keep conversations organized by project.
-- Use separate Git worktrees for parallel tasks.
-- Edit files and review changes in the app.
-- Dictate prompts with **VoicePill** (Windows native speech + optional Whisper / Hinglish fallback) and tune effort with **EffortSlider**.
-- Start a message with `/operator` to let an agent open sessions and manage worktrees and notes.
+PulseCode pairs the **Living Core Prism** mark with an obsidian-and-emerald architectural workspace (`Geist Sans` + `JetBrains Mono`).
 
-**Pulses** are experimental autonomous agents that work across your projects. They keep a memory and can run scheduled tasks you set up with them.
+<img src="./docs/pulsecode-brandkit.jpg" alt="PulseCode Brand Kit & System Overview" width="100%" />
 
-PulseCode is still early. If something breaks, [report a bug](https://github.com/Xenonesis/monocode/issues).
+---
 
-## Guides
+## What PulseCode Does
 
-- [Provider setup](docs/providers.md)
-- [Linux installation](docs/install.md)
-- [Agent access with /operator](docs/agent-access.md)
-- [Remote sessions, experimental](docs/remote-access.md)
+PulseCode is a native desktop workspace (Tauri 2 + Rust daemon + React/TypeScript UI) and E2EE mobile companion for running coding agents side by side without losing track of what each session is doing.
 
-## Build from source
+### Supported Agents (11)
 
-You’ll need Node.js 20+ and a stable Rust toolchain. See [build setup](docs/building.md) for platform dependencies and packaging.
+- **Claude Code** (`claude`) · **OpenAI Codex** (`codex`) · **Cursor** (`cursor`)
+- **Antigravity** (`antigravity`) · **OpenCode** (`opencode`) · **Grok Build** (`grok-build`)
+- **Pi** (`pi`) · **Oh My Pi** (`omp`) · **Gemini CLI** (`gemini`)
+- **Devin** (`devin`) · **Shell** (`shell`)
 
-The mobile app is a separate Expo project in [`mobile/`](mobile/README.md). Run it with `cd mobile && npm install && npm start`.
+### Core Capabilities
+
+- **Composer & Controls:** `VoicePill` voice-to-prompt input, `EffortSlider` reasoning effort control, and expandable `ThoughtLine` reasoning traces.
+- **Pulses Orchestration:** Spawn and coordinate parallel sub-tasks across isolated Git worktrees with live starburst status indicators.
+- **Embedded Preview & Element Picker:** Inspect live local web apps inside the workspace and click any DOM element to send its context straight into the composer.
+- **Remote Daemons & E2EE Web Relay:** Connect to SSH remote daemons or pair the **PulseCode Android Companion** via QR code over end-to-end encrypted relay.
+- **Silent Auto-Updater & Version Comparison:** Background updates on Windows with post-update *What's New* version comparison (`v0.1.1+`) and direct Android APK QR sync.
+
+---
+
+## Quick Start
+
+### 1. Download Prebuilt Releases
+
+Grab the latest Windows installer (`PulseCode_<version>_x64-setup.exe`) and Android companion (`PulseCode-<version>-android.apk`) from [GitHub Releases](https://github.com/Xenonesis/monocode/releases/latest).
+
+### 2. Run from Source
 
 ```bash
+git clone https://github.com/Xenonesis/monocode.git
+cd monocode
 npm install
-npm run tauri dev
+npm run tauri:dev
 ```
 
-Small, focused contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+For full build instructions, native Rust daemon architecture, and mobile setup:
 
-## Monocode Native preview
+- [Building from Source](./docs/building.md)
+- [Install & CLI Setup](./docs/install.md)
+- [Agent Access & Credentials](./docs/agent-access.md)
+- [Remote Access & Relay](./docs/remote-access.md)
+- [Android Companion (`mobile/`)](./mobile/README.md)
 
-The Rust + GPUI app is an experimental preview. React/Tauri remains the
-production app.
+---
 
-Download a packaged preview for macOS, Linux or Windows from the
-[releases page](https://github.com/hardbeat920/monocode/releases). See
-[known limitations](docs/native/parity.md) before testing.
+## Contributing & License
 
-You can install it alongside MonoCode, but **the preview uses your existing
-MonoCode database and saves changes there**. Back up your data with the app
-closed before testing, and avoid editing the same conversations in both apps
-at once.
-
-To try GPUI from this checkout with Node.js 22+, Rust and Xcode on macOS:
-
-```sh
-npm run native:dev     # launch with a separate development database
-npm run native:build   # create an optimized app using installed MonoCode data
-```
-
-Type `r` then Enter in the development terminal to rebuild and restart; there is
-no hot reload. The release app saves changes to your installed MonoCode data.
-See the [native guide](docs/native/README.md) for prerequisites, build output,
-checks and preview limitations.
-
-## Contributors
-
-Thanks to everyone who contributes to MonoCode!
-
-[![MonoCode contributors](https://contrib.rocks/image?repo=hardbeat920/monocode)](https://github.com/hardbeat920/monocode/graphs/contributors)
-
-Contributor image by [contrib.rocks](https://contrib.rocks).
-
-## License
-
-[MIT](LICENSE). Provider names and logos are trademarks of their owners. See [NOTICE](NOTICE).
+Contributions are welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md) and [NOTICE](./NOTICE).  
+Licensed under the [Apache License 2.0](./LICENSE).
