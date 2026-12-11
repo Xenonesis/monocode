@@ -331,6 +331,15 @@ pub fn daemon_status(host: State<'_, DaemonHost>) -> Result<DaemonStatus, String
     Ok(guard.status.clone())
 }
 
+pub(crate) fn active_credentials(app: &AppHandle) -> Option<(String, String)> {
+    let host = app.try_state::<DaemonHost>()?;
+    let guard = host.inner.lock().ok()?;
+    if !guard.status.connected {
+        return None;
+    }
+    Some((guard.status.ws_url.clone()?, guard.status.token.clone()?))
+}
+
 #[tauri::command]
 pub fn daemon_set_service_mode(
     host: State<'_, DaemonHost>,

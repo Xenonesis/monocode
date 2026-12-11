@@ -1,5 +1,4 @@
-import { BottomSheet, RNHostView } from "@expo/ui";
-import { frame } from "@expo/ui/swift-ui/modifiers";
+import { AdaptiveBottomSheet } from "@/ui/AdaptiveBottomSheet";
 import { useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -235,19 +234,12 @@ export function CommitSheet({
   };
 
   return (
-    <BottomSheet
+    <AdaptiveBottomSheet
       isPresented={isPresented}
       onDismiss={onDismiss}
-      snapPoints={[{ height }]}
-      contentPadding={0}
-      // Fill the whole sheet, so the hosted view takes its real size and the
-      // buttons rest on its bottom edge rather than where the content ends.
-      modifiers={[
-        frame({ maxWidth: Infinity, maxHeight: Infinity, alignment: "topLeading" }),
-      ]}
+      height={height}
     >
-      <RNHostView>
-        <View style={styles.body} onLayout={onBodyLayout}>
+      <View style={styles.body} onLayout={onBodyLayout}>
           <View style={styles.header}>
             <Icon name="branch" size={18} color={colors.muted} />
             <View style={styles.headerText}>
@@ -344,8 +336,7 @@ export function CommitSheet({
             </>
           )}
         </View>
-      </RNHostView>
-    </BottomSheet>
+    </AdaptiveBottomSheet>
   );
 }
 

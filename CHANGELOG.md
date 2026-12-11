@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-11
+
+### Added
+
+- **Pulse Orchestration v2 (`pulse` CLI & Headless `monocode-daemon` Supervisor)**: Run `pulse` CLI / `monocode-daemon ctl` JSON-RPC 2.0 commands (`pulses.spawn`, `pulses.gate`, `pulses.await`, `pulses.list`, `system.health`) across both the Tauri desktop GUI and headless `monocode-daemon` with shared SQLite persistence.
+- **Embedded App Preview + Design Mode Element Picker**: Live browser preview pane (`PreviewPane`, `preview.*` commands) with DOM element inspection and structured `ElementContextPill` attachments in Composer & Quick Composer.
+- **Companion Android & Zero-Knowledge E2EE Web Relay (`crates/mobile-link`, `mobile/`, `monocode-daemon`)**: End-to-end encrypted relay channel (`RelayCrypto`), headless daemon companion router & web companion bundle serving, and cross-platform Android companion sheets, dictation, and Pulse controls.
+
+### Fixed
+
+- Removed duplicate `pnpm` workspace/lockfile artifacts (`@codemirror/*` singleton conflicts) and restored default `"reload"` Command Palette ordering alongside `"open-preview"`.
+
 ## [0.1.2] - 2026-12-10
 
 ### Added

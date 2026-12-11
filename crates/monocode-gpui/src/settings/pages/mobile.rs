@@ -422,10 +422,10 @@ impl SettingsView {
                             ),
                     )
                     .child(paragraph(
-                        "Check on projects and conversations from the MonoCode mobile app. Your phone connects straight to this desktop.",
+                        "Check on projects, live turns, and Pulses from iOS, Android APK, or the E2EE Web Companion hosted by your daemon.",
                     ))
                     .child(
-                        paragraph("The iPhone app is in beta on TestFlight.")
+                        paragraph("Open in any browser via instant E2EE pairing, or pair your phone over LAN QUIC / Relay.")
                             .flex()
                             .flex_wrap()
                             .gap_x_1()
@@ -434,12 +434,12 @@ impl SettingsView {
                                     .id("mobile-testflight")
                                     .debug_selector(|| "mobile-testflight".into())
                                     .role(Role::Link)
-                                    .aria_label("Get the iPhone app on TestFlight")
+                                    .aria_label("Get the mobile app or TestFlight beta")
                                     .text_color(content(0.7))
                                     .underline()
                                     .cursor_pointer()
                                     .hover(|s| s.text_color(content(1.)))
-                                    .child("Get the iPhone app")
+                                    .child("Get mobile app")
                                     .on_click(|_, _, cx| cx.open_url(TESTFLIGHT_URL)),
                             ),
                     ),

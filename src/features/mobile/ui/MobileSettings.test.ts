@@ -31,6 +31,13 @@ beforeEach(() => {
         openRouter: false,
         remoteAddress: "",
         routerStatus: "Off",
+        relayEnabled: false,
+        relayUrl: "",
+        relayConnected: false,
+        relayRoomId: null,
+        relayPairingUri: null,
+        webCompanionEnabled: true,
+        webCompanionUrl: "http://192.168.1.5:38420/#p=secret",
         addresses: [],
         devices: [...devices],
       };
@@ -39,7 +46,11 @@ beforeEach(() => {
       return;
     }
     if (command === "mobile_invite")
-      return { url: "pulsecode://pair?i=x", expires: Date.now() / 1000 + 900 };
+      return {
+        url: "pulsecode://pair?i=x",
+        webUrl: "http://192.168.1.5:38420/#p=secret",
+        expires: Date.now() / 1000 + 900,
+      };
     if (command === "mobile_revoke") {
       devices = devices.filter(
         (device) => device.id !== (args as { deviceId: string }).deviceId,
@@ -104,4 +115,22 @@ it("asks before removing a paired phone", async () => {
   await settle();
   expect(invoke).toHaveBeenCalledWith("mobile_revoke", { deviceId: "p1" });
   expect(container.textContent).toContain("Pixel was removed.");
+});
+
+it("supports E2EE Relay settings and switches to Browser / Web QR", async () => {
+  await act(async () => root.render(createElement(MobileSettings)));
+  await settle();
+
+  const relayInput = container.querySelector<HTMLInputElement>(
+    'input[aria-label="Relay server URL"]',
+  )!;
+  expect(relayInput).toBeTruthy();
+
+  await act(async () => button("Pair phone").click());
+  await settle();
+  const webTab = button("Browser / Web QR");
+  expect(webTab).toBeTruthy();
+  await act(async () => webTab.click());
+  await settle();
+  expect(document.body.textContent).toContain("#p=");
 });

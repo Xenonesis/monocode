@@ -48,6 +48,8 @@ jobs:
       - run: npx tsc --noEmit
         working-directory: mobile
       - run: npx vitest run --config mobile/vitest.config.ts
+      - run: npx expo export -p web
+        working-directory: mobile
 
   browser:
     runs-on: ubuntu-latest

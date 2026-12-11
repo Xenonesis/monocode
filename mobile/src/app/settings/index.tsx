@@ -96,8 +96,12 @@ export default function SettingsScreen() {
           </Text>
           <Text style={styles.desktopStatus}>
             {connection.connected
-              ? "Connected to desktop"
-              : "Desktop unavailable. Your saved workspace stays here."}
+              ? connection.transport === "relay"
+                ? `Connected via E2EE Relay (${connection.relayPeers} peer${connection.relayPeers === 1 ? "" : "s"})`
+                : "Connected to desktop (LAN QUIC)"
+              : connection.transport === "relay"
+                ? `Relay status: ${connection.relayState}. Your saved workspace stays here.`
+                : "Desktop unavailable. Your saved workspace stays here."}
           </Text>
         </View>
       </View>

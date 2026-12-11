@@ -100,6 +100,11 @@ import { AccessPicker } from "./AccessPicker";
 import { ComposerRunner } from "./ComposerRunner";
 import { ContextMeter } from "./ContextMeter";
 import { AttachmentChip } from "./AttachmentChip";
+import { ElementContextPill } from "./ElementContextPill";
+import {
+  formatElementPromptBlock,
+  type UiElementContext,
+} from "../../preview/model/elementContext";
 import { BranchPicker } from "../../source-control/ui/BranchPicker";
 import { WorktreePicker } from "../../source-control/ui/WorktreePicker";
 import {
@@ -249,6 +254,7 @@ type Props = {
   context?: ContextUsage;
   compactSupported?: boolean;
   quoteRequest?: QuoteRequest;
+  elementContextRequest?: { id: number; element: UiElementContext };
   initialDraft?: string;
   draftResetToken?: number;
   inboxCard?: InboxComposerCard;
@@ -280,6 +286,7 @@ type Props = {
   onModelSettingsChange?: (settings: Record<string, string>) => void;
   onRuntimeModeChange: (mode: RuntimeMode) => void;
   onQuoteRequestConsumed?: (id: number) => void;
+  onElementContextConsumed?: (id: number) => void;
   onInboxCardDismiss?: () => void;
   onNoteCardDismiss?: () => void;
   onHandoffCardDismiss?: () => void;
@@ -378,6 +385,7 @@ export function Composer({
   context,
   compactSupported = false,
   quoteRequest,
+  elementContextRequest,
   initialDraft,
   draftResetToken,
   inboxCard,
@@ -407,6 +415,7 @@ export function Composer({
   onModelSettingsChange,
   onRuntimeModeChange,
   onQuoteRequestConsumed,
+  onElementContextConsumed,
   onInboxCardDismiss,
   onBtwCommand,
   onNoteCardDismiss,
@@ -492,6 +501,10 @@ export function Composer({
       !!handoffCard,
   );
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [elementContexts, setElementContexts] = useState<UiElementContext[]>([]);
+  const elementContextsRef = useRef<UiElementContext[]>([]);
+  elementContextsRef.current = elementContexts;
+  const consumedElementIdRef = useRef<number | null>(null);
   const [pasteError, setPasteError] = useState<string | null>(null);
   const [plusOpen, setPlusOpen] = useState(false);
   const [planSelected, setPlanSelected] = useState(false);
@@ -596,6 +609,7 @@ export function Composer({
   const navigationEmpty =
     draft.length === 0 &&
     attachments.length === 0 &&
+    elementContexts.length === 0 &&
     !inboxCard &&
     !noteCard &&
     !handoffCard;
@@ -687,10 +701,15 @@ export function Composer({
   }, [executionCwd, files, mention?.query, mentionOpen, notes, notesEnabled]);
 
   const syncHasValue = useCallback(
-    (text: string, files: Attachment[]) => {
+    (
+      text: string,
+      files: Attachment[],
+      elements: UiElementContext[] = elementContextsRef.current,
+    ) => {
       setHasValue(
         text.trim().length > 0 ||
           files.length > 0 ||
+          elements.length > 0 ||
           !!inboxCard ||
           !!noteCard ||
           !!handoffCard,
@@ -1069,6 +1088,28 @@ export function Composer({
     }
     onQuoteRequestConsumed?.(quoteRequest.id);
   }, [onQuoteRequestConsumed, quoteRequest, syncHasValue]);
+
+  useEffect(() => {
+    if (!elementContextRequest) return;
+    if (consumedElementIdRef.current === elementContextRequest.id) return;
+    consumedElementIdRef.current = elementContextRequest.id;
+    const { element } = elementContextRequest;
+    const nextElements = [...elementContextsRef.current.slice(-7), element];
+    elementContextsRef.current = nextElements;
+    setElementContexts(nextElements);
+    if (element.screenshot && attachmentsSupported) {
+      addAttachments([element.screenshot]);
+    }
+    syncHasValue(ref.current?.value ?? "", attachmentsRef.current, nextElements);
+    onElementContextConsumed?.(elementContextRequest.id);
+    ref.current?.focus();
+  }, [
+    addAttachments,
+    attachmentsSupported,
+    elementContextRequest,
+    onElementContextConsumed,
+    syncHasValue,
+  ]);
 
   // `/btw ` opens the side conversation as soon as it is typed, carrying any
   // text after it over as the unsent side question.
@@ -1464,7 +1505,23 @@ export function Composer({
         ? `/operator ${text}`
         : text;
     const files = attachmentsRef.current;
-    if (!text && files.length === 0 && !noteCard && !handoffCard) return;
+    const pickedElements = elementContextsRef.current;
+    if (
+      !text &&
+      files.length === 0 &&
+      pickedElements.length === 0 &&
+      !noteCard &&
+      !handoffCard
+    )
+      return;
+    const elementPrefix = pickedElements
+      .map(formatElementPromptBlock)
+      .join("\n\n");
+    const submitBody = elementPrefix
+      ? submittedText
+        ? `${elementPrefix}\n\n${submittedText}`
+        : elementPrefix
+      : submittedText;
     // Clear the parent draft before onSubmit. The app can synchronously remount
     // the composer when the first message leaves an empty session (EmptySession →
     // docked layout). If draftRef still holds the sent text, the new instance
@@ -1477,8 +1534,8 @@ export function Composer({
     onDraftChange?.("");
     const accepted = onSubmit(
       mcpContextText(
-        taggedMcpServers(submittedText, selectedMcp),
-        submittedText,
+        taggedMcpServers(submitBody, selectedMcp),
+        submitBody,
       ),
       files,
       {
@@ -1494,6 +1551,8 @@ export function Composer({
               onResendRejected: ({ providerRewound }) => {
                 if (draftRevisionRef.current !== resendDraftRevision) return;
                 restoreDraft(text, files, resendBorrowedAttachmentIds);
+                elementContextsRef.current = pickedElements;
+                setElementContexts(pickedElements);
                 setSelectedMcp(resendSelectedMcp);
                 setResendEdited(!providerRewound);
                 onEditingLastTurnChange?.(!providerRewound);
@@ -1519,6 +1578,8 @@ export function Composer({
     borrowedAttachmentIdsRef.current.clear();
     attachmentsRef.current = [];
     setAttachments([]);
+    elementContextsRef.current = [];
+    setElementContexts([]);
     setSelectedMcp([]);
     setResendEdited(false);
     onEditingLastTurnChange?.(false);
@@ -2125,8 +2186,26 @@ export function Composer({
           ) : null}
           {workspaceBarOutside ? null : workspaceBar}
 
-          {attachments.length > 0 ? (
+          {attachments.length > 0 || elementContexts.length > 0 ? (
             <div className="flex flex-wrap gap-1.5 px-3 pt-2">
+              {elementContexts.map((element) => (
+                <ElementContextPill
+                  key={element.id}
+                  element={element}
+                  onRemove={() => {
+                    const next = elementContextsRef.current.filter(
+                      (item) => item.id !== element.id,
+                    );
+                    elementContextsRef.current = next;
+                    setElementContexts(next);
+                    syncHasValue(
+                      ref.current?.value ?? "",
+                      attachmentsRef.current,
+                      next,
+                    );
+                  }}
+                />
+              ))}
               {attachments.map((file) => (
                 <AttachmentChip
                   key={file.id}

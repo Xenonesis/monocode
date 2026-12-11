@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Download, Laptop, Monitor, Terminal } from "lucide-react";
+import { Check, Copy, Download, Laptop, Monitor, Smartphone, Terminal } from "lucide-react";
 import { SITE_VERSION } from "@/lib/site";
 
-type PlatformKey = "windows" | "macos" | "linux";
+type PlatformKey = "windows" | "android" | "macos" | "linux";
 
 interface PlatformRelease {
   label: string;
@@ -24,10 +24,21 @@ const DEFAULT_RELEASES: Record<PlatformKey, PlatformRelease> = {
     subtitle: "NSIS Installer + Auto-Updater",
     primaryLabel: `Download PulseCode_${SITE_VERSION}_x64-setup.exe`,
     primaryUrl: "/api/download?platform=windows",
-    secondaryLabel: "Release Notes",
-    secondaryUrl: "/api/release-notes",
+    secondaryLabel: "Android APK",
+    secondaryUrl: "/api/download?platform=android",
     command: "monocode-daemon.exe --service --port 8787",
     notes: "Windows 10 / 11 x86_64 · Signed NSIS installer with in-app auto-updater",
+  },
+  android: {
+    label: "Android (APK)",
+    subtitle: "Companion App + E2EE Relay",
+    primaryLabel: `Download PulseCode-${SITE_VERSION}-android.apk`,
+    primaryUrl: "/api/download?platform=android",
+    secondaryLabel: "Release Notes",
+    secondaryUrl: "/api/release-notes",
+    command: "monocode-daemon --service --companion-dist ./mobile/dist",
+    notes:
+      "Android 8.0+ (arm64-v8a / armeabi-v7a / x86_64) · Direct QUIC/mTLS LAN or zero-knowledge E2EE relay pairing",
   },
   macos: {
     label: "macOS",
@@ -80,6 +91,7 @@ export function DownloadSelector() {
         {(
           [
             { key: "windows", label: "Windows", Icon: Monitor },
+            { key: "android", label: "Android APK", Icon: Smartphone },
             { key: "macos", label: "macOS", Icon: Laptop },
             { key: "linux", label: "Linux", Icon: Terminal },
           ] as const

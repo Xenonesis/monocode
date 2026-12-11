@@ -1,7 +1,7 @@
 {
   "name": "monocode-mobile",
   "main": "expo-router/entry",
-  "version": "1.0.0",
+  "version": "0.1.3",
   "dependencies": {
     "@expo/ui": "~57.0.25",
     "@hugeicons/core-free-icons": "^4.3.5",
@@ -60,7 +60,11 @@
     "lint": "expo lint",
     "eas-build-pre-install": "node scripts/eas-build-pre-install.mjs",
     "build:ios": "npx eas-cli@latest build --platform ios --profile production",
+    "build:android": "npx eas-cli@latest build --platform android --profile production",
+    "build:android:apk": "npx eas-cli@latest build --platform android --profile preview",
+    "build:web": "npx expo export -p web",
     "submit:ios": "npx eas-cli@latest submit --platform ios --profile production",
+    "submit:android": "npx eas-cli@latest submit --platform android --profile production",
     "update:beta": "npx eas-cli@latest update --platform ios --channel beta --environment production",
     "native:ios": "node scripts/build-native-link.mjs ios",
     "native:android": "node scripts/build-native-link.mjs android"

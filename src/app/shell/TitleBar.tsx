@@ -7,6 +7,7 @@ import {
   Inbox,
   PanelLeft,
   GitBranch,
+  Globe,
   Plus,
   Search,
   Settings,
@@ -158,6 +159,7 @@ type Props = {
   onToggleSessionSidebar?: () => void;
   onSelect: (id: string) => void;
   onNewTerminal?: () => void;
+  onOpenPreview?: () => void;
   /** Inset layout: a new session, from the end of the tabs. */
   onNewSession?: () => void;
   onOpenSettings?: () => void;
@@ -782,6 +784,7 @@ function TitleBarComponent({
   onToggleSessionSidebar,
   onSelect,
   onNewTerminal,
+  onOpenPreview,
   onNewSession,
   onOpenSettings,
   onOpenInbox,
@@ -1075,11 +1078,19 @@ function TitleBarComponent({
     Boolean(onOpenAttentionQueue) && attentionCount > 0;
   const trailingControls =
     showAttentionPill ||
+    Boolean(onOpenPreview) ||
     showTrailingActions ||
     showRightPanelToggle ||
     (mono && (onToggleMonoOverview || onOpenMonoSettings)) ||
     (!IS_MAC && !hideWindowControls) ? (
       <div className="flex h-full shrink-0 items-stretch">
+        {onOpenPreview ? (
+          <div className="flex items-center px-1">
+            <IconButton label="Open App Preview" onClick={onOpenPreview}>
+              <Globe className="size-3.5" strokeWidth={1.75} />
+            </IconButton>
+          </div>
+        ) : null}
         {showAttentionPill && onOpenAttentionQueue ? (
           <div className="flex items-center px-1.5">
             <AttentionQueueButton

@@ -17,7 +17,7 @@ import {
   type ReactNode,
 } from "react";
 import { AppState } from "react-native";
-import Storage from "expo-sqlite/kv-store";
+import { Storage } from "@/platform/storage";
 import {
   useConnection,
   type Conversation,

@@ -1,6 +1,6 @@
 import { File } from "expo-file-system";
 import { launchImageLibraryAsync } from "expo-image-picker";
-import Storage from "expo-sqlite/kv-store";
+import { Storage } from "@/platform/storage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ImageSourcePropType } from "react-native";
 

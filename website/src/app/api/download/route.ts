@@ -5,6 +5,7 @@ const LATEST_RELEASE_API_URL =
   "https://api.github.com/repos/Xenonesis/monocode/releases/latest";
 
 const FALLBACK_WINDOWS_URL = `https://github.com/Xenonesis/monocode/releases/latest/download/PulseCode_${SITE_VERSION}_x64-setup.exe`;
+const FALLBACK_ANDROID_URL = `https://github.com/Xenonesis/monocode/releases/latest/download/PulseCode-${SITE_VERSION}-android.apk`;
 
 interface ReleaseAsset {
   name: string;
@@ -16,6 +17,11 @@ interface LatestRelease {
 }
 
 function pickAsset(assets: ReleaseAsset[], platform: string): ReleaseAsset | undefined {
+  if (platform === "android") {
+    return assets.find(
+      (asset) => asset.name.endsWith(".apk") && !asset.name.endsWith(".sig"),
+    );
+  }
   if (platform === "macos") {
     return assets.find(
       (asset) => asset.name.endsWith(".dmg") && !asset.name.endsWith(".sig"),
@@ -36,7 +42,11 @@ function pickAsset(assets: ReleaseAsset[], platform: string): ReleaseAsset | und
 export async function GET(request: NextRequest) {
   const platformParam = request.nextUrl.searchParams.get("platform") ?? "windows";
   const platform =
-    platformParam === "macos" || platformParam === "linux" ? platformParam : "windows";
+    platformParam === "macos" ||
+    platformParam === "linux" ||
+    platformParam === "android"
+      ? platformParam
+      : "windows";
 
   try {
     const response = await fetch(LATEST_RELEASE_API_URL, {
@@ -54,6 +64,9 @@ export async function GET(request: NextRequest) {
     // Fall through to the fallback redirect below.
   }
 
+  if (platform === "android") {
+    return NextResponse.redirect(FALLBACK_ANDROID_URL, 302);
+  }
   if (platform === "windows") {
     return NextResponse.redirect(FALLBACK_WINDOWS_URL, 302);
   }

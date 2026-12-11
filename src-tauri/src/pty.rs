@@ -364,6 +364,17 @@ fn spawn_unix(
         cmd.env("HOME", &home);
     }
     cmd.env("PWD", &workdir);
+    if let Some(store) = app.try_state::<crate::session_store::SessionStore>() {
+        if let Ok(conn) = store.lock_conn() {
+            if let Ok(Some(lease)) =
+                monocode_daemon::pulse_store::get_worktree_lease(&conn, &workdir.to_string_lossy())
+            {
+                for (key, value) in lease.env {
+                    cmd.env(key, value);
+                }
+            }
+        }
+    }
 
     // setsid() already creates a new session and process group. Calling
     // process_group(0) first makes the child a group leader, so setsid()
@@ -499,6 +510,17 @@ fn spawn_windows(
         cmd.env("USERPROFILE", &home);
     }
     cmd.env("PWD", workdir.to_string_lossy().as_ref());
+    if let Some(store) = app.try_state::<crate::session_store::SessionStore>() {
+        if let Ok(conn) = store.lock_conn() {
+            if let Ok(Some(lease)) =
+                monocode_daemon::pulse_store::get_worktree_lease(&conn, &workdir.to_string_lossy())
+            {
+                for (key, value) in lease.env {
+                    cmd.env(key, value);
+                }
+            }
+        }
+    }
 
     let mut child = crate::windows::spawn_pty(pair.slave.as_ref(), cmd)
         .map_err(|err| format!("Failed to start {shell}: {err}"))?;

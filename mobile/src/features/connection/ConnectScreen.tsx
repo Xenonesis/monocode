@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Image,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -48,6 +49,10 @@ export function ConnectScreen() {
   const [pasting, setPasting] = useState(false);
   const [cameraError, setCameraError] = useState("");
   const scan = async () => {
+    if (Platform.OS === "web") {
+      setPasting(true);
+      return;
+    }
     const result = permission?.granted ? permission : await requestPermission();
     if (result.granted) {
       setCameraError("");

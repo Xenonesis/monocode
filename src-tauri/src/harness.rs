@@ -985,6 +985,17 @@ pub fn harness_spawn(
     };
 
     crate::control::configure_child(&app, &session_id, &mut cmd);
+    if let Some(store) = app.try_state::<crate::session_store::SessionStore>() {
+        if let Ok(conn) = store.lock_conn() {
+            if let Ok(Some(lease)) =
+                monocode_daemon::pulse_store::get_worktree_lease(&conn, &workdir.to_string_lossy())
+            {
+                for (key, value) in lease.env {
+                    cmd.env(key, value);
+                }
+            }
+        }
+    }
 
     let mut child =
         spawn_managed(&mut cmd).map_err(|e| format!("Failed to start {command}: {e}"))?;

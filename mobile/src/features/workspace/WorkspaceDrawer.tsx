@@ -14,6 +14,7 @@ import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useConnection, useMonoTools } from "@/features/connection/ConnectionProvider";
+import { PulsesSheet } from "@/features/connection/PulsesSheet";
 import { PixelMascot } from "@/features/mascots/PixelMascot";
 import { ProjectMascot } from "@/features/mascots/ProjectMascot";
 import { plainText } from "@/features/sessions/markdownParser";
@@ -78,6 +79,7 @@ export function WorkspaceDrawer() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [show, setShow] = useState<Show>("both");
+  const [pulsesOpen, setPulsesOpen] = useState(false);
   const unread = useUnreadMonos(pairing?.desktop.fingerprint, roster);
   const pathname = usePathname();
   const params = useGlobalSearchParams<{ projectId?: string; monoId?: string }>();
@@ -217,11 +219,13 @@ export function WorkspaceDrawer() {
             accessibilityIgnoresInvertColors
           />
           <View style={styles.headerActions}>
+            <CircleButton icon="terminal" label="Pulses" onPress={() => setPulsesOpen(true)} />
             <FilterMenu filter={filter} onFilter={setFilter} show={show} onShow={setShow} />
             {/* The older desktop app can't make a Mono from the phone. */}
             {tools ? <CircleButton icon="add" label="New Mono" onPress={createMono} /> : null}
           </View>
         </View>
+        <PulsesSheet isPresented={pulsesOpen} onDismiss={() => setPulsesOpen(false)} />
 
         <Animated.View style={[styles.foot, { bottom: footerBottom }, lift]}>
           <View style={styles.footer}>

@@ -1,3 +1,4 @@
+use monocode_daemon::companion_router::start_companion_http_server;
 use monocode_daemon::relay_server::start_relay_server;
 use monocode_daemon::{
     default_data_dir, remove_daemon_lock, start_daemon, write_daemon_lock, DaemonConfig,
@@ -10,12 +11,18 @@ use std::sync::Arc;
 enum CliMode {
     Daemon(DaemonConfig),
     Relay { bind: String },
+    Ctl(Vec<String>),
 }
 
 fn parse_args() -> Result<CliMode, String> {
     let mut cfg = DaemonConfig::default();
     let mut args = std::env::args().skip(1).peekable();
     let mut token_file: Option<PathBuf> = None;
+
+    if matches!(args.peek().map(String::as_str), Some("ctl")) {
+        args.next();
+        return Ok(CliMode::Ctl(args.collect()));
+    }
 
     if matches!(args.peek().map(String::as_str), Some("relay")) {
         args.next();
@@ -62,9 +69,16 @@ fn parse_args() -> Result<CliMode, String> {
             "--service" => {
                 cfg.service_mode = true;
             }
+            "--companion-dist" => {
+                let raw = args.next().ok_or("Missing value for --companion-dist")?;
+                cfg.companion_dist = Some(PathBuf::from(raw));
+            }
+            "--web-bind" => {
+                cfg.web_bind = args.next().ok_or("Missing value for --web-bind")?;
+            }
             "--help" | "-h" => {
                 println!(
-                    "monocode-daemon [--bind 127.0.0.1] [--port 0] [--data-dir PATH] [--token TOKEN] [--token-file PATH] [--gui-pid PID] [--service]"
+                    "monocode-daemon [--bind 127.0.0.1] [--port 0] [--data-dir PATH] [--token TOKEN] [--token-file PATH] [--gui-pid PID] [--service] [--companion-dist PATH] [--web-bind 127.0.0.1:0]"
                 );
                 std::process::exit(0);
             }
@@ -87,6 +101,10 @@ fn parse_args() -> Result<CliMode, String> {
 #[tokio::main]
 async fn main() {
     let config = match parse_args() {
+        Ok(CliMode::Ctl(ctl_args)) => {
+            let code = monocode_daemon::ctl::run_cli(ctl_args).await;
+            std::process::exit(code);
+        }
         Ok(CliMode::Relay { bind }) => {
             let relay = match start_relay_server(&bind).await {
                 Ok(r) => r,
@@ -118,6 +136,8 @@ async fn main() {
     let data_dir = config.data_dir.clone();
     let auth_token = config.auth_token.clone();
     let service_mode = config.service_mode;
+    let companion_dist = config.companion_dist.clone();
+    let web_bind = config.web_bind.clone();
 
     let state = match DaemonState::open(config) {
         Ok(s) => Arc::new(s),
@@ -125,6 +145,18 @@ async fn main() {
             eprintln!("monocode-daemon failed to open state: {err}");
             std::process::exit(1);
         }
+    };
+
+    let web_server = if let Some(dist) = companion_dist {
+        match start_companion_http_server(dist, &web_bind, Arc::clone(&state.companion)).await {
+            Ok(srv) => Some(srv),
+            Err(err) => {
+                eprintln!("monocode-daemon companion web server failed: {err}");
+                std::process::exit(1);
+            }
+        }
+    } else {
+        None
     };
 
     let daemon = match start_daemon(state).await {
@@ -152,10 +184,15 @@ async fn main() {
             "port": daemon.addr.port(),
             "pid": std::process::id(),
             "serviceMode": service_mode,
+            "webUrl": web_server.as_ref().map(|s| s.url()),
+            "webPort": web_server.as_ref().map(|s| s.addr.port()),
         })
     );
 
     let _ = tokio::signal::ctrl_c().await;
     remove_daemon_lock(&data_dir);
+    if let Some(srv) = web_server {
+        srv.shutdown().await;
+    }
     daemon.shutdown().await;
 }

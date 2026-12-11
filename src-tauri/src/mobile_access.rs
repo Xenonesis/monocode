@@ -30,6 +30,12 @@ struct Config {
     #[serde(default)]
     remote_address: String,
     #[serde(default)]
+    relay_enabled: bool,
+    #[serde(default)]
+    relay_url: String,
+    #[serde(default)]
+    web_companion_enabled: bool,
+    #[serde(default)]
     devices: Vec<Device>,
 }
 impl Default for Config {
@@ -38,6 +44,9 @@ impl Default for Config {
             enabled: false,
             open_router: true,
             remote_address: String::new(),
+            relay_enabled: false,
+            relay_url: String::new(),
+            web_companion_enabled: false,
             devices: Vec::new(),
         }
     }
@@ -66,6 +75,11 @@ struct Inner {
     router_address: Option<Address>,
     router_status: String,
     router_started: bool,
+    relay_room_id: Option<String>,
+    relay_secret: Option<String>,
+    relay_pairing_uri: Option<String>,
+    web_port: Option<u16>,
+    bridge_shutdown_tx: Option<tokio::sync::watch::Sender<bool>>,
 }
 #[derive(Clone)]
 pub struct MobileHost {
@@ -102,17 +116,27 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
             router_address: None,
             router_status: "Off".into(),
             router_started: false,
+            relay_room_id: None,
+            relay_secret: None,
+            relay_pairing_uri: None,
+            web_port: None,
+            bridge_shutdown_tx: None,
         })),
         gate,
         path,
     };
     app.manage(host.clone());
-    if enabled {
+    let should_bridge = enabled || config_relay_enabled(&host);
+    if should_bridge {
         let app = app.clone();
+        let host_clone = host.clone();
         tauri::async_runtime::spawn(async move {
-            if let Err(error) = start(&app, &host).await {
-                host.inner.lock().unwrap().router_status = error;
+            if enabled {
+                if let Err(error) = start(&app, &host_clone).await {
+                    host_clone.inner.lock().unwrap().router_status = error;
+                }
             }
+            let _ = sync_daemon_companion(&app, &host_clone).await;
         });
     }
     Ok(())
@@ -198,9 +222,175 @@ pub fn mobile_status(host: State<'_, MobileHost>) -> Result<Value, String> {
         .inner
         .lock()
         .map_err(|_| "Mobile service unavailable")?;
-    Ok(
-        json!({"enabled":inner.config.enabled,"listening":inner.endpoint.is_some(),"name":name(),"fingerprint":inner.identity.as_ref().and_then(|v| v.fingerprint().ok()),"addresses":addresses(&inner),"devices":inner.config.devices,"openRouter":inner.config.open_router,"remoteAddress":inner.config.remote_address,"routerStatus":inner.router_status}),
+    Ok(json!({
+        "enabled": inner.config.enabled,
+        "listening": inner.endpoint.is_some(),
+        "name": name(),
+        "fingerprint": inner.identity.as_ref().and_then(|v| v.fingerprint().ok()),
+        "addresses": addresses(&inner),
+        "devices": inner.config.devices,
+        "openRouter": inner.config.open_router,
+        "remoteAddress": inner.config.remote_address,
+        "routerStatus": inner.router_status,
+        "relayEnabled": inner.config.relay_enabled,
+        "relayUrl": inner.config.relay_url,
+        "relayConnected": inner.relay_pairing_uri.is_some(),
+        "relayRoomId": inner.relay_room_id,
+        "relayPairingUri": inner.relay_pairing_uri,
+        "webCompanionEnabled": inner.config.web_companion_enabled,
+        "webCompanionUrl": web_companion_url(&inner),
+    }))
+}
+fn config_relay_enabled(host: &MobileHost) -> bool {
+    host.inner
+        .lock()
+        .map(|i| i.config.relay_enabled)
+        .unwrap_or(false)
+}
+fn web_companion_url(inner: &Inner) -> Option<String> {
+    let port = inner.web_port?;
+    if port == 0 {
+        return None;
+    }
+    let host_ip = addresses(inner)
+        .into_iter()
+        .find(|a| !a.host.contains(':'))
+        .map(|a| a.host)
+        .unwrap_or_else(|| "127.0.0.1".to_string());
+    if let Some(uri) = inner.relay_pairing_uri.as_deref() {
+        let encoded: String = url::form_urlencoded::byte_serialize(uri.as_bytes()).collect();
+        Some(format!("http://{host_ip}:{port}/#p={encoded}"))
+    } else {
+        Some(format!("http://{host_ip}:{port}/"))
+    }
+}
+async fn sync_daemon_companion(app: &AppHandle, host: &MobileHost) -> Result<(), String> {
+    let Some((ws_url, token)) = crate::daemon::active_credentials(app) else {
+        return Ok(());
+    };
+    let (want_bridge, relay_enabled, relay_url, prev_room) = {
+        let mut inner = host
+            .inner
+            .lock()
+            .map_err(|_| "Mobile service unavailable")?;
+        if let Some(tx) = inner.bridge_shutdown_tx.take() {
+            let _ = tx.send(true);
+        }
+        (
+            inner.config.enabled || inner.config.relay_enabled,
+            inner.config.relay_enabled,
+            inner.config.relay_url.clone(),
+            inner.relay_room_id.take(),
+        )
+    };
+    let endpoint = monocode_daemon::ctl::DaemonEndpoint {
+        ws_url: ws_url.clone(),
+        token: token.clone(),
+    };
+    if let Some(room_id) = prev_room {
+        let req_id = uuid::Uuid::new_v4().to_string();
+        let params = json!({ "roomId": room_id });
+        let _ = monocode_daemon::ctl::call_async(
+            &endpoint,
+            "relay.disconnect",
+            &params,
+            &req_id,
+            std::time::Duration::from_secs(10),
+        )
+        .await;
+    }
+    if !want_bridge {
+        let mut inner = host
+            .inner
+            .lock()
+            .map_err(|_| "Mobile service unavailable")?;
+        inner.relay_pairing_uri = None;
+        inner.relay_secret = None;
+        return Ok(());
+    }
+
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    {
+        let mut inner = host
+            .inner
+            .lock()
+            .map_err(|_| "Mobile service unavailable")?;
+        inner.bridge_shutdown_tx = Some(shutdown_tx);
+    }
+
+    let app_bridge = app.clone();
+    let host_bridge = host.clone();
+    let ws_for_bridge = ws_url.clone();
+    let token_for_bridge = token.clone();
+    tauri::async_runtime::spawn(async move {
+        monocode_daemon::companion_router::run_gui_companion_bridge(
+            ws_for_bridge,
+            token_for_bridge,
+            "main".to_string(),
+            None,
+            shutdown_rx,
+            move |method, params| {
+                let app = app_bridge.clone();
+                let host = host_bridge.clone();
+                async move {
+                    let req = json!({
+                        "version": VERSION,
+                        "id": uuid::Uuid::new_v4().to_string(),
+                        "method": method,
+                        "params": params,
+                    });
+                    handle_forwarded(&app, &host, req).await
+                }
+            },
+        )
+        .await;
+    });
+
+    let info_req_id = uuid::Uuid::new_v4().to_string();
+    let empty_params = json!({});
+    if let Ok(info) = monocode_daemon::ctl::call_async(
+        &endpoint,
+        "companion.webInfo",
+        &empty_params,
+        &info_req_id,
+        std::time::Duration::from_secs(10),
     )
+    .await
+    {
+        let port = info["port"].as_u64().unwrap_or(0) as u16;
+        if let Ok(mut inner) = host.inner.lock() {
+            inner.web_port = if info["enabled"] == true && port > 0 {
+                Some(port)
+            } else {
+                None
+            };
+        }
+    }
+
+    if relay_enabled && !relay_url.trim().is_empty() {
+        let connect_req_id = uuid::Uuid::new_v4().to_string();
+        let connect_params = json!({ "relayUrl": relay_url });
+        let res = monocode_daemon::ctl::call_async(
+            &endpoint,
+            "relay.connect",
+            &connect_params,
+            &connect_req_id,
+            std::time::Duration::from_secs(15),
+        )
+        .await?;
+        let mut inner = host
+            .inner
+            .lock()
+            .map_err(|_| "Mobile service unavailable")?;
+        inner.relay_room_id = res["roomId"].as_str().map(str::to_string);
+        inner.relay_secret = res["pairingSecretBase64"].as_str().map(str::to_string);
+        inner.relay_pairing_uri = res["pairingUri"].as_str().map(str::to_string);
+    } else if let Ok(mut inner) = host.inner.lock() {
+        inner.relay_pairing_uri = None;
+        inner.relay_secret = None;
+    }
+
+    Ok(())
 }
 async fn start(app: &AppHandle, host: &MobileHost) -> Result<(), String> {
     let identity = identity(host)?;
@@ -240,15 +430,25 @@ async fn start(app: &AppHandle, host: &MobileHost) -> Result<(), String> {
     Ok(())
 }
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn mobile_configure(
     app: AppHandle,
     host: State<'_, MobileHost>,
     enabled: bool,
     open_router: bool,
     remote_address: String,
+    relay_enabled: Option<bool>,
+    relay_url: Option<String>,
+    web_companion_enabled: Option<bool>,
 ) -> Result<(), String> {
     if !remote_address.trim().is_empty() {
         Address::parse(&remote_address)?;
+    }
+    if let Some(url) = relay_url.as_deref() {
+        let trimmed = url.trim();
+        if !trimmed.is_empty() && !trimmed.starts_with("ws://") && !trimmed.starts_with("wss://") {
+            return Err("Relay URL must start with ws:// or wss://".into());
+        }
     }
     {
         let mut inner = host
@@ -259,6 +459,12 @@ pub async fn mobile_configure(
             enabled,
             open_router,
             remote_address: remote_address.trim().into(),
+            relay_enabled: relay_enabled.unwrap_or(inner.config.relay_enabled),
+            relay_url: relay_url
+                .map(|s| s.trim().to_string())
+                .unwrap_or_else(|| inner.config.relay_url.clone()),
+            web_companion_enabled: web_companion_enabled
+                .unwrap_or(inner.config.web_companion_enabled),
             devices: inner.config.devices.clone(),
         };
         save(&host, &config)?;
@@ -279,6 +485,7 @@ pub async fn mobile_configure(
         start(&app, &host).await?;
     }
     crate::mobile_router::restart(&host);
+    sync_daemon_companion(&app, &host).await?;
     Ok(())
 }
 #[tauri::command]
@@ -301,9 +508,32 @@ pub fn mobile_invite(host: State<'_, MobileHost>) -> Result<Value, String> {
     let expires = now() + 15 * 60;
     host.gate.allow(key.clone(), Some(expires));
     inner.invitations.insert(key, Invitation { expires });
-    let invitation = json!({"version":VERSION,"name":name(),"fingerprint":identity.fingerprint()?,"addresses":addresses(&inner),"identity":join,"expires":expires});
+    let mut invitation = json!({
+        "version": VERSION,
+        "name": name(),
+        "fingerprint": identity.fingerprint()?,
+        "addresses": addresses(&inner),
+        "identity": join,
+        "expires": expires,
+    });
+    if inner.config.relay_enabled {
+        if let (Some(room), Some(secret)) =
+            (inner.relay_room_id.as_ref(), inner.relay_secret.as_ref())
+        {
+            invitation["relay"] = json!({
+                "url": inner.config.relay_url,
+                "room": room,
+                "secret": secret,
+            });
+        }
+    }
     let code = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&invitation).map_err(|e| e.to_string())?);
-    Ok(json!({"url":format!("pulsecode://pair?i={code}"),"expires":expires}))
+    Ok(json!({
+        "url": format!("pulsecode://pair?i={code}"),
+        "webUrl": web_companion_url(&inner),
+        "relayUrl": inner.relay_pairing_uri,
+        "expires": expires,
+    }))
 }
 #[tauri::command]
 pub fn mobile_cancel_invite(host: State<'_, MobileHost>) {
@@ -760,6 +990,13 @@ async fn handle(
             "session.rename",
             "session.delete",
             "session.archive",
+            "pulses.list",
+            "pulses.get",
+            "pulses.respond",
+            "pulses.answer",
+            "pulses.steer",
+            "pulses.stop",
+            "preview.snapshot",
         ]
         .contains(&method)
         {
@@ -768,7 +1005,7 @@ async fn handle(
         if inner.pending.len() >= 16 {
             return Err("Desktop is busy; try again".into());
         }
-        let catalog = merged_catalog(app, &mut inner);
+        let _catalog = merged_catalog(app, &mut inner);
         // The model sheet asks about a conversation when it has one, else a
         // project, and goes to the window that owns whichever it named.
         let route = match method {
@@ -784,15 +1021,23 @@ async fn handle(
             | "project.gitAction" => "project.changes",
             _ => method,
         };
-        let entity = if route == "session.start" || route == "project.changes" {
-            params["projectId"].as_str()
+        let owner = if method.starts_with("pulses.") || method == "preview.snapshot" {
+            inner
+                .catalogs
+                .keys()
+                .next()
+                .cloned()
+                .unwrap_or_else(|| "main".to_string())
         } else {
-            params["conversationId"].as_str()
-        }
-        .ok_or("Missing workspace item")?;
-        let owner = pick_owner(&inner.catalogs, route, entity)
-            .ok_or("This workspace item is no longer available")?;
-        drop(catalog);
+            let entity = if route == "session.start" || route == "project.changes" {
+                params["projectId"].as_str()
+            } else {
+                params["conversationId"].as_str()
+            }
+            .ok_or("Missing workspace item")?;
+            pick_owner(&inner.catalogs, route, entity)
+                .ok_or("This workspace item is no longer available")?
+        };
         let id = uuid::Uuid::new_v4().to_string();
         let command_id = request["id"]
             .as_str()
@@ -831,6 +1076,83 @@ async fn handle(
     if !host.gate.admits(peer) {
         return Err("Device revoked".into());
     }
+    if response["ok"] == true {
+        Ok(response["result"].clone())
+    } else {
+        Err(response["error"]
+            .as_str()
+            .unwrap_or("Desktop request failed")
+            .into())
+    }
+}
+
+async fn handle_forwarded(
+    app: &AppHandle,
+    host: &MobileHost,
+    request: Value,
+) -> Result<Value, String> {
+    let method = request["method"].as_str().ok_or("Invalid mobile method")?;
+    let mut params = request["params"].clone();
+    if !params.is_object() {
+        params = json!({});
+    }
+    let receiver = {
+        let mut inner = host
+            .inner
+            .lock()
+            .map_err(|_| "Mobile service unavailable")?;
+        if method == "workspace.list" {
+            let mut catalog = merged_catalog(app, &mut inner);
+            catalog["sessions"] = json!(recent_sessions(&catalog["sessions"]));
+            catalog["addresses"] = json!(addresses(&inner));
+            return Ok(catalog);
+        }
+        if method == "sessions.list" {
+            let catalog = merged_catalog(app, &mut inner);
+            return Ok(session_page(&catalog["sessions"], &params));
+        }
+        let _catalog = merged_catalog(app, &mut inner);
+        let owner = inner
+            .catalogs
+            .keys()
+            .next()
+            .cloned()
+            .unwrap_or_else(|| "main".to_string());
+        let id = uuid::Uuid::new_v4().to_string();
+        let command_id = request["id"]
+            .as_str()
+            .filter(|v| !v.is_empty())
+            .unwrap_or(&id)
+            .to_string();
+        if method == "session.start" {
+            params["sessionId"] = json!(session_id(&command_id));
+        }
+        let (send, receive) = oneshot::channel();
+        inner.pending.insert(
+            id.clone(),
+            Pending {
+                window: owner.clone(),
+                reply: send,
+            },
+        );
+        if app
+            .emit_to(
+                owner.as_str(),
+                "monocode-mobile-request",
+                json!({"id": id, "commandId": command_id, "method": method, "params": params}),
+            )
+            .is_err()
+        {
+            inner.pending.remove(&id);
+            return Err("Desktop window is unavailable".into());
+        }
+        (id, receive)
+    };
+    let response = tokio::time::timeout(Duration::from_secs(20), receiver.1).await;
+    host.inner.lock().unwrap().pending.remove(&receiver.0);
+    let response = response
+        .map_err(|_| "Desktop window did not answer")?
+        .map_err(|_| "Desktop window closed")?;
     if response["ok"] == true {
         Ok(response["result"].clone())
     } else {
@@ -970,6 +1292,11 @@ mod tests {
                 router_address: None,
                 router_status: "Off".into(),
                 router_started: false,
+                relay_room_id: None,
+                relay_secret: None,
+                relay_pairing_uri: None,
+                web_port: None,
+                bridge_shutdown_tx: None,
             })),
         };
         (host, join, phone)

@@ -89,10 +89,12 @@ import { useComposerDockMotion } from "./useComposerDockMotion";
 import { MOD } from "../../../platform/tauri/platform";
 import {
   acknowledgeQuoteRequest,
+  ADD_ELEMENT_TO_CHAT_EVENT,
   ADD_TO_CHAT_EVENT,
   type AddToChatRequest,
   type QuoteRequest,
 } from "../model/quoteDraft";
+import type { UiElementContext } from "../../preview/model/elementContext";
 import { createNote, noteTitle } from "../../notes";
 import {
   loadNotesEnabled,
@@ -479,6 +481,7 @@ const LocalSessionPane = memo(function LocalSessionPane({
     [onFocus, session.id],
   );
   const quoteRequestId = useRef(0);
+  const elementRequestId = useRef(0);
   const jumpVisibility = useTranscriptJumpVisibility();
   const [editingLastTurn, setEditingLastTurn] = useState(false);
   useEffect(() => {
@@ -499,6 +502,10 @@ const LocalSessionPane = memo(function LocalSessionPane({
       void orchestrator.hydrate(session.id).catch(console.error);
   }, [remote, session.id, session.inboxAsk, session.worktreeRemoved]);
   const [quoteRequest, setQuoteRequest] = useState<QuoteRequest>();
+  const [elementContextRequest, setElementContextRequest] = useState<{
+    id: number;
+    element: UiElementContext;
+  }>();
   const btw = useBtwConversation({
     available:
       !remote &&
@@ -600,6 +607,11 @@ const LocalSessionPane = memo(function LocalSessionPane({
   const acknowledgeQuote = useCallback((handledId: number) => {
     setQuoteRequest((current) => acknowledgeQuoteRequest(current, handledId));
   }, []);
+  const acknowledgeElementContext = useCallback((handledId: number) => {
+    setElementContextRequest((current) =>
+      current?.id === handledId ? undefined : current,
+    );
+  }, []);
   const notesEnabled = useSyncExternalStore(
     subscribeNotesEnabled,
     loadNotesEnabled,
@@ -639,8 +651,22 @@ const LocalSessionPane = memo(function LocalSessionPane({
       if (!detail?.text) return;
       addSelectionToChat(detail.text, detail.mode);
     };
+    const onElement = (event: Event) => {
+      const custom = event as CustomEvent<UiElementContext>;
+      if (!custom.detail || custom.defaultPrevented) return;
+      custom.preventDefault();
+      elementRequestId.current += 1;
+      setElementContextRequest({
+        id: elementRequestId.current,
+        element: custom.detail,
+      });
+    };
     window.addEventListener(ADD_TO_CHAT_EVENT, onAdd);
-    return () => window.removeEventListener(ADD_TO_CHAT_EVENT, onAdd);
+    window.addEventListener(ADD_ELEMENT_TO_CHAT_EVENT, onElement);
+    return () => {
+      window.removeEventListener(ADD_TO_CHAT_EVENT, onAdd);
+      window.removeEventListener(ADD_ELEMENT_TO_CHAT_EVENT, onElement);
+    };
   }, [addSelectionToChat, addToChatTarget]);
   const workCwd = sessionWorkCwd(session);
   const reviewHidden =
@@ -685,6 +711,8 @@ const LocalSessionPane = memo(function LocalSessionPane({
       hideTopBar={!!session.inboxAsk}
       context={session.context}
       quoteRequest={quoteRequest}
+      elementContextRequest={elementContextRequest}
+      onElementContextConsumed={acknowledgeElementContext}
       initialDraft={
         draftRef.current ??
         (session.inboxCard || session.noteCard || session.handoffCard

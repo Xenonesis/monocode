@@ -53,6 +53,8 @@ pub struct PtySpawnParams {
     pub rows: u16,
     #[serde(default)]
     pub shell: Option<String>,
+    #[serde(default)]
+    pub env: HashMap<String, String>,
 }
 
 fn default_cols() -> u16 {
@@ -184,6 +186,11 @@ impl DaemonPtyHost {
         let mut command = CommandBuilder::new(&shell);
         command.cwd(cwd_path);
         command.env("TERM", "xterm-256color");
+        for (key, value) in &params.env {
+            if !key.trim().is_empty() {
+                command.env(key, value);
+            }
+        }
 
         let child = pair
             .slave

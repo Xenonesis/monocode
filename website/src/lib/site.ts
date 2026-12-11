@@ -1,4 +1,4 @@
-export const SITE_VERSION = "0.1.2";
+export const SITE_VERSION = "0.1.3";
 
 export const PROVIDER_LABELS = [
   "Claude Code",

@@ -70,7 +70,7 @@ ssh -N -L 3774:127.0.0.1:3774 user@your-host
 # Settings → Connections → Connect to an existing host by URL:
 # http://127.0.0.1:3774  + the device token printed by pair`,
     notes: [
-      "Automatic path (requires a packaged host archive + .sha256 for the exact desktop version and remote architecture; packaged hosts ship from release v0.5.0 onward): Add machine downloads the matching host package, verifies its checksum, installs a background service, pairs this desktop, and opens a private SSH forward on a temporary loopback port. The current v0.1.2 release publishes no packaged host archives, so use the manual setup below instead.",
+      "Automatic path (requires a packaged host archive + .sha256 for the exact desktop version and remote architecture; packaged hosts ship from release v0.5.0 onward): Add machine downloads the matching host package, verifies its checksum, installs a background service, pairs this desktop, and opens a private SSH forward on a temporary loopback port. The current v0.1.3 release publishes no packaged host archives, so use the manual setup below instead.",
       "Manual setup (docs/remote-access.md:42-69): on the host, use Node.js 24 or newer, run npm ci and npm run host:build from a MonoCode checkout, then start the host and pair (the commands above). pair prints a device ID and token — create a separate credential per desktop; tokens grant control of the host as its OS user.",
       "Then open the SSH tunnel from your laptop (ssh -N -L 3774:127.0.0.1:3774 user@your-host) and, in Settings → Connections → Connect to an existing host by URL, enter http://127.0.0.1:3774 and the device token. The host binds only to 127.0.0.1:3774.",
       "Not available in remote projects yet: @ file mentions, operator mode, terminals, worktree deletion, and skills or slash commands other than /plan and /compact.",
@@ -81,13 +81,13 @@ ssh -N -L 3774:127.0.0.1:3774 user@your-host
     title: "4. Zero-Knowledge E2EE Relay",
     Icon: Lock,
     summary:
-      "Self-host a zero-knowledge WebSocket relay to pair a browser companion using HKDF-SHA256 + AES-256-GCM. The mobile app does not use the relay - it connects directly to the desktop over QUIC/mTLS.",
+      "Self-host a zero-knowledge WebSocket relay or pair your Android / iOS mobile companion directly using HKDF-SHA256 + AES-256-GCM or QUIC/mTLS.",
     code: `# Start the standalone zero-knowledge WebSocket relay
 monocode-daemon relay --bind 127.0.0.1:8787`,
     notes: [
-      "Both endpoints derive the session key from the pairing secret with HKDF-SHA256 (info monocode-relay-e2ee-v1) and encrypt with AES-256-GCM — no separate key-exchange step is negotiated in the live pairing flow.",
-      "The companion client (src/platform/daemon/relayClient.ts) uses Web Crypto SubtleCrypto and is wire-compatible with the daemon relay code.",
-      "Mobile (invite-only iPhone beta) pairs directly with the desktop over QUIC and mutually authenticated TLS 1.3, not through this relay - see mobile/README.md.",
+      "Both endpoints derive the session key from the pairing secret with HKDF-SHA256 (info monocode-relay-e2ee-v1) and encrypt with AES-256-GCM — matching Web Crypto SubtleCrypto and native RelayCrypto.",
+      "The companion client (src/platform/daemon/relayClient.ts) and mobile Android APK / iOS app connect seamlessly over direct QUIC/mTLS or the E2EE relay.",
+      "Grab the latest Android APK from the home download selector (/api/download?platform=android) or GitHub Releases.",
     ],
   },
   {

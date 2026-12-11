@@ -631,7 +631,11 @@ fn finish_removal(
     }
     tx.execute("DELETE FROM worktree_removals WHERE path = ?1", [path])
         .map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())
+    tx.commit().map_err(|e| e.to_string())?;
+    if restore.is_empty() {
+        let _ = monocode_daemon::pulse_store::release_worktree_lease(conn, path);
+    }
+    Ok(())
 }
 
 pub(crate) fn reconcile_removals(conn: &rusqlite::Connection) -> Result<(), String> {

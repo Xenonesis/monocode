@@ -16,6 +16,7 @@ import {
 } from "../tauri/pty";
 import { bytesToBase64 } from "./relayClient";
 import {
+  bootstrapDaemonTransportFromLocation,
   isDaemonTransportActive,
   setActiveDaemonClient,
   type DaemonRpcTransport,
@@ -160,5 +161,33 @@ describe("daemon platform transport parity", () => {
       "pty.resize",
       "pty.kill",
     ]);
+  });
+
+  it("extracts #p= relay secrets from URL hash and scrubs history state", () => {
+    const uri = `pulsecode://relay?url=${encodeURIComponent("ws://127.0.0.1:8787")}&room=r1&secret=${encodeURIComponent(bytesToBase64(new Uint8Array(32).fill(5)))}`;
+    const replaceState = vi.fn();
+    const originalWindow = globalThis.window;
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {
+        location: {
+          pathname: "/app",
+          search: "",
+          hash: `#p=${encodeURIComponent(uri)}`,
+        },
+        history: { replaceState },
+      },
+    });
+    try {
+      const client = bootstrapDaemonTransportFromLocation();
+      expect(client).not.toBeNull();
+      expect(replaceState).toHaveBeenCalledWith(null, "", "/app");
+      client?.close();
+    } finally {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: originalWindow,
+      });
+    }
   });
 });

@@ -10,6 +10,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { setGrabbing, suppressTextSelection } from "../../../shared/lib/drag";
+import { beginNativeOverlayOcclusion } from "../../../shared/hooks/useNativeOverlayOcclusion";
 import { beginLayoutTransition } from "../../../shared/lib/layoutTransition";
 import {
   paneDropFromPoint,
@@ -615,6 +616,7 @@ function PaneTreeComponent({
       const startX = event.clientX;
       const startY = event.clientY;
       let active = false;
+      let releaseOcclusion: (() => void) | null = null;
 
       let lastX = startX;
       let lastY = startY;
@@ -633,6 +635,7 @@ function PaneTreeComponent({
           }
           active = true;
           setGrabbing(true);
+          releaseOcclusion = beginNativeOverlayOcclusion();
           onFocusRef.current(fromId);
           setPaneDrag({ fromId, overId: null, edge: "left" });
         }
@@ -668,6 +671,8 @@ function PaneTreeComponent({
         window.removeEventListener("keydown", onKey);
         restoreSelection();
         setGrabbing(false);
+        releaseOcclusion?.();
+        releaseOcclusion = null;
         setPaneDrag(null);
         setExternalTitleTabDrop(null);
         try {
@@ -1064,6 +1069,7 @@ function Sash({
           handle.setPointerCapture(e.pointerId);
           const rect = parent.getBoundingClientRect();
           const restoreSelection = suppressTextSelection();
+          const releaseOcclusion = beginNativeOverlayOcclusion();
           const previousCursor = document.body.style.cursor;
           document.body.style.cursor = row ? "col-resize" : "row-resize";
           const origin = row
@@ -1098,6 +1104,7 @@ function Sash({
             handle.removeEventListener("pointercancel", cancel);
             window.removeEventListener("keydown", keydown);
             restoreSelection();
+            releaseOcclusion();
             document.body.style.cursor = previousCursor;
             if (!moved) return;
             if (commit) onCommit(nextBoundary);

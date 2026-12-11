@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, ShieldCheck, Terminal } from "lucide-react";
+import { ArrowRight, CheckCircle2, ShieldCheck, Smartphone, Terminal } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { PulseCodeLogo } from "@/components/PulseCodeLogo";
 import { BentoShowcase } from "@/components/BentoShowcase";
@@ -54,9 +54,8 @@ export default function HomePage() {
 
               <p className="mt-5 text-base leading-relaxed text-[var(--color-muted-foreground)] sm:text-lg">
                 Tabs are sessions. The composer is the input. Speak prompts, tune
-                effort, and watch thinking unfold — while running your coding
-                agents side by side with parallel Git worktrees, an experimental
-                remote host over SSH, and phone pairing directly over QUIC in the invite-only iPhone beta.
+                effort, inspect live UI previews, and watch thinking unfold — while running your coding
+                agents side by side with parallel Git worktrees, Pulse orchestration, and phone pairing via Android APK or E2EE web relay.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
@@ -66,6 +65,13 @@ export default function HomePage() {
                 >
                   <span>Download for Desktop</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </a>
+                <a
+                  href="/api/download?platform=android"
+                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-card)]/90 px-6 py-3 text-sm font-medium text-[var(--color-foreground)] backdrop-blur-xs transition-colors duration-200 hover:border-[var(--color-muted-foreground)] hover:bg-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)]"
+                >
+                  <Smartphone className="h-4 w-4 text-[var(--color-accent)]" aria-hidden="true" />
+                  <span>Download Android APK</span>
                 </a>
                 <a
                   href="#architecture"

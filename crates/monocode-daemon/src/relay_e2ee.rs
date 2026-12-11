@@ -8,6 +8,7 @@ use ring::agreement::{agree_ephemeral, EphemeralPrivateKey, UnparsedPublicKey, E
 use ring::hkdf::{KeyType, Salt, HKDF_SHA256};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 pub const RELAY_HKDF_INFO: &[u8] = b"monocode-relay-e2ee-v1";
 pub const RELAY_ENVELOPE_VERSION: u8 = 1;
@@ -18,6 +19,49 @@ impl KeyType for Aes256KeyLen {
     fn len(&self) -> usize {
         32
     }
+}
+
+pub struct ReplayGuard {
+    last_seq: HashMap<String, u64>,
+}
+
+impl Default for ReplayGuard {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ReplayGuard {
+    pub fn new() -> Self {
+        Self {
+            last_seq: HashMap::new(),
+        }
+    }
+
+    pub fn check_and_record(&mut self, sender_id: &str, seq: u64) -> Result<(), String> {
+        if seq == 0 {
+            return Err("Envelope sequence number must be >= 1".to_string());
+        }
+        if let Some(&prev) = self.last_seq.get(sender_id) {
+            if seq <= prev {
+                return Err(format!(
+                    "Replayed or out-of-order envelope seq {seq} <= {prev} for sender {sender_id}"
+                ));
+            }
+        }
+        self.last_seq.insert(sender_id.to_string(), seq);
+        Ok(())
+    }
+
+    pub fn reset(&mut self) {
+        self.last_seq.clear();
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EcdhHelloPayload {
+    pub public_key_base64: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -176,5 +220,16 @@ mod tests {
         let k1 = alice.derive_key(&bob_pub, "room-ecdh").unwrap();
         let k2 = bob.derive_key(&alice_pub, "room-ecdh").unwrap();
         assert_eq!(k1, k2);
+    }
+
+    #[test]
+    fn replay_guard_rejects_zero_replays_and_stale_sequences() {
+        let mut guard = ReplayGuard::new();
+        assert!(guard.check_and_record("peer-1", 0).is_err());
+        assert!(guard.check_and_record("peer-1", 1).is_ok());
+        assert!(guard.check_and_record("peer-1", 1).is_err());
+        assert!(guard.check_and_record("peer-1", 5).is_ok());
+        assert!(guard.check_and_record("peer-1", 4).is_err());
+        assert!(guard.check_and_record("peer-2", 1).is_ok());
     }
 }

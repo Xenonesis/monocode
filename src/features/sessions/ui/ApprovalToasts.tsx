@@ -7,6 +7,7 @@ import { useProjectNotificationPreferences } from "../../notifications/hooks/use
 import type { ApprovalDecision } from "../../../integrations/harness";
 import type { PendingApprovalNotice } from "../../notifications/model/approvalToast";
 import { LAYER } from "../../../shared/lib/layers";
+import { useReportNativeOverlayOcclusion } from "../../../shared/hooks/useNativeOverlayOcclusion";
 import {
   HARNESS_TITLE,
   sessionDisplayTitle,
@@ -34,6 +35,7 @@ export function ApprovalToasts({
   topOffset = 12,
 }: Props) {
   useProjectNotificationPreferences();
+  useReportNativeOverlayOcclusion(notices.length > 0);
   if (notices.length === 0) return null;
 
   return createPortal(

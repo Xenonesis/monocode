@@ -9,6 +9,7 @@ import {
 import { SurfaceTabs } from "../../workspace/ui/SurfaceTabs";
 import {
   isAgentTab,
+  isAppPreviewTab,
   isChangesTab,
   isCommitTab,
   isPlanTab,
@@ -52,6 +53,10 @@ const SessionChangesDiff = lazySurface(async () => {
 const TerminalView = lazySurface(async () => {
   const module = await import("../../terminal/ui/TerminalView");
   return { default: module.TerminalView };
+});
+const PreviewPane = lazySurface(async () => {
+  const module = await import("../../preview/ui/PreviewPane");
+  return { default: module.PreviewPane };
 });
 
 type Props = {
@@ -127,7 +132,10 @@ function FilePaneComponent({
           isCommitTab(file) ||
           isChangesTab(file) ||
           (diffViewer === "unified" && isReviewTab(file)) ||
-          (!isAgentTab(file) && !isPlanTab(file) && !isReleaseNotesTab(file));
+          (!isAgentTab(file) &&
+            !isPlanTab(file) &&
+            !isReleaseNotesTab(file) &&
+            !isAppPreviewTab(file));
         return {
           id: file.id,
           active,
@@ -221,6 +229,8 @@ function FilePaneComponent({
                 />
               ) : isReleaseNotesTab(file) ? (
                 <ReleaseNotesSurface source={file.releaseNotes} />
+              ) : isAppPreviewTab(file) ? (
+                <PreviewPane source={file.appPreview} visible={active} />
               ) : isTerminalTab(file) ? (
                 <TerminalView
                   id={file.id}

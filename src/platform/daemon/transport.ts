@@ -57,16 +57,47 @@ export function configureRelayDaemonTransport(
 }
 
 export function bootstrapDaemonTransportFromLocation(): DaemonRpcTransport | null {
-  if (typeof window === "undefined" || !window.location?.search) {
+  if (typeof window === "undefined") {
     return null;
   }
-  const params = new URLSearchParams(window.location.search);
-  const relayUri = params.get("relay");
+  const hashRaw = window.location?.hash?.startsWith("#")
+    ? window.location.hash.slice(1)
+    : "";
+  const hashParams = new URLSearchParams(hashRaw);
+  const queryParams = new URLSearchParams(window.location?.search ?? "");
+
+  // Prefer hash fragments (#relay= / #p= / #daemon=) over query params so secrets
+  // are never sent in HTTP Referer or server access logs, then scrub the hash.
+  const hashSecretRelay = hashParams.get("p") || hashParams.get("relay");
+  if (hashSecretRelay) {
+    if (typeof window.history?.replaceState === "function") {
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${window.location.search}`,
+      );
+    }
+    return configureRelayDaemonTransport(hashSecretRelay);
+  }
+  const hashWs = hashParams.get("daemon");
+  const hashToken = hashParams.get("token");
+  if (hashWs && hashToken) {
+    if (typeof window.history?.replaceState === "function") {
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${window.location.search}`,
+      );
+    }
+    return configureDirectDaemonTransport(hashWs, hashToken);
+  }
+
+  const relayUri = queryParams.get("relay");
   if (relayUri) {
     return configureRelayDaemonTransport(relayUri);
   }
-  const wsUrl = params.get("daemon");
-  const token = params.get("token");
+  const wsUrl = queryParams.get("daemon");
+  const token = queryParams.get("token");
   if (wsUrl && token) {
     return configureDirectDaemonTransport(wsUrl, token);
   }

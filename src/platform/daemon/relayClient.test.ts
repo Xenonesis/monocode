@@ -6,6 +6,7 @@ import {
   deriveRelaySessionKey,
   encryptRelayEnvelope,
   parseRelayPairingUri,
+  RelayReplayGuard,
   type RelayWireMessage,
 } from "./relayClient";
 
@@ -108,5 +109,15 @@ describe("CompanionRelayClient E2EE", () => {
       method: "system.health",
     });
     client.close();
+  });
+
+  it("enforces monotonic replay sequences per sender", () => {
+    const guard = new RelayReplayGuard();
+    expect(() => guard.checkAndRecord("host-1", 0)).toThrow();
+    expect(() => guard.checkAndRecord("host-1", 1)).not.toThrow();
+    expect(() => guard.checkAndRecord("host-1", 1)).toThrow(/Replayed/);
+    expect(() => guard.checkAndRecord("host-1", 3)).not.toThrow();
+    expect(() => guard.checkAndRecord("host-1", 2)).toThrow(/Replayed/);
+    expect(() => guard.checkAndRecord("host-2", 1)).not.toThrow();
   });
 });

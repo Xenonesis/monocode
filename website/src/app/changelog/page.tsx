@@ -19,8 +19,22 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
-    version: "v0.1.2 — Voice Whisper Fallback, Quick Composer & Signed Auto-Updater",
+    version: "v0.1.3 — Pulse Orchestration v2, Embedded Preview Picker & Android APK",
     tag: "Latest",
+    date: "2026-12-11",
+    highlights: [
+      "Added Pulse CLI and headless monocode-daemon supervisor JSON-RPC methods (pulses.spawn, pulses.gate, pulses.await, pulses.list, system.health) synchronized across desktop GUI and daemon.",
+      "Added Embedded App Preview pane with Design Mode element inspection and structured ElementContextPill composer attachments.",
+      "Added signed Android companion APK build alongside zero-knowledge E2EE web relay and daemon companion serving.",
+    ],
+    links: [
+      { label: "Download Windows .exe", href: "/api/download?platform=windows" },
+      { label: "Download Android .apk", href: "/api/download?platform=android" },
+    ],
+  },
+  {
+    version: "v0.1.2 — Voice Whisper Fallback, Quick Composer & Signed Auto-Updater",
+    tag: "Release",
     date: "2026-12-10",
     highlights: [
       "Added a voice dictation engine selector (Auto vs Whisper), a speech language selector (English US, English India, Hindi/Hinglish hi-IN, System default), and Whisper/Groq/local whisper.cpp endpoint fallback in Settings.",

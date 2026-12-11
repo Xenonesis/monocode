@@ -15,6 +15,7 @@ mod session_preview;
 pub use session_preview::SessionPreviewData;
 mod edit;
 pub mod kv_board;
+pub mod pulse;
 mod shared;
 mod side_threads;
 mod thread_files;

@@ -1,10 +1,14 @@
 //! Standalone headless MonoCode daemon with JSON-RPC 2.0 over WebSocket.
+pub mod companion_router;
+pub mod ctl;
 pub mod orchestrator;
 pub mod pty;
+pub mod pulse_supervisor;
 pub mod relay_client;
 pub mod relay_e2ee;
 pub mod relay_server;
 pub use monocode_core::remote;
+pub use monocode_core::store::pulse as pulse_store;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
@@ -34,10 +38,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{broadcast, watch};
+use tokio::sync::{broadcast, mpsc as tokio_mpsc, watch};
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::Message;
@@ -47,6 +52,8 @@ use orchestrator::{
     EnqueueTaskParams, OrchestratorTaskStatus, UpdateTaskStatusParams,
 };
 use pty::{DaemonNotification, DaemonPtyHost, PtySpawnParams};
+use pulse_store::{get_worktree_lease, lease_worktree_port, PulseStatus};
+use pulse_supervisor::{PulseSupervisor, SpawnPulseParams};
 use relay_client::DaemonRelayHost;
 
 const SUPPORTED_METHODS: &[&str] = &[
@@ -89,6 +96,48 @@ const SUPPORTED_METHODS: &[&str] = &[
     "orchestrator.get",
     "orchestrator.updateStatus",
     "orchestrator.cancel",
+    "pulses.spawn",
+    "pulses.list",
+    "pulses.get",
+    "pulses.gate",
+    "pulses.ask",
+    "pulses.reply",
+    "pulses.inbox",
+    "pulses.steer",
+    "pulses.stop",
+    "pulses.respond",
+    "pulses.answer",
+    "worktrees.leasePort",
+    "preview.open",
+    "preview.snapshot",
+    "companion.registerGuiHost",
+    "companion.unregisterGuiHost",
+    "companion.guiReply",
+    "companion.publishCatalog",
+    "companion.status",
+    "companion.webInfo",
+    "workspace.list",
+    "conversation.read",
+    "conversation.older",
+    "conversation.send",
+    "session.start",
+    "session.configure",
+    "session.answerQuestion",
+    "session.keepQuestionOpen",
+    "session.cancel",
+    "session.rename",
+    "session.delete",
+    "session.archive",
+    "models.list",
+    "accounts.usage",
+    "project.changes",
+    "project.worktrees",
+    "project.files",
+    "project.file",
+    "project.search",
+    "project.fileHighlight",
+    "project.git",
+    "project.gitAction",
 ];
 
 #[derive(Debug, Clone)]
@@ -99,6 +148,8 @@ pub struct DaemonConfig {
     pub auth_token: String,
     pub gui_pid: Option<u32>,
     pub service_mode: bool,
+    pub companion_dist: Option<PathBuf>,
+    pub web_bind: String,
 }
 
 impl Default for DaemonConfig {
@@ -110,6 +161,8 @@ impl Default for DaemonConfig {
             auth_token: uuid::Uuid::new_v4().to_string(),
             gui_pid: None,
             service_mode: false,
+            companion_dist: None,
+            web_bind: "127.0.0.1:0".to_string(),
         }
     }
 }
@@ -135,12 +188,23 @@ pub struct DaemonState {
     conn: Mutex<Connection>,
     config: DaemonConfig,
     started_at: Instant,
+    bound_port: AtomicU16,
     pty: DaemonPtyHost,
+    pulses: PulseSupervisor,
     relay: DaemonRelayHost,
+    pub companion: Arc<companion_router::CompanionRouter>,
     events: broadcast::Sender<DaemonNotification>,
 }
 
 impl DaemonState {
+    pub fn bound_port(&self) -> u16 {
+        let port = self.bound_port.load(Ordering::Relaxed);
+        if port != 0 {
+            port
+        } else {
+            self.config.port
+        }
+    }
     pub fn open(config: DaemonConfig) -> Result<Self, String> {
         std::fs::create_dir_all(&config.data_dir).map_err(|e| e.to_string())?;
         let db_path = config.data_dir.join("pulsecode.db");
@@ -164,13 +228,17 @@ impl DaemonState {
         ensure_board_state_table(&conn).map_err(|e| e.to_string())?;
         ensure_trusted_worktree_hooks_table(&conn).map_err(|e| e.to_string())?;
         ensure_orchestrator_table(&conn).map_err(|e| e.to_string())?;
+        pulse_store::ensure_pulse_tables(&conn).map_err(|e| e.to_string())?;
         let (events, _) = broadcast::channel(256);
         Ok(Self {
             conn: Mutex::new(conn),
             config,
             started_at: Instant::now(),
+            bound_port: AtomicU16::new(0),
             pty: DaemonPtyHost::new(events.clone()),
+            pulses: PulseSupervisor::default(),
             relay: DaemonRelayHost::default(),
+            companion: Arc::new(companion_router::CompanionRouter::default()),
             events,
         })
     }
@@ -248,6 +316,7 @@ pub async fn start_daemon(state: Arc<DaemonState>) -> Result<RunningDaemon, Stri
         .await
         .map_err(|e| format!("Failed to bind {bind_addr}: {e}"))?;
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
+    state.bound_port.store(addr.port(), Ordering::Relaxed);
     let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
 
     if let Some(gui_pid) = state.config.gui_pid {
@@ -347,27 +416,49 @@ async fn handle_connection(stream: TcpStream, state: Arc<DaemonState>) -> Result
 
     let (mut sink, mut source) = ws.split();
     let mut events_rx = state.events.subscribe();
+    let (reply_tx, mut reply_rx) = tokio_mpsc::unbounded_channel::<String>();
+    let conn_id = uuid::Uuid::new_v4().to_string();
     loop {
         tokio::select! {
             biased;
             incoming = source.next() => {
                 let Some(msg) = incoming else { break };
-                let msg = msg.map_err(|e| e.to_string())?;
+                let msg = match msg {
+                    Ok(m) => m,
+                    Err(err) => {
+                        state.companion.unregister_gui(&conn_id);
+                        return Err(err.to_string());
+                    }
+                };
                 match msg {
                     Message::Text(text) => {
-                        let response = dispatch_rpc_text(&state, &text);
-                        let payload = serde_json::to_string(&response).map_err(|e| e.to_string())?;
-                        sink.send(Message::Text(payload.into()))
-                            .await
-                            .map_err(|e| e.to_string())?;
+                        let req_state = Arc::clone(&state);
+                        let tx = reply_tx.clone();
+                        let req_conn = conn_id.clone();
+                        tokio::spawn(async move {
+                            let response =
+                                dispatch_rpc_text_async_conn(&req_state, &text, Some((&req_conn, &tx)))
+                                    .await;
+                            if let Ok(payload) = serde_json::to_string(&response) {
+                                let _ = tx.send(payload);
+                            }
+                        });
                     }
                     Message::Ping(data) => {
-                        sink.send(Message::Pong(data))
-                            .await
-                            .map_err(|e| e.to_string())?;
+                        if let Err(err) = sink.send(Message::Pong(data)).await {
+                            state.companion.unregister_gui(&conn_id);
+                            return Err(err.to_string());
+                        }
                     }
                     Message::Close(_) => break,
                     _ => {}
+                }
+            }
+            out = reply_rx.recv() => {
+                let Some(payload) = out else { break };
+                if let Err(err) = sink.send(Message::Text(payload.into())).await {
+                    state.companion.unregister_gui(&conn_id);
+                    return Err(err.to_string());
                 }
             }
             notif = events_rx.recv() => {
@@ -379,9 +470,10 @@ async fn handle_connection(stream: TcpStream, state: Arc<DaemonState>) -> Result
                             "params": event.params,
                         }))
                         .map_err(|e| e.to_string())?;
-                        sink.send(Message::Text(payload.into()))
-                            .await
-                            .map_err(|e| e.to_string())?;
+                        if let Err(err) = sink.send(Message::Text(payload.into())).await {
+                            state.companion.unregister_gui(&conn_id);
+                            return Err(err.to_string());
+                        }
                     }
                     Err(broadcast::error::RecvError::Lagged(_)) => continue,
                     Err(broadcast::error::RecvError::Closed) => break,
@@ -389,7 +481,203 @@ async fn handle_connection(stream: TcpStream, state: Arc<DaemonState>) -> Result
             }
         }
     }
+    state.companion.unregister_gui(&conn_id);
     Ok(())
+}
+
+pub async fn dispatch_rpc_text_async(state: &Arc<DaemonState>, raw: &str) -> Value {
+    dispatch_rpc_text_async_conn(state, raw, None).await
+}
+
+async fn dispatch_rpc_text_async_conn(
+    state: &Arc<DaemonState>,
+    raw: &str,
+    conn_ctx: Option<(&str, &tokio_mpsc::UnboundedSender<String>)>,
+) -> Value {
+    let req: JsonRpcRequest = match serde_json::from_str(raw) {
+        Ok(req) => req,
+        Err(err) => {
+            return serde_json::to_value(JsonRpcResponse::err(
+                Value::Null,
+                -32700,
+                format!("Parse error: {err}"),
+            ))
+            .unwrap_or(Value::Null);
+        }
+    };
+    let id = req.id.clone().unwrap_or(Value::Null);
+    let res = match req.method.as_str() {
+        "pulses.gate" => handle_pulses_gate(state, req.params).await,
+        "pulses.ask" => handle_pulses_ask(state, req.params).await,
+        "companion.registerGuiHost" => {
+            let Some((conn_id, tx)) = conn_ctx else {
+                return serde_json::to_value(JsonRpcResponse::err(
+                    id,
+                    -32000,
+                    "companion.registerGuiHost requires an active WebSocket connection",
+                ))
+                .unwrap_or(Value::Null);
+            };
+            let label = req
+                .params
+                .get("label")
+                .and_then(Value::as_str)
+                .unwrap_or("main")
+                .to_string();
+            let catalog = req.params.get("catalog").cloned();
+            state
+                .companion
+                .register_gui(conn_id.to_string(), label, catalog, tx.clone());
+            Ok(json!({ "ok": true, "connId": conn_id }))
+        }
+        "companion.unregisterGuiHost" => {
+            if let Some((conn_id, _)) = conn_ctx {
+                state.companion.unregister_gui(conn_id);
+            }
+            Ok(json!({ "ok": true }))
+        }
+        "companion.guiReply" => {
+            let request_id = req
+                .params
+                .get("requestId")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let ok = req
+                .params
+                .get("ok")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let result = req.params.get("result").cloned().unwrap_or(Value::Null);
+            let error = req
+                .params
+                .get("error")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            let resolved = state
+                .companion
+                .resolve_gui_reply(request_id, ok, result, error);
+            Ok(json!({ "resolved": resolved }))
+        }
+        "companion.publishCatalog" => {
+            state.companion.update_catalog(req.params);
+            Ok(json!({ "ok": true }))
+        }
+        "companion.status" => Ok(state.companion.status()),
+        "companion.webInfo" => {
+            let info = state.companion.web_info();
+            serde_json::to_value(info).map_err(|e| (-32000, e.to_string()))
+        }
+        "workspace.list"
+        | "conversation.read"
+        | "conversation.older"
+        | "conversation.send"
+        | "session.start"
+        | "session.configure"
+        | "session.answerQuestion"
+        | "session.keepQuestionOpen"
+        | "session.cancel"
+        | "session.rename"
+        | "session.delete"
+        | "session.archive"
+        | "models.list"
+        | "accounts.usage"
+        | "project.changes"
+        | "project.worktrees"
+        | "project.files"
+        | "project.file"
+        | "project.search"
+        | "project.fileHighlight"
+        | "project.git"
+        | "project.gitAction"
+        | "preview.snapshot" => {
+            companion_router::dispatch_companion_rpc(state, &req.method, req.params).await
+        }
+        _ => handle_rpc_method(state, &req.method, req.params),
+    };
+    let resp = match res {
+        Ok(result) => JsonRpcResponse::ok(id, result),
+        Err((code, msg)) => JsonRpcResponse::err(id, code, msg),
+    };
+    serde_json::to_value(resp).unwrap_or(Value::Null)
+}
+
+async fn handle_pulses_gate(
+    state: &Arc<DaemonState>,
+    params: Value,
+) -> Result<Value, (i64, String)> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Params {
+        pulse_ids: Vec<String>,
+        #[serde(default = "default_gate_mode")]
+        mode: String,
+        #[serde(default = "default_gate_timeout")]
+        timeout_seconds: u64,
+        #[serde(default = "default_true_flag")]
+        wake_on_blocked: bool,
+    }
+    fn default_gate_mode() -> String {
+        "all".to_string()
+    }
+    fn default_gate_timeout() -> u64 {
+        20
+    }
+    fn default_true_flag() -> bool {
+        true
+    }
+    let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+    let gate = PulseSupervisor::gate(
+        Arc::clone(state),
+        p.pulse_ids,
+        &p.mode,
+        p.timeout_seconds,
+        p.wake_on_blocked,
+    )
+    .await
+    .map_err(|e| (-32000, e))?;
+    serde_json::to_value(gate).map_err(|e| (-32000, e.to_string()))
+}
+
+async fn handle_pulses_ask(
+    state: &Arc<DaemonState>,
+    params: Value,
+) -> Result<Value, (i64, String)> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Params {
+        #[serde(default = "default_sender")]
+        from_pulse_id: String,
+        to_pulse_id: String,
+        question: String,
+        #[serde(default)]
+        await_reply: bool,
+        #[serde(default = "default_wake")]
+        wake: bool,
+        #[serde(default = "default_ask_timeout")]
+        timeout_seconds: u64,
+    }
+    fn default_sender() -> String {
+        "lead".to_string()
+    }
+    fn default_wake() -> bool {
+        true
+    }
+    fn default_ask_timeout() -> u64 {
+        20
+    }
+    let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+    let (message, reply) = PulseSupervisor::ask_and_maybe_wait(
+        Arc::clone(state),
+        &p.from_pulse_id,
+        &p.to_pulse_id,
+        &p.question,
+        p.await_reply,
+        p.wake,
+        p.timeout_seconds,
+    )
+    .await
+    .map_err(|e| (-32000, e))?;
+    Ok(json!({ "message": message, "reply": reply }))
 }
 
 pub fn dispatch_rpc_text(state: &Arc<DaemonState>, raw: &str) -> Value {
@@ -834,8 +1122,17 @@ fn handle_rpc_method(
             Ok(json!({ "ok": true }))
         }
         "pty.spawn" => {
-            let p: PtySpawnParams =
+            let mut p: PtySpawnParams =
                 serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            if !p.env.contains_key("PULSECODE_PORT") {
+                if let Ok(conn) = state.conn.lock() {
+                    if let Ok(Some(lease)) = get_worktree_lease(&conn, &p.cwd) {
+                        for (k, v) in lease.env {
+                            p.env.entry(k).or_insert(v);
+                        }
+                    }
+                }
+            }
             let spawned = state.pty.spawn(p).map_err(|e| (-32000, e))?;
             serde_json::to_value(spawned).map_err(|e| (-32000, e.to_string()))
         }
@@ -1005,6 +1302,174 @@ fn handle_rpc_method(
             .map_err(|e| (-32000, e))?;
             serde_json::to_value(task).map_err(|e| (-32000, e.to_string()))
         }
+        "pulses.spawn" => {
+            let p: SpawnPulseParams =
+                serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let node = PulseSupervisor::spawn(Arc::clone(state), p).map_err(|e| (-32000, e))?;
+            serde_json::to_value(node).map_err(|e| (-32000, e.to_string()))
+        }
+        "pulses.list" => {
+            #[derive(Deserialize, Default)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                parent_id: Option<String>,
+                status: Option<String>,
+                #[serde(default)]
+                include_completed: bool,
+            }
+            let p: Params = if params.is_null() {
+                Params::default()
+            } else {
+                serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?
+            };
+            let status = p
+                .status
+                .as_deref()
+                .map(PulseStatus::parse)
+                .transpose()
+                .map_err(|e| (-32602, e))?;
+            let items =
+                PulseSupervisor::list(state, p.parent_id.as_deref(), status, p.include_completed)
+                    .map_err(|e| (-32000, e))?;
+            serde_json::to_value(items).map_err(|e| (-32000, e.to_string()))
+        }
+        "pulses.get" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                pulse_id: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let item = PulseSupervisor::get(state, &p.pulse_id).map_err(|e| (-32000, e))?;
+            serde_json::to_value(item).map_err(|e| (-32000, e.to_string()))
+        }
+        "pulses.reply" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                from_pulse_id: Option<String>,
+                message_id: String,
+                answer: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let reply = PulseSupervisor::reply_message(
+                state,
+                p.from_pulse_id.as_deref(),
+                &p.message_id,
+                &p.answer,
+            )
+            .map_err(|e| (-32000, e))?;
+            serde_json::to_value(reply).map_err(|e| (-32000, e.to_string()))
+        }
+        "pulses.inbox" => {
+            #[derive(Deserialize, Default)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                pulse_id: Option<String>,
+                #[serde(default = "default_true_inbox")]
+                unread_only: bool,
+                #[serde(default)]
+                mark_read: bool,
+            }
+            fn default_true_inbox() -> bool {
+                true
+            }
+            let p: Params = if params.is_null() {
+                Params::default()
+            } else {
+                serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?
+            };
+            let items =
+                PulseSupervisor::inbox(state, p.pulse_id.as_deref(), p.unread_only, p.mark_read)
+                    .map_err(|e| (-32000, e))?;
+            serde_json::to_value(items).map_err(|e| (-32000, e.to_string()))
+        }
+        "pulses.steer" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                pulse_id: String,
+                text: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let node =
+                PulseSupervisor::steer(state, &p.pulse_id, &p.text).map_err(|e| (-32000, e))?;
+            serde_json::to_value(node).map_err(|e| (-32000, e.to_string()))
+        }
+        "pulses.stop" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                pulse_id: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let node = PulseSupervisor::stop(state, &p.pulse_id).map_err(|e| (-32000, e))?;
+            serde_json::to_value(node).map_err(|e| (-32000, e.to_string()))
+        }
+        "pulses.respond" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                pulse_id: String,
+                request_id: Option<String>,
+                decision: String,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let node = PulseSupervisor::respond_approval(
+                state,
+                &p.pulse_id,
+                p.request_id.as_deref(),
+                &p.decision,
+            )
+            .map_err(|e| (-32000, e))?;
+            serde_json::to_value(node).map_err(|e| (-32000, e.to_string()))
+        }
+        "pulses.answer" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                pulse_id: String,
+                request_id: Option<String>,
+                answers: Vec<Vec<String>>,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let node = PulseSupervisor::answer_question(
+                state,
+                &p.pulse_id,
+                p.request_id.as_deref(),
+                p.answers,
+            )
+            .map_err(|e| (-32000, e))?;
+            serde_json::to_value(node).map_err(|e| (-32000, e.to_string()))
+        }
+        "worktrees.leasePort" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Params {
+                worktree_cwd: String,
+                repo_root: Option<String>,
+                pulse_id: Option<String>,
+                count: Option<u16>,
+            }
+            let p: Params = serde_json::from_value(params).map_err(|e| (-32602, e.to_string()))?;
+            let conn = state
+                .conn
+                .lock()
+                .map_err(|_| (-32000, "Daemon store is locked".to_string()))?;
+            let lease = lease_worktree_port(
+                &conn,
+                &p.worktree_cwd,
+                p.repo_root.as_deref().unwrap_or(&p.worktree_cwd),
+                p.pulse_id.as_deref(),
+                p.count,
+            )
+            .map_err(|e| (-32000, e))?;
+            serde_json::to_value(lease).map_err(|e| (-32000, e.to_string()))
+        }
+        "preview.open" | "preview.snapshot" => Err((
+            -32000,
+            "Embedded App Preview requires a PulseCode desktop GUI window; launch via the desktop app.".to_string(),
+        )),
         _ => Err((-32601, format!("Method not found: {method}"))),
     }
 }

@@ -1,14 +1,14 @@
+use base64::Engine as _;
 #[cfg(target_os = "windows")]
 use serde::Serialize;
+use std::io::Read;
 #[cfg(target_os = "windows")]
 use std::io::{BufRead, BufReader, Write};
 #[cfg(target_os = "windows")]
 use std::process::{Child, Command, Stdio};
 #[cfg(target_os = "windows")]
 use std::sync::Mutex;
-use std::io::Read;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use base64::Engine as _;
 use tauri::{AppHandle, WebviewWindow};
 #[cfg(target_os = "windows")]
 use tauri::{Emitter, Manager};
@@ -388,8 +388,14 @@ mod tests {
 
     #[test]
     fn normalizes_whisper_language_codes() {
-        assert_eq!(normalize_whisper_language(Some("en-US")).as_deref(), Some("en"));
-        assert_eq!(normalize_whisper_language(Some("hi-IN")).as_deref(), Some("hi"));
+        assert_eq!(
+            normalize_whisper_language(Some("en-US")).as_deref(),
+            Some("en")
+        );
+        assert_eq!(
+            normalize_whisper_language(Some("hi-IN")).as_deref(),
+            Some("hi")
+        );
         assert_eq!(normalize_whisper_language(Some("auto")), None);
         assert_eq!(normalize_whisper_language(Some("  ")), None);
     }
@@ -400,9 +406,18 @@ mod tests {
             filename_for_mime(Some("audio/webm;codecs=opus")),
             ("dictation.webm", "audio/webm")
         );
-        assert_eq!(filename_for_mime(Some("audio/wav")), ("dictation.wav", "audio/wav"));
-        assert_eq!(filename_for_mime(Some("audio/ogg")), ("dictation.ogg", "audio/ogg"));
-        assert_eq!(filename_for_mime(Some("audio/mp4")), ("dictation.m4a", "audio/mp4"));
+        assert_eq!(
+            filename_for_mime(Some("audio/wav")),
+            ("dictation.wav", "audio/wav")
+        );
+        assert_eq!(
+            filename_for_mime(Some("audio/ogg")),
+            ("dictation.ogg", "audio/ogg")
+        );
+        assert_eq!(
+            filename_for_mime(Some("audio/mp4")),
+            ("dictation.m4a", "audio/mp4")
+        );
     }
 
     #[test]

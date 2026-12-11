@@ -7,6 +7,27 @@
 const RELAY_HKDF_INFO = new TextEncoder().encode("monocode-relay-e2ee-v1");
 const RELAY_ENVELOPE_VERSION = 1;
 
+export class RelayReplayGuard {
+  private lastSeq = new Map<string, number>();
+
+  checkAndRecord(senderId: string, seq: number): void {
+    if (!Number.isInteger(seq) || seq <= 0) {
+      throw new Error(`Invalid relay envelope seq: ${seq}`);
+    }
+    const prev = this.lastSeq.get(senderId) ?? 0;
+    if (seq <= prev) {
+      throw new Error(
+        `Replayed or out-of-order relay seq ${seq} <= ${prev} for ${senderId}`,
+      );
+    }
+    this.lastSeq.set(senderId, seq);
+  }
+
+  reset(): void {
+    this.lastSeq.clear();
+  }
+}
+
 export interface EncryptedEnvelope {
   v: number;
   roomId: string;
@@ -197,6 +218,8 @@ export async function decryptRelayEnvelope(
 export class CompanionRelayClient {
   private ws: WebSocket | null = null;
   private keyPromise: Promise<CryptoKey>;
+  private ratchetPromise: Promise<void> | null = null;
+  private replayGuard = new RelayReplayGuard();
   private connectPromise: Promise<void> | null = null;
   private nextId = 1;
   private seq = 1;
@@ -284,6 +307,11 @@ export class CompanionRelayClient {
         try {
           const wire = JSON.parse(String(event.data)) as RelayWireMessage;
           if (wire.type !== "envelope" || !wire.envelope) return;
+          if (wire.envelope.roomId !== this.roomId) return;
+          this.replayGuard.checkAndRecord(
+            wire.envelope.senderId,
+            wire.envelope.seq,
+          );
           const key = await this.keyPromise;
           const plain = await decryptRelayEnvelope(key, wire.envelope);
           const rpc = JSON.parse(plain) as {
@@ -318,6 +346,49 @@ export class CompanionRelayClient {
     });
 
     return this.connectPromise;
+  }
+
+  async rotateSessionKeyEcdh(): Promise<void> {
+    if (this.ratchetPromise) return this.ratchetPromise;
+    const subtle = getSubtle();
+    this.ratchetPromise = (async () => {
+      const pair = await subtle.generateKey(
+        { name: "ECDH", namedCurve: "P-256" },
+        true,
+        ["deriveBits"],
+      );
+      const rawPub = new Uint8Array(
+        await subtle.exportKey("raw", pair.publicKey),
+      );
+      const reply = await this.call<{ publicKeyBase64: string }>(
+        "companion.ecdhHello",
+        { publicKeyBase64: bytesToBase64(rawPub) },
+      );
+      const peerRaw = base64ToBytes(reply.publicKeyBase64);
+      const peerPub = await subtle.importKey(
+        "raw",
+        toArrayBuffer(peerRaw),
+        { name: "ECDH", namedCurve: "P-256" },
+        false,
+        [],
+      );
+      const sharedBits = new Uint8Array(
+        await subtle.deriveBits(
+          { name: "ECDH", public: peerPub },
+          pair.privateKey,
+          256,
+        ),
+      );
+      this.keyPromise = deriveRelaySessionKey(
+        bytesToBase64(sharedBits),
+        this.roomId,
+      );
+    })();
+    try {
+      await this.ratchetPromise;
+    } finally {
+      this.ratchetPromise = null;
+    }
   }
 
   onNotification<T = unknown>(
@@ -378,6 +449,7 @@ export class CompanionRelayClient {
 
   close(): void {
     this.connectPromise = null;
+    this.replayGuard.reset();
     if (this.ws) {
       this.ws.close();
       this.ws = null;

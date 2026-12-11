@@ -3,6 +3,7 @@ import { X } from "./icons";
 import { useContext, useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useLockOverscroll } from "../hooks/useLockOverscroll";
+import { useReportNativeOverlayOcclusion } from "../hooks/useNativeOverlayOcclusion";
 import { LAYER } from "../lib/layers";
 import { GlassBackdrop } from "../../app/shell/GlassBackdrop";
 import { InDialog } from "./Popover";
@@ -49,6 +50,7 @@ export function ModalPanel({
   children,
 }: Props) {
   const popupHost = useContext(NativePopupHost);
+  useReportNativeOverlayOcclusion(!popupHost);
   const closeRef = useRef<HTMLButtonElement>(null);
   const lockOverscroll = useLockOverscroll<HTMLDivElement>();
   const uid = useId();

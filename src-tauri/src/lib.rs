@@ -40,6 +40,7 @@ mod notes;
 mod notifications;
 mod pasteboard;
 mod pi_usage;
+pub mod preview;
 mod project_logo;
 mod provider_session_transfer;
 mod pty;
@@ -287,6 +288,7 @@ pub fn run() {
         .manage(remote::RemoteConnections::default())
         .manage(window_transfer::WindowTransferState::new())
         .manage(voice_dictation::VoiceDictationState::default())
+        .manage(preview::PreviewHost::default())
         .setup(|app| {
             harness::reap_orphaned_harness_processes();
             session_store::init(app.handle())?;
@@ -685,6 +687,12 @@ pub fn run() {
             project_logo::save_project_logo,
             project_logo::remove_project_logo,
             project_logo::forget_logo_file,
+            preview::preview_open,
+            preview::preview_sync_bounds,
+            preview::preview_navigate,
+            preview::preview_set_inspect,
+            preview::preview_capture,
+            preview::preview_close,
         ])
         .build(context)
         .expect("error while building MonoCode");
@@ -721,6 +729,7 @@ pub fn run() {
                 .iter()
                 .any(|window| window.label() != label);
             control::window_closed(handle, &label);
+            preview::window_closed(handle, &label);
             #[cfg(target_os = "macos")]
             mono_chat::window_closed(handle, &label);
             if !other_window {
@@ -749,6 +758,7 @@ pub fn run() {
 }
 
 fn reap_harness_children(handle: &tauri::AppHandle) {
+    preview::close_all(handle);
     if let Some(host) = handle.try_state::<harness::HarnessHost>() {
         host.kill_all();
     }

@@ -81,6 +81,7 @@ import {
   prepareOrchestrationWorkerDetails,
   releaseOrchestrationWorker,
 } from "../features/orchestration/model/orchestrationWorkspace";
+import { daemonPulsesStore } from "../features/orchestration/model/daemonPulses";
 import {
   OrchestrationActions,
   OrchestrationWorkers,
@@ -283,6 +284,7 @@ import {
   openChangesTab,
   openCommitTab,
   newAgentTab,
+  newAppPreviewTab,
   openEditorTab,
   openSessionChangesTab,
   pinEditorFile,
@@ -507,9 +509,18 @@ import {
 import { applyAddToChatRequest } from "../features/sessions/model/addChatToWorkspace";
 import { newWorkspaceSession } from "./model/newWorkspaceSession";
 import {
+  ADD_ELEMENT_TO_CHAT_EVENT,
   ADD_TO_CHAT_EVENT,
   type AddToChatRequest,
 } from "../features/sessions/model/quoteDraft";
+import {
+  formatElementPromptBlock,
+  type UiElementContext,
+} from "../features/preview/model/elementContext";
+import {
+  normalizePreviewUrl,
+  previewCapture,
+} from "../features/preview/model/preview";
 import { createSessionRemover } from "../features/sessions/model/sessionRemoval";
 import { shouldGenerateSessionTitle } from "../features/sessions/model/sessionTitle";
 import {
@@ -2128,8 +2139,38 @@ function Workspace({
     };
 
     window.addEventListener(ADD_TO_CHAT_EVENT, openSessionForAddToChat);
-    return () =>
+    const openSessionForElement = (event: Event) => {
+      if (event.defaultPrevented) return;
+      const element = (event as CustomEvent<UiElementContext>).detail;
+      if (!element) return;
+      const text = formatElementPromptBlock(element);
+      const result = applyAddToChatRequest({
+        sessions: sessionsRef.current,
+        tabs: tabsRef.current,
+        activeTabId: activeTabIdRef.current,
+        projectCwd: projectCwdRef.current,
+        fallbackCwd: sessionDefaults?.cwd,
+        defaultRuntimeMode: sessionDefaults?.runtimeMode,
+        text,
+        mode: "plain",
+      });
+      if (!result) return;
+      sessionsRef.current = result.sessions;
+      tabsRef.current = result.tabs;
+      setSessions(result.sessions);
+      setTabs(result.tabs);
+      setActiveTabId(result.activeTabId);
+      setProjectTerminalFocused(false);
+      setComposerFocused(true);
+    };
+    window.addEventListener(ADD_ELEMENT_TO_CHAT_EVENT, openSessionForElement);
+    return () => {
       window.removeEventListener(ADD_TO_CHAT_EVENT, openSessionForAddToChat);
+      window.removeEventListener(
+        ADD_ELEMENT_TO_CHAT_EVENT,
+        openSessionForElement,
+      );
+    };
   }, [sessionDefaults?.cwd, sessionDefaults?.runtimeMode]);
 
   const activeSkillContext = active
@@ -7075,6 +7116,156 @@ function Workspace({
     [activateTab, insertBesideActive, closeMonoView],
   );
 
+  const openAppPreview = useCallback(
+    async (options?: {
+      url?: string;
+      worktreeCwd?: string;
+      reveal?: boolean;
+    }): Promise<{ previewId: string; url: string; title?: string }> => {
+      const targetWorktree = options?.worktreeCwd?.trim() || projectCwdRef.current;
+      let resolvedUrl = options?.url ? normalizePreviewUrl(options.url) : null;
+      if (options?.url && !resolvedUrl) {
+        throw new Error(
+          `Invalid preview URL "${options.url}"; only http:// and https:// URLs are supported.`,
+        );
+      }
+      if (!resolvedUrl) {
+        let port = 4100;
+        try {
+          if (targetWorktree && targetWorktree !== "~") {
+            const lease = await daemonPulsesStore.leaseWorktreePort(
+              targetWorktree,
+              projectCwdRef.current,
+            );
+            port = lease.portStart;
+          }
+        } catch {
+          port = 4100;
+        }
+        resolvedUrl = `http://localhost:${port}/`;
+      }
+
+      const existingTab = tabsRef.current.find((entry) =>
+        entry.editorPanes.some((pane) =>
+          pane.files.some(
+            (file) =>
+              file.appPreview &&
+              (file.appPreview.url === resolvedUrl ||
+                (options?.worktreeCwd &&
+                  file.appPreview.worktreeCwd === options.worktreeCwd)),
+          ),
+        ),
+      );
+      if (existingTab) {
+        const matchedPane = existingTab.editorPanes.find((pane) =>
+          pane.files.some(
+            (file) =>
+              file.appPreview &&
+              (file.appPreview.url === resolvedUrl ||
+                (options?.worktreeCwd &&
+                  file.appPreview.worktreeCwd === options.worktreeCwd)),
+          ),
+        );
+        const matchedFile = matchedPane?.files.find((f) => f.appPreview);
+        if (matchedPane && matchedFile?.appPreview) {
+          if (options?.reveal !== false) {
+            activateTab(existingTab.id, matchedPane.id);
+          }
+          return {
+            previewId: matchedFile.appPreview.id,
+            url: matchedFile.appPreview.url,
+            title: matchedFile.appPreview.title,
+          };
+        }
+      }
+
+      const file = newAppPreviewTab(resolvedUrl, targetWorktree, {
+        worktreeCwd: options?.worktreeCwd,
+        projectCwd: projectCwdRef.current,
+      });
+      const currentTab = tabsRef.current.find(
+        (entry) => entry.id === activeTabIdRef.current,
+      );
+      if (currentTab) {
+        const nextTab = openEditorTab(currentTab, file, {
+          split: "right",
+          pin: true,
+        });
+        setTabs((prev) =>
+          prev.map((entry) => (entry.id === nextTab.id ? nextTab : entry)),
+        );
+        if (options?.reveal !== false) {
+          const pane = nextTab.editorPanes.find((p) =>
+            p.files.some((f) => f.id === file.id),
+          );
+          if (pane) activateTab(nextTab.id, pane.id);
+        }
+      } else {
+        const created = newEditorWorkspaceTab(file);
+        setTabs((prev) => [...prev, created]);
+        if (options?.reveal !== false) {
+          setActiveTabId(created.id);
+        }
+      }
+      return {
+        previewId: file.appPreview!.id,
+        url: resolvedUrl,
+        title: file.appPreview?.title,
+      };
+    },
+    [activateTab],
+  );
+
+  const snapshotAppPreview = useCallback(
+    async (options: {
+      previewId?: string;
+      url?: string;
+      selector?: string;
+      fullPage?: boolean;
+      returnBase64?: boolean;
+    }) => {
+      let targetPreviewId = options.previewId;
+      let targetUrl = options.url;
+      if (!targetPreviewId) {
+        for (const tab of tabsRef.current) {
+          for (const pane of tab.editorPanes) {
+            const match = pane.files.find(
+              (f) =>
+                f.appPreview &&
+                (!options.url || f.appPreview.url === options.url),
+            );
+            if (match?.appPreview) {
+              targetPreviewId = match.appPreview.id;
+              targetUrl = match.appPreview.url;
+              break;
+            }
+          }
+          if (targetPreviewId) break;
+        }
+      }
+      if (!targetPreviewId) {
+        const opened = await openAppPreview({
+          url: options.url,
+          reveal: true,
+        });
+        targetPreviewId = opened.previewId;
+        targetUrl = opened.url;
+        await new Promise((resolve) => setTimeout(resolve, 350));
+      }
+      const capture = await previewCapture(targetPreviewId, {
+        selector: options.selector,
+        saveToTemp: true,
+        returnBase64: !!options.returnBase64,
+      });
+      return {
+        previewId: targetPreviewId,
+        url: targetUrl ?? "",
+        ...capture,
+      };
+    },
+    [openAppPreview],
+  );
+
   const onOpenPlan = useCallback(
     (sessionId: string, blockId: string) => {
       const tab = tabsRef.current.find((entry) => entry.id === activeTabId);
@@ -8559,7 +8750,7 @@ function Workspace({
           if (operatorCommand.matched || handAgent) {
             const cli = `${shellPath(await invoke<string>("app_cli_path"))} app`;
             appContext.push(
-              `<monocode_app>\n${handAgent ? "App access is always enabled in this thread." : "The user's Operator command enables app access in this thread, including later turns without the command."} You can start sessions, list and create project worktrees, choose a new session's checkout, read, continue, stop, archive or delete other project sessions, save unsent drafts, organize session folders, and read or write saved notes through its local CLI. Run \`${cli} --help\` when you need the exact commands and JSON fields. When reading another session, start with its latest two or three user/assistant exchanges. Request older exchanges with nextBefore or a larger excerpt only if needed. The CLI uses a session credential already in your environment; never print it. New sessions inherit this session's permission mode unless runtimeMode is set explicitly. For a new session with a draft, call sessions.start with its prompt and draft:true; do not submit a seed prompt. Sessions you start appear in the user's sidebar under this session without opening; the user opens them when they want. Only set placement right or down, or reveal:true, when the user asks to see a session open or side by side. The returned ID can be used as besideSessionId to split its pane again or moved into a folder immediately. A normal sessions.start submits its prompt but returns after acceptance, so do not wait for that agent to finish before organizing it.\n</monocode_app>`,
+              `<monocode_app>\n${handAgent ? "App access is always enabled in this thread." : "The user's Operator command enables app access in this thread, including later turns without the command."} You can start sessions, spawn autonomous daemon Pulses (\`pulses.spawn\`), wait on DAG dependencies (\`pulses.gate\`), exchange peer messages (\`pulses.ask\`/\`pulses.reply\`/\`pulses.inbox\`), reserve collision-free worktree ports (\`worktrees.leasePort\`), open and screenshot embedded web app previews (\`preview.open\`/\`preview.snapshot\`), list and create project worktrees, choose a new session's checkout, read, continue, stop, archive or delete other project sessions, save unsent drafts, organize session folders, and read or write saved notes through its local CLI. Run \`${cli} --help\` when you need the exact commands and JSON fields. When reading another session, start with its latest two or three user/assistant exchanges. Request older exchanges with nextBefore or a larger excerpt only if needed. The CLI uses a session credential already in your environment; never print it. New sessions inherit this session's permission mode unless runtimeMode is set explicitly. For a new session with a draft, call sessions.start with its prompt and draft:true; do not submit a seed prompt. Sessions you start appear in the user's sidebar under this session without opening; the user opens them when they want. Only set placement right or down, or reveal:true, when the user asks to see a session open or side by side. The returned ID can be used as besideSessionId to split its pane again or moved into a folder immediately. A normal sessions.start submits its prompt but returns after acceptance, so do not wait for that agent to finish before organizing it.\n</monocode_app>`,
             );
           }
           // A Mono reads who it is ahead of the message, so it never takes it
@@ -9221,6 +9412,37 @@ function Workspace({
     sessions,
     defaultRuntimeMode: sessionDefaults?.runtimeMode,
     command: async (method, params, commandId) => {
+      if (method === "preview.snapshot") {
+        return snapshotAppPreview({
+          previewId:
+            typeof params.previewId === "string" ? params.previewId : undefined,
+          url: typeof params.url === "string" ? params.url : undefined,
+          selector:
+            typeof params.selector === "string" ? params.selector : undefined,
+          returnBase64: params.returnBase64 !== false,
+        });
+      }
+      if (method === "pulses.list") {
+        return daemonPulsesStore.snapshot();
+      }
+      if (method === "pulses.respond") {
+        return daemonPulsesStore.respondApproval(
+          String(params.pulseId ?? ""),
+          typeof params.requestId === "string" ? params.requestId : undefined,
+          params.decision === "allow" || params.decision === "session"
+            ? params.decision
+            : "deny",
+        );
+      }
+      if (method === "pulses.steer") {
+        return daemonPulsesStore.steer(
+          String(params.pulseId ?? ""),
+          String(params.text ?? ""),
+        );
+      }
+      if (method === "pulses.stop") {
+        return daemonPulsesStore.stop(String(params.pulseId ?? ""));
+      }
       const text = typeof params.text === "string" ? params.text.trim() : "";
       if (
         (method === "session.start" || method === "conversation.send") &&
@@ -11630,6 +11852,13 @@ function Workspace({
   removeSessionRef.current = onRemoveHistorySession;
 
   useEffect(() => {
+    void daemonPulsesStore.attachFromRuntime();
+    return () => {
+      daemonPulsesStore.detach();
+    };
+  }, []);
+
+  useEffect(() => {
     const listening = listen<{
       id: string;
       namespace: string;
@@ -12020,6 +12249,8 @@ function Workspace({
             worktrees: (cwd) => listWorktrees(cwd),
             createWorktree: (cwd, branch, base, existing) =>
               createWorktreeNonInteractive(cwd, branch, base, existing),
+            openPreview: (options) => openAppPreview(options),
+            snapshotPreview: (options) => snapshotAppPreview(options),
             notes: () => invoke("notes_list"),
             note: (id) => invoke("notes_get", { id }),
             saveNote: async (note) => {
@@ -14427,6 +14658,9 @@ function Workspace({
       onToggleSessionSidebar={onToggleSessionSidebar}
       onSelect={onSelectTitleTab}
       onNewTerminal={onNewTerminal}
+      onOpenPreview={
+        looksLikeProject(sidebarCwd) ? () => void openAppPreview() : undefined
+      }
       onNewSession={
         insetLayout && !settingsOpen && looksLikeProject(sidebarCwd)
           ? onNewFromTitleBar
@@ -15186,6 +15420,7 @@ function Workspace({
               onOpenFile={onOpenFile}
               onRunAction={(id) => {
                 if (id === "reload") actions.current.onReload();
+                else if (id === "open-preview") void openAppPreview();
               }}
               onClose={() => setFilePickerOpen(false)}
             />
