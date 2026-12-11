@@ -99,7 +99,8 @@ jobs:
           New-Item -ItemType Directory -Force "release-artifacts" | Out-Null
           Copy-Item $installer.FullName "release-artifacts/"
           Copy-Item $sigFile.FullName "release-artifacts/"
-          $manifest | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 "release-artifacts/latest.json"
+          $json = $manifest | ConvertTo-Json -Depth 5
+          [System.IO.File]::WriteAllText((Join-Path (Resolve-Path "release-artifacts") "latest.json"), $json, [System.Text.UTF8Encoding]::new($false))
 
           "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append
           "INSTALLER_NAME=$($installer.Name)" | Out-File -FilePath $env:GITHUB_ENV -Append
