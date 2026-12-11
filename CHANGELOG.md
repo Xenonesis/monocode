@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-11
+
+### Added
+
+- **Silent Background Auto-Updater & Update Dialog**: Automatically checks and downloads signed desktop updates on startup and periodic intervals, surfaces one-click **Restart to update** actions in the sidebar rail, and provides an Update Settings modal with release notes and status.
+- **Android Companion APK Manifest & QR Scanner Modal**: Resolves Android APK release metadata from `latest.json` with BOM-safe UTF-8 parsing and displays a scannable QR modal directly in Mobile Settings and the Update Dialog for quick phone installs.
+- **Post-Update What's New Auto-Popup & Version Comparison**: Automatically opens What's New once after upgrading (both in-app and direct `.exe` installs), comparing `previousVersion -> currentVersion` with Major vs Minor sections and a `Compare from` selector scoped to PulseCode releases (`0.1.1+`).
+
+### Fixed
+
+- Prevented false What's New popups on fresh installs, same-version restarts, cancelled or aborted installers, downgrades, and window-transfer relaunches.
+- Emitted BOM-free UTF-8 `latest.json` manifests in `.github/workflows/windows-release.yml` and verified Android APK uploads before advertising mobile updates.
+- Updated `scripts/bump-version.mjs` to handle CRLF and LF `package-lock.json` headers reliably across desktop and mobile packages.
+
 ## [0.1.3] - 2026-12-11
 
 ### Added

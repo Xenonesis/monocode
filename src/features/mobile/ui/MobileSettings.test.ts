@@ -58,6 +58,12 @@ beforeEach(() => {
       return;
     }
     if (command === "mobile_cancel_invite") return;
+    if (command === "fetch_latest_android_manifest") {
+      return {
+        version: "0.1.4",
+        url: "https://github.com/Xenonesis/monocode/releases/download/v0.1.4/PulseCode-0.1.4-android.apk",
+      };
+    }
     throw new Error(`Unexpected command ${command}`);
   });
   container = document.createElement("div");
@@ -133,4 +139,14 @@ it("supports E2EE Relay settings and switches to Browser / Web QR", async () => 
   await act(async () => webTab.click());
   await settle();
   expect(document.body.textContent).toContain("#p=");
+});
+
+it("renders the Android APK QR card from fetch_latest_android_manifest", async () => {
+  await act(async () => root.render(createElement(MobileSettings)));
+  await settle();
+  expect(invoke).toHaveBeenCalledWith("fetch_latest_android_manifest");
+  expect(container.textContent).toContain("Android Companion APK v0.1.4");
+  expect(
+    container.querySelector('img[alt*="PulseCode Android v0.1.4"]')?.getAttribute("src"),
+  ).toContain("qr");
 });

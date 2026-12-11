@@ -19,8 +19,22 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
-    version: "v0.1.3 — Pulse Orchestration v2, Embedded Preview Picker & Android APK",
+    version: "v0.1.4 — Silent Auto-Updater, Android APK QR & Post-Update Version Comparison",
     tag: "Latest",
+    date: "2026-12-11",
+    highlights: [
+      "Added silent background auto-checking and downloading for signed Windows desktop updates with one-click Restart to update actions and a dedicated Update Dialog.",
+      "Added Android companion APK update resolution and scannable QR code modals inside Mobile Settings and the Update Dialog.",
+      "Added automatic post-update What's New comparison dialog showing Major and Minor changes between your previous version and current version (0.1.1+).",
+    ],
+    links: [
+      { label: "Download Windows .exe", href: "/api/download?platform=windows" },
+      { label: "Download Android .apk", href: "/api/download?platform=android" },
+    ],
+  },
+  {
+    version: "v0.1.3 — Pulse Orchestration v2, Embedded Preview Picker & Android APK",
+    tag: "Release",
     date: "2026-12-11",
     highlights: [
       "Added Pulse CLI and headless monocode-daemon supervisor JSON-RPC methods (pulses.spawn, pulses.gate, pulses.await, pulses.list, system.health) synchronized across desktop GUI and daemon.",

@@ -3,7 +3,7 @@
     "name": "PulseCode",
     "slug": "monocode-mobile",
     "owner": "hardbeat920",
-    "version": "0.1.3",
+    "version": "0.1.4",
     "runtimeVersion": {
       "policy": "fingerprint"
     },
@@ -22,7 +22,7 @@
     },
     "android": {
       "package": "com.pulsecode.mobile",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#000000",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

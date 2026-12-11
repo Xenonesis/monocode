@@ -23,7 +23,8 @@ import {
 import { homeDir } from "./platform/tauri/fs";
 import { setHomeDir } from "./shared/lib/paths";
 import { installNativeContextMenuGuard } from "./shared/lib/nativeContextMenu";
-import { consumeInstalledUpdate } from "./app/model/updateNotice";
+import { reconcileAppVersionOnBoot } from "./app/model/updateNotice";
+import { readAppVersion } from "./app/model/updater";
 import { initializeProviderBinaryPaths } from "./features/providers/model/providerBinaryPaths";
 // Lets file commands reach a connected machine for `remote://` paths.
 import "./features/connections/model/remoteCommands";
@@ -109,6 +110,7 @@ void Promise.all([
   providerBinaryPathsPrimed,
   preferencesPrimed,
   loadBootWorkspace(),
+  readAppVersion(),
   appLoaded,
 ]).then(
   ([
@@ -116,10 +118,13 @@ void Promise.all([
     ,
     ,
     { windowTransfer, resumed, history, historyCwd },
+    appVersion,
     { default: App },
   ]) => {
     performance.mark("monocode:workspace-ready");
-    const installedUpdate = windowTransfer ? null : consumeInstalledUpdate();
+    const installedUpdate = reconcileAppVersionOnBoot(appVersion, {
+      windowTransfer: Boolean(windowTransfer),
+    });
     ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
       <React.StrictMode>
         <BootGate>

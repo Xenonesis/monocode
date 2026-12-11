@@ -2,7 +2,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { Plus, SmartPhone, Trash2 } from "../../../shared/ui/icons";
+import {
+  useUpdaterSnapshot,
+  type AndroidUpdateMetadata,
+} from "../../../app/model/updater";
 import { PairPhoneDialog } from "./PairPhoneDialog";
+
+const FALLBACK_RELEASES_URL =
+  "https://github.com/Xenonesis/monocode/releases/latest";
 
 type Device = { id: string; name: string; fingerprint: string };
 type Status = {
@@ -38,11 +45,15 @@ const quiet =
   "px-3 py-2 text-[13px] text-content/50 hover:text-content disabled:opacity-40";
 
 export function MobileSettings() {
+  const updaterSnapshot = useUpdaterSnapshot();
   const [status, setStatus] = useState<Status | null>(null);
   const [remote, setRemote] = useState("");
   const [relayUrl, setRelayUrl] = useState("");
   const [invite, setInvite] = useState<Invite | null>(null);
   const [image, setImage] = useState("");
+  const [fetchedAndroid, setFetchedAndroid] =
+    useState<AndroidUpdateMetadata | null>(null);
+  const [apkQrImage, setApkQrImage] = useState("");
   const [now, setNow] = useState(() => Date.now() / 1000);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -111,6 +122,38 @@ export function MobileSettings() {
       disposed = true;
     };
   }, [invite]);
+
+  const androidMeta = updaterSnapshot.android ?? fetchedAndroid;
+  const apkUrl = androidMeta?.url ?? FALLBACK_RELEASES_URL;
+
+  useEffect(() => {
+    if (updaterSnapshot.android) return;
+    let disposed = false;
+    void invoke<AndroidUpdateMetadata | null>("fetch_latest_android_manifest")
+      .then((value) => {
+        if (!disposed && value?.url) setFetchedAndroid(value);
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+    };
+  }, [updaterSnapshot.android]);
+
+  useEffect(() => {
+    let disposed = false;
+    void QRCode.toDataURL(apkUrl, {
+      width: 360,
+      margin: 2,
+      errorCorrectionLevel: "M",
+    })
+      .then((value) => {
+        if (!disposed) setApkQrImage(value);
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+    };
+  }, [apkUrl]);
 
   useEffect(() => {
     if (!invite) return;
@@ -450,6 +493,48 @@ export function MobileSettings() {
           </div>
         </details>
       ) : null}
+
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-stroke bg-content/2 px-4 py-3.5">
+        <div className="flex min-w-0 flex-1 items-center gap-3.5">
+          {apkQrImage ? (
+            <div className="size-20 shrink-0 overflow-hidden rounded-lg bg-white p-1.5 shadow-sm">
+              <img
+                src={apkQrImage}
+                alt={
+                  androidMeta
+                    ? `QR code to download PulseCode Android v${androidMeta.version} APK`
+                    : "QR code for PulseCode Android releases"
+                }
+                className="size-full object-contain"
+              />
+            </div>
+          ) : null}
+          <div className="min-w-0">
+            <div className="text-[13px] font-medium text-content">
+              {androidMeta
+                ? `Android Companion APK v${androidMeta.version}`
+                : "Get Android Companion APK"}
+            </div>
+            <p className="mt-0.5 text-[12px] leading-relaxed text-content/50">
+              {androidMeta
+                ? "Scan with your phone camera to download the latest Android APK directly."
+                : "Scan to open the latest GitHub Releases page and download the Android APK."}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          className={`${button} shrink-0`}
+          onClick={() =>
+            void navigator.clipboard
+              .writeText(apkUrl)
+              .then(() => setNotice("Copied Android APK download link."))
+              .catch((reason) => setError(String(reason)))
+          }
+        >
+          Copy APK link
+        </button>
+      </div>
     </div>
   );
 }

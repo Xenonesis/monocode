@@ -60,6 +60,7 @@ mod tool_detail;
 mod trackpad_zoom;
 #[cfg(target_os = "windows")]
 mod tray;
+mod updater_manifest;
 mod voice_dictation;
 mod window;
 mod window_transfer;
@@ -452,6 +453,7 @@ pub fn run() {
             jira::jira_issue_thread,
             jira::jira_issue_comment,
             link_preview::fetch_link_preview,
+            updater_manifest::fetch_latest_android_manifest,
             voice_dictation::voice_dictation_start,
             voice_dictation::voice_dictation_stop,
             voice_dictation::voice_dictation_transcribe_whisper,

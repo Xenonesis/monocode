@@ -110,6 +110,7 @@ import { ApprovalToasts } from "../features/sessions/ui/ApprovalToasts";
 import { ResourcePressureNotice } from "../features/notifications/ui/ResourcePressureNotice";
 import { HarnessUpdateNotice } from "../features/providers/ui/HarnessUpdateNotice";
 import { NewLayoutNotice } from "./shell/NewLayoutNotice";
+import { UpdateDialog } from "./shell/UpdateDialog";
 import { WhatsNewDialog } from "./shell/WhatsNewDialog";
 import { ProviderSignInDialog } from "../features/sessions/ui/ProviderSignInDialog";
 import {
@@ -240,7 +241,12 @@ import {
 } from "../features/settings/model/uiScale";
 import { resolveZoomKeybinding } from "../features/settings/model/zoomKeybinding";
 import { resolveAppShortcut } from "../features/settings/model/appShortcuts";
-import { runUpdateFlow } from "./model/updater";
+import {
+  registerBeforeUpdateInstall,
+  runUpdateFlow,
+  startUpdaterMonitor,
+  subscribeUpdateDialogOpen,
+} from "./model/updater";
 import {
   displayAttachments,
   prepareAttachments,
@@ -308,6 +314,8 @@ import {
   type WorkspaceTab,
 } from "../features/workspace/model/layout";
 import {
+  DEFAULT_CHANGELOG_FLOOR,
+  releaseHistorySince,
   releaseNotesForVersion,
   releaseNotesTitle,
 } from "./model/releaseNotes";
@@ -880,6 +888,7 @@ import {
 } from "../features/workspace/model/workspaceSnapshot";
 import type { InstalledUpdate } from "./model/updateNotice";
 import {
+  abortQuit,
   bindResumedSessions,
   closeBusyWindow,
   closeCurrentWindow,
@@ -889,6 +898,7 @@ import {
   isAppQuitting,
   persistLiveTranscripts,
   persistQuitState,
+  prepareWorkspaceForUpdateInstall,
   reapWindowRuntime,
   setQuitWorkspace,
   type ResumedWorkspace,
@@ -1489,7 +1499,22 @@ function Workspace({
     automations: false,
   });
   const [updateNotice, setUpdateNotice] = useState(installedUpdate);
-  const [whatsNewVersion, setWhatsNewVersion] = useState<string | null>(null);
+  const [whatsNew, setWhatsNew] = useState<{
+    version: string;
+    previousVersion?: string | null;
+    notes?: string | null;
+  } | null>(() =>
+    installedUpdate
+      ? {
+          version: installedUpdate.version,
+          previousVersion: installedUpdate.previousVersion ?? null,
+          notes: installedUpdate.notes ?? null,
+        }
+      : null,
+  );
+  const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
+  const updateDialogOpenRef = useRef(false);
+  updateDialogOpenRef.current = updateDialogOpen;
   const monosEnabled = useSyncExternalStore(
     subscribeMonosEnabled,
     loadMonosEnabled,
@@ -1759,8 +1784,8 @@ function Workspace({
   const sessionNavigationIdsRef = useRef<readonly string[]>([]);
   const filePickerOpenRef = useRef(filePickerOpen);
   filePickerOpenRef.current = filePickerOpen;
-  const whatsNewVersionRef = useRef(whatsNewVersion);
-  whatsNewVersionRef.current = whatsNewVersion;
+  const whatsNewRef = useRef(whatsNew);
+  whatsNewRef.current = whatsNew;
   useEffect(() => {
     const liveSessionIds = new Set(sessions.map((session) => session.id));
     for (const [key, request] of btwRequestsRef.current) {
@@ -3064,17 +3089,29 @@ function Workspace({
     [active?.id, appendTab],
   );
 
-  const onOpenWhatsNew = useCallback((version: string) => {
-    const document = releaseNotesForVersion(version);
-    if (!document) {
-      void message(
-        "Release notes for this version are not available in this build.",
-        { title: "PulseCode" },
-      );
-      return;
-    }
-    setWhatsNewVersion(document.source.version);
-  }, []);
+  const onOpenWhatsNew = useCallback(
+    (version: string) => {
+      const document = releaseNotesForVersion(version);
+      const matchingNotice =
+        updateNotice?.version === version ? updateNotice : null;
+      const inPulseHistory = releaseHistorySince(
+        DEFAULT_CHANGELOG_FLOOR,
+      ).some((entry) => entry.version === version);
+      if (!document && !inPulseHistory && !matchingNotice?.notes) {
+        void message(
+          "Release notes for this version are not available in this build.",
+          { title: "PulseCode" },
+        );
+        return;
+      }
+      setWhatsNew({
+        version: document?.source.version ?? version,
+        previousVersion: matchingNotice?.previousVersion ?? null,
+        notes: matchingNotice?.notes ?? null,
+      });
+    },
+    [updateNotice],
+  );
 
   const createWorkspaceTab = useCallback(
     (cwd: string, focus?: WorktreeFocus) => {
@@ -6121,7 +6158,8 @@ function Workspace({
             automationsViewOpenRef.current ||
             settingsOpenRef.current ||
             filePickerOpenRef.current ||
-            whatsNewVersionRef.current,
+            whatsNewRef.current ||
+            updateDialogOpenRef.current,
           ),
         },
         (sessionId) => {
@@ -13697,7 +13735,8 @@ function Workspace({
             automationsViewOpenRef.current ||
             settingsOpenRef.current ||
             filePickerOpenRef.current ||
-            Boolean(whatsNewVersionRef.current);
+            Boolean(whatsNewRef.current) ||
+            updateDialogOpenRef.current;
           if (
             !shouldHandleListNavigation({
               blockedTarget,
@@ -13834,6 +13873,22 @@ function Workspace({
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [run]);
+
+  useEffect(() => {
+    const unregisterHooks = registerBeforeUpdateInstall({
+      prepare: prepareWorkspaceForUpdateInstall,
+      onInstallError: abortQuit,
+    });
+    const unsubscribeDialog = subscribeUpdateDialogOpen(() => {
+      setUpdateDialogOpen(true);
+    });
+    const stopMonitor = startUpdaterMonitor();
+    return () => {
+      stopMonitor();
+      unsubscribeDialog();
+      unregisterHooks();
+    };
+  }, []);
 
   useEffect(() => {
     const unlisten: Array<Promise<() => void>> = [
@@ -15487,11 +15542,16 @@ function Workspace({
               (newLayoutNoticeHeight ? newLayoutNoticeHeight + 8 : 0)
             }
           />
-          {whatsNewVersion ? (
+          {whatsNew ? (
             <WhatsNewDialog
-              version={whatsNewVersion}
-              onClose={() => setWhatsNewVersion(null)}
+              version={whatsNew.version}
+              previousVersion={whatsNew.previousVersion}
+              notes={whatsNew.notes}
+              onClose={() => setWhatsNew(null)}
             />
+          ) : null}
+          {updateDialogOpen ? (
+            <UpdateDialog onClose={() => setUpdateDialogOpen(false)} />
           ) : null}
           {attentionQueueOpen ? (
             <AttentionQueueModal

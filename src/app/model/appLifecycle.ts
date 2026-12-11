@@ -78,6 +78,27 @@ export function isAppQuitting(): boolean {
   return quitting;
 }
 
+/** Whether the active workspace window has any in-flight turns or pending inbox asks. */
+export function hasLiveInFlightSessions(): boolean {
+  if (!liveWorkspace) return false;
+  return liveWorkspace.sessions().some(isInFlightSession);
+}
+
+/** Flush, persist workspace state, and reap child processes before updater install exits. */
+export async function prepareWorkspaceForUpdateInstall(): Promise<void> {
+  if (!liveWorkspace) {
+    await handleQuitRequested();
+    return;
+  }
+  const persisted = await handleQuitRequested();
+  if (!persisted) return;
+  await reapWindowRuntime(
+    liveWorkspace.sessions(),
+    liveWorkspace.tabs(),
+    liveWorkspace.projectTerminals(),
+  ).catch(() => undefined);
+}
+
 export function setQuitWorkspace(
   sessions: () => Session[],
   tabs: () => WorkspaceTab[],

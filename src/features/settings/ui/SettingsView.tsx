@@ -431,12 +431,15 @@ import {
   type NotificationPermission,
 } from "../../notifications/model/notifications";
 import {
-  installPendingUpdate,
+  loadAutoDownloadUpdates,
   packageManagedInstall,
   packageManagerHint,
   readAppVersion,
+  requestOpenUpdateDialog,
   runUpdateFlow,
-  type UpdaterSnapshot,
+  saveAutoDownloadUpdates,
+  stagePendingUpdate,
+  useUpdaterSnapshot,
 } from "../../../app/model/updater";
 
 import { SkillsPage } from "../../skills/ui/SkillsPage";
@@ -1058,6 +1061,7 @@ function GeneralPage({
 
       <Group title="About">
         <UpdateRow onOpenWhatsNew={onOpenWhatsNew} />
+        <AutoDownloadUpdatesRow />
       </Group>
     </>
   );
@@ -1988,26 +1992,51 @@ function LinearSettings() {
   );
 }
 
+function AutoDownloadUpdatesRow() {
+  const snapshot = useUpdaterSnapshot();
+  const [autoDownload, setAutoDownload] = useState(loadAutoDownloadUpdates);
+
+  const onToggle = (next: boolean) => {
+    setAutoDownload(next);
+    saveAutoDownloadUpdates(next);
+    if (next && snapshot.phase === "available") {
+      void stagePendingUpdate({ silentErrors: true });
+    }
+  };
+
+  return (
+    <Row
+      id="auto-download-updates"
+      label="Auto-download updates"
+      description="Download and verify new PulseCode updates quietly in the background without interrupting active sessions."
+    >
+      <Toggle
+        label="Auto-download updates"
+        on={autoDownload}
+        onChange={onToggle}
+      />
+    </Row>
+  );
+}
+
 function UpdateRow({
   onOpenWhatsNew,
 }: {
   onOpenWhatsNew: (version: string) => void;
 }) {
-  const [snapshot, setSnapshot] = useState<UpdaterSnapshot>({
-    phase: "idle",
-    currentVersion: "…",
-  });
+  const snapshot = useUpdaterSnapshot();
+  const [fallbackVersion, setFallbackVersion] = useState("…");
+  const [packageManaged, setPackageManaged] = useState<
+    ReturnType<typeof packageManagedInstall> extends Promise<infer T> ? T : never
+  >(null);
 
   useEffect(() => {
     let cancelled = false;
     void Promise.all([readAppVersion(), packageManagedInstall()]).then(
-      ([currentVersion, packageManaged]) => {
+      ([version, managed]) => {
         if (cancelled) return;
-        setSnapshot((current) => ({
-          ...current,
-          currentVersion,
-          packageManaged: packageManaged ?? undefined,
-        }));
+        setFallbackVersion(version);
+        setPackageManaged(managed);
       },
     );
     return () => {
@@ -2015,21 +2044,34 @@ function UpdateRow({
     };
   }, []);
 
+  const currentVersion =
+    snapshot.currentVersion !== "…" ? snapshot.currentVersion : fallbackVersion;
+  const managed = snapshot.packageManaged ?? packageManaged;
   const busy =
     snapshot.phase === "checking" || snapshot.phase === "downloading";
   const hasUpdate = snapshot.phase === "available";
+  const isReady = snapshot.phase === "ready";
 
   const onClick = async () => {
-    if (busy) return;
-    if (hasUpdate) {
-      await installPendingUpdate(setSnapshot);
+    if (busy) {
+      if (snapshot.phase === "downloading") requestOpenUpdateDialog();
       return;
     }
-    await runUpdateFlow(true, setSnapshot);
+    if (isReady) {
+      requestOpenUpdateDialog();
+      return;
+    }
+    if (hasUpdate) {
+      requestOpenUpdateDialog();
+      void stagePendingUpdate({ silentErrors: false });
+      return;
+    }
+    await runUpdateFlow(true);
   };
 
-  const status =
-    snapshot.phase === "available"
+  const status = isReady
+    ? `Version ${snapshot.availableVersion} is downloaded and ready to install.`
+    : snapshot.phase === "available"
       ? `Version ${snapshot.availableVersion} is available.`
       : snapshot.phase === "downloading"
         ? `Downloading${snapshot.progress != null ? ` ${snapshot.progress}%` : "…"}`
@@ -2039,9 +2081,9 @@ function UpdateRow({
             ? "You're on the latest version."
             : snapshot.phase === "error"
               ? (snapshot.error ?? "Update check failed.")
-              : snapshot.packageManaged
-                ? packageManagerHint(snapshot.packageManaged)
-                : "PulseCode updates itself from the release feed.";
+              : managed
+                ? packageManagerHint(managed)
+                : "PulseCode checks for and downloads updates automatically.";
 
   return (
     <Row
@@ -2050,7 +2092,7 @@ function UpdateRow({
         <span className="flex items-baseline gap-2">
           Version
           <span className="font-mono text-[12px] text-content/45">
-            {snapshot.currentVersion}
+            {currentVersion}
           </span>
         </span>
       }
@@ -2058,20 +2100,29 @@ function UpdateRow({
     >
       <div className="flex items-center gap-2">
         <SecondaryButton
-          onClick={() => onOpenWhatsNew(snapshot.currentVersion)}
-          disabled={snapshot.currentVersion === "…"}
+          onClick={() => onOpenWhatsNew(currentVersion)}
+          disabled={currentVersion === "…"}
         >
           What's new
         </SecondaryButton>
-        <SecondaryButton onClick={() => void onClick()} disabled={busy}>
+        <SecondaryButton
+          onClick={() => void onClick()}
+          disabled={snapshot.phase === "checking"}
+        >
           {busy ? (
             <Loader className="size-3.5 animate-spin" aria-hidden />
-          ) : hasUpdate ? (
+          ) : isReady || hasUpdate ? (
             <ArrowDownCircle className="size-3.5 text-accent" aria-hidden />
           ) : (
             <RefreshCw className="size-3.5" strokeWidth={1.75} aria-hidden />
           )}
-          {hasUpdate ? "Download" : "Check for updates"}
+          {isReady
+            ? "Restart & update"
+            : snapshot.phase === "downloading"
+              ? "View progress"
+              : hasUpdate
+                ? "Download"
+                : "Check for updates"}
         </SecondaryButton>
       </div>
     </Row>

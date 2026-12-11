@@ -55,5 +55,29 @@ replaceFirst(
   /(name = "monocode"\r?\nversion = ")[^"]+(")/,
   `$1${version}$2`,
 );
+replaceFirst(
+  join(root, "mobile/package.json"),
+  /("version": ")[^"]+(")/,
+  `$1${version}$2`,
+);
+
+const mobileAppPath = join(root, "mobile/app.json");
+const mobileAppText = readFileSync(mobileAppPath, "utf8");
+const mobileVerMatch = mobileAppText.match(/("version": ")([^"]+)(")/);
+if (!mobileVerMatch) {
+  console.error(`failed to update ${mobileAppPath}`);
+  process.exit(1);
+}
+if (mobileVerMatch[2] !== version) {
+  let nextMobileApp = mobileAppText.replace(
+    /("version": ")[^"]+(")/,
+    `$1${version}$2`,
+  );
+  nextMobileApp = nextMobileApp.replace(
+    /("versionCode": )(\d+)/,
+    (_, prefix, code) => `${prefix}${Number(code) + 1}`,
+  );
+  if (nextMobileApp !== mobileAppText) writeFileSync(mobileAppPath, nextMobileApp);
+}
 
 console.log(`version ${version}`);

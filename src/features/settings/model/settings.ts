@@ -226,6 +226,12 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     keywords: "update upgrade release what's new build changelog",
   },
   {
+    id: "auto-download-updates",
+    section: "general",
+    label: "Auto-download updates",
+    keywords: "update upgrade background silent automatic download release",
+  },
+  {
     id: "sounds",
     section: "general",
     label: "Sounds",
