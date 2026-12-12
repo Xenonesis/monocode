@@ -3,7 +3,7 @@
 //   node scripts/push-gate.mjs                      (git pre-push: ref lines on stdin)
 //   node scripts/push-gate.mjs --verify-release X.Y.Z
 //   node scripts/push-gate.mjs --versions           (only manifest parity)
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -97,6 +97,53 @@ export function artifactPaths(version, root = ROOT) {
   };
 }
 
+/** The AOSP debug keystore, which every Expo Android release fell back to. */
+export const ANDROID_DEBUG_SHA256 = "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c";
+
+/** SHA-256 certificate digests in apksigner's `--print-certs` output. */
+export function parseApkCertDigests(text) {
+  return [...text.matchAll(/certificate SHA-256 digest:\s*([0-9a-f]{64})/gi)].map((m) => m[1].toLowerCase());
+}
+
+/** Release APKs must not carry the debug keystore: it cannot be replaced later. */
+export function checkApkSigning(digests) {
+  if (!digests.length) return ["apk: no signing certificate found"];
+  if (digests.includes(ANDROID_DEBUG_SHA256)) {
+    return ["apk: signed with the Android debug keystore; sign it with the upload keystore"];
+  }
+  return [];
+}
+
+/** The newest apksigner.jar in the Android SDK, or from ANDROID_APKSIGNER_JAR. */
+export function findApksignerJar(env = process.env) {
+  if (env.ANDROID_APKSIGNER_JAR) return existsSync(env.ANDROID_APKSIGNER_JAR) ? env.ANDROID_APKSIGNER_JAR : null;
+  const sdk = [env.ANDROID_HOME, env.ANDROID_SDK_ROOT, env.LOCALAPPDATA && join(env.LOCALAPPDATA, "Android", "Sdk")].find(
+    (dir) => dir && existsSync(join(dir, "build-tools")),
+  );
+  if (!sdk) return null;
+  const newest = readdirSync(join(sdk, "build-tools"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
+    .reverse()
+    .map((name) => join(sdk, "build-tools", name, "lib", "apksigner.jar"))
+    .find((jar) => existsSync(jar));
+  return newest ?? null;
+}
+
+/** Error strings from verifying an APK's signature, empty when it is releasable. */
+export function apkSigningErrors(apkPath, { env = process.env } = {}) {
+  if (!existsSync(apkPath)) return [`missing ${apkPath}`];
+  const jar = findApksignerJar(env);
+  if (!jar) return ["apk: cannot verify signing (set ANDROID_HOME or ANDROID_APKSIGNER_JAR)"];
+  const java = env.JAVA_HOME ? join(env.JAVA_HOME, "bin", process.platform === "win32" ? "java.exe" : "java") : "java";
+  const result = spawnSync(java, ["-jar", jar, "verify", "--print-certs", apkPath], { encoding: "utf8" });
+  if (result.error || result.status !== 0) {
+    return [`apk: signature does not verify (${(result.stderr || result.error?.message || "").trim().split("\n")[0]})`];
+  }
+  return checkApkSigning(parseApkCertDigests(`${result.stdout}${result.stderr}`));
+}
+
 export function checkArtifacts(version, root = ROOT) {
   const errors = [];
   const p = artifactPaths(version, root);
@@ -104,6 +151,7 @@ export function checkArtifacts(version, root = ROOT) {
     if (!existsSync(path)) errors.push(`missing ${path}`);
     else if (statSync(path).size < MIN_BINARY_BYTES) errors.push(`${label} suspiciously small: ${path}`);
   }
+  if (existsSync(p.apk) && statSync(p.apk).size >= MIN_BINARY_BYTES) errors.push(...apkSigningErrors(p.apk));
   let signature = "";
   if (!existsSync(p.sig)) errors.push(`missing ${p.sig}`);
   else {
@@ -180,6 +228,14 @@ async function main() {
     const errors = verifyRelease(v, { requireClean: !args.includes("--allow-dirty") });
     if (errors.length) fail(errors);
     console.error(`push-gate: release ${v} verified`);
+    return;
+  }
+  if (args[0] === "--verify-apk") {
+    const apk = args[1];
+    if (!apk) fail(["usage: --verify-apk PATH"]);
+    const errors = apkSigningErrors(apk);
+    if (errors.length) fail(errors);
+    console.error(`push-gate: apk ${apk} is uploaded-keystore signed`);
     return;
   }
   if (args[0] === "--versions") {

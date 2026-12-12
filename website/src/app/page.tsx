@@ -6,6 +6,7 @@ import { PulseCodeLogo } from "@/components/PulseCodeLogo";
 import { BentoShowcase } from "@/components/BentoShowcase";
 import { RecentUpdates } from "@/components/RecentUpdates";
 import { DownloadSelector } from "@/components/DownloadSelector";
+import { latestRelease } from "@/lib/release";
 import { PROVIDER_LABELS, SITE_VERSION, SUPPORT_EMAIL } from "@/lib/site";
 
 const SUPPORTED_AGENTS = PROVIDER_LABELS;
@@ -30,7 +31,8 @@ const ARCH_SPECS = [
   },
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  const release = await latestRelease();
   return (
     <div className="min-h-screen bg-transparent text-[var(--color-foreground)]">
       <Navbar />
@@ -197,7 +199,7 @@ export default function HomePage() {
             </p>
           </div>
 
-          <DownloadSelector />
+          <DownloadSelector release={release} />
         </section>
       </main>
 

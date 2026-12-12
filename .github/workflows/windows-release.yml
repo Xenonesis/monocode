@@ -151,9 +151,34 @@ jobs:
         working-directory: mobile
         run: npx expo prebuild --platform android --no-install
 
+      - name: Prepare upload keystore
+        id: keystore
+        env:
+          KEYSTORE: ${{ secrets.MONOCODE_UPLOAD_STORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.MONOCODE_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MONOCODE_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.MONOCODE_UPLOAD_KEY_PASSWORD }}
+        run: |
+          for pair in "MONOCODE_UPLOAD_STORE_BASE64:$KEYSTORE" "MONOCODE_UPLOAD_STORE_PASSWORD:$STORE_PASSWORD" "MONOCODE_UPLOAD_KEY_ALIAS:$KEY_ALIAS" "MONOCODE_UPLOAD_KEY_PASSWORD:$KEY_PASSWORD"; do
+            if [ -z "${pair#*:}" ]; then
+              echo "::error::${pair%%:*} secret is not set: a release APK must carry the upload keystore, never the debug one."
+              exit 1
+            fi
+          done
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/pulsecode-upload.keystore"
+          echo "path=$RUNNER_TEMP/pulsecode-upload.keystore" >> "$GITHUB_OUTPUT"
+
       - name: Assemble release APK
         working-directory: mobile/android
+        env:
+          MONOCODE_UPLOAD_STORE_FILE: ${{ steps.keystore.outputs.path }}
+          MONOCODE_UPLOAD_STORE_PASSWORD: ${{ secrets.MONOCODE_UPLOAD_STORE_PASSWORD }}
+          MONOCODE_UPLOAD_KEY_ALIAS: ${{ secrets.MONOCODE_UPLOAD_KEY_ALIAS }}
+          MONOCODE_UPLOAD_KEY_PASSWORD: ${{ secrets.MONOCODE_UPLOAD_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon --max-workers=2
+
+      - name: Verify release signing
+        run: node scripts/push-gate.mjs --verify-apk mobile/android/app/build/outputs/apk/release/app-release.apk
 
       - name: Package Android APK
         id: package

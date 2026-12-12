@@ -63,7 +63,7 @@ Grab the latest Windows installer (`PulseCode_<version>_x64-setup.exe`) and Andr
 git clone https://github.com/Xenonesis/monocode.git
 cd monocode
 npm install
-npm run tauri:dev
+npm run tauri dev
 ```
 
 For full build instructions, native Rust daemon architecture, and mobile setup:

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Check, Copy, Download, Laptop, Monitor, Smartphone, Terminal } from "lucide-react";
-import { SITE_VERSION } from "@/lib/site";
+import { downloadLabels, type LatestRelease } from "@/lib/release";
 
 type PlatformKey = "windows" | "android" | "macos" | "linux";
 
@@ -18,11 +18,11 @@ interface PlatformRelease {
 }
 
 
-const DEFAULT_RELEASES: Record<PlatformKey, PlatformRelease> = {
+const releasesFor = (labels: ReturnType<typeof downloadLabels>): Record<PlatformKey, PlatformRelease> => ({
   windows: {
     label: "Windows (x64)",
     subtitle: "NSIS Installer + Auto-Updater",
-    primaryLabel: `Download PulseCode_${SITE_VERSION}_x64-setup.exe`,
+    primaryLabel: labels.windows,
     primaryUrl: "/api/download?platform=windows",
     secondaryLabel: "Android APK",
     secondaryUrl: "/api/download?platform=android",
@@ -32,7 +32,7 @@ const DEFAULT_RELEASES: Record<PlatformKey, PlatformRelease> = {
   android: {
     label: "Android (APK)",
     subtitle: "Companion App + E2EE Relay",
-    primaryLabel: `Download PulseCode-${SITE_VERSION}-android.apk`,
+    primaryLabel: labels.android,
     primaryUrl: "/api/download?platform=android",
     secondaryLabel: "Release Notes",
     secondaryUrl: "/api/release-notes",
@@ -43,7 +43,7 @@ const DEFAULT_RELEASES: Record<PlatformKey, PlatformRelease> = {
   macos: {
     label: "macOS",
     subtitle: "Apple Silicon & Intel",
-    primaryLabel: "Download for macOS",
+    primaryLabel: labels.macos,
     primaryUrl: "/api/download?platform=macos",
     secondaryLabel: "Release Notes",
     secondaryUrl: "/api/release-notes",
@@ -54,22 +54,24 @@ const DEFAULT_RELEASES: Record<PlatformKey, PlatformRelease> = {
   linux: {
     label: "Linux (x86_64)",
     subtitle: ".deb, .rpm, and AppImage",
-    primaryLabel: "Download for Linux",
+    primaryLabel: labels.linux,
     primaryUrl: "/api/download?platform=linux",
     secondaryLabel: "Release Notes",
     secondaryUrl: "/api/release-notes",
-    command: "monocode-daemon --service --bind 127.0.0.1:8787",
+    command: "monocode-daemon --service --bind 127.0.0.1 --port 8787",
     notes:
       "Ubuntu / Debian / Fedora · Package downloads appear here when published; Wayland & X11 supported",
   },
-};
+});
 
-export function DownloadSelector() {
+export function DownloadSelector({ release }: { release: LatestRelease | null }) {
   const [platform, setPlatform] = useState<PlatformKey>("windows");
   const [copied, setCopied] = useState(false);
+  const labels = downloadLabels(release);
+  const releases = releasesFor(labels);
 
 
-  const active = DEFAULT_RELEASES[platform];
+  const active = releases[platform];
 
   const handleCopy = async () => {
     try {
@@ -120,6 +122,7 @@ export function DownloadSelector() {
         <div>
           <p className="font-mono text-xs uppercase tracking-wider text-[var(--color-accent)]">
             {active.label}
+            {labels.version ? ` · v${labels.version}` : ""}
           </p>
           <h3 className="mt-1 font-[family-name:var(--font-space-grotesk)] text-2xl font-bold text-[var(--color-foreground)]">
             {active.subtitle}

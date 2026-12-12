@@ -54,6 +54,7 @@
         }
       ],
       "./plugins/with-scene-lifecycle",
+      "./plugins/with-release-signing",
       "expo-router",
       [
         "expo-splash-screen",
