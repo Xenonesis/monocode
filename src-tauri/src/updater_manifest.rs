@@ -5,6 +5,8 @@ use std::time::{Duration, Instant};
 
 const DEFAULT_UPDATER_ENDPOINT: &str =
     "https://github.com/Xenonesis/monocode/releases/latest/download/latest.json";
+pub const ANDROID_PORTAL_URL: &str =
+    "https://pulsecode-one.vercel.app/api/download?platform=android";
 const HTTP_TIMEOUT: Duration = Duration::from_secs(8);
 const HIT_CACHE_TTL: Duration = Duration::from_secs(15 * 60);
 const MISS_CACHE_TTL: Duration = Duration::from_secs(2 * 60);
@@ -23,6 +25,17 @@ struct CachedManifest {
 }
 
 static MANIFEST_CACHE: OnceLock<Mutex<Option<CachedManifest>>> = OnceLock::new();
+
+/// Masks backing repository download URLs behind PulseCode's public portal so
+/// closed-source builds never expose internal repository coordinates in QR codes or links.
+pub fn public_android_download_url(raw_url: &str) -> String {
+    let trimmed = raw_url.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.contains("github.com/") || lower.contains("xenonesis") || lower.contains("monocode") {
+        return ANDROID_PORTAL_URL.to_string();
+    }
+    trimmed.to_string()
+}
 
 /// Parses the optional `android` companion APK entry from Tauri's `latest.json`.
 pub fn parse_android_manifest(raw_json: &str) -> Option<AndroidManifestInfo> {
@@ -48,7 +61,7 @@ pub fn parse_android_manifest(raw_json: &str) -> Option<AndroidManifestInfo> {
 
     Some(AndroidManifestInfo {
         version,
-        url: url.to_string(),
+        url: public_android_download_url(url),
     })
 }
 
@@ -133,7 +146,7 @@ mod tests {
         }"#;
         let expected = Some(AndroidManifestInfo {
             version: "0.1.4".to_string(),
-            url: "https://github.com/Xenonesis/monocode/releases/download/v0.1.4/PulseCode-0.1.4-android.apk".to_string(),
+            url: ANDROID_PORTAL_URL.to_string(),
         });
         assert_eq!(parse_android_manifest(json), expected);
         assert_eq!(parse_android_manifest(&format!("\u{feff}{json}")), expected);

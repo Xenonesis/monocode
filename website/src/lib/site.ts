@@ -1,4 +1,5 @@
-export const SITE_VERSION = "0.1.5";
+export const SITE_VERSION = "0.1.6";
+export const WEBSITE_URL = "https://pulsecode-one.vercel.app";
 
 export const PROVIDER_LABELS = [
   "Claude Code",

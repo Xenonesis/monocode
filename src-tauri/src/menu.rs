@@ -134,20 +134,13 @@ fn menu_item(
 pub fn dispatch(app: &AppHandle, id: &str) {
     match id {
         "help_website" => {
-            let _ = open::that("https://github.com/Xenonesis/monocode#readme");
-        }
-        "help_github" => {
-            let _ = open::that("https://github.com/Xenonesis/monocode");
+            let _ = open::that("https://pulsecode-one.vercel.app");
         }
         "help_report_bug" => {
-            let _ = open::that(
-                "https://github.com/Xenonesis/monocode/issues/new?template=bug_report.yml",
-            );
+            let _ = open::that("mailto:itisaddy7@gmail.com?subject=PulseCode%20Bug%20Report");
         }
         "help_request_feature" => {
-            let _ = open::that(
-                "https://github.com/Xenonesis/monocode/issues/new?template=feature_request.yml",
-            );
+            let _ = open::that("mailto:itisaddy7@gmail.com?subject=PulseCode%20Feature%20Request");
         }
         "new_window" => {
             let _ = crate::window::open_new_window(app);
@@ -567,13 +560,11 @@ fn build(
             .maximize()
             .build()?;
         let website = MenuItemBuilder::with_id("help_website", "PulseCode Website").build(app)?;
-        let github = MenuItemBuilder::with_id("help_github", "View on GitHub").build(app)?;
         let report_bug = MenuItemBuilder::with_id("help_report_bug", "Report a Bug…").build(app)?;
         let request_feature =
             MenuItemBuilder::with_id("help_request_feature", "Request a Feature…").build(app)?;
         let help = SubmenuBuilder::with_id(app, tauri::menu::HELP_SUBMENU_ID, "Help")
             .item(&website)
-            .item(&github)
             .separator()
             .item(&report_bug)
             .item(&request_feature)

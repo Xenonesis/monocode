@@ -149,4 +149,9 @@ it("renders the Android APK QR card from fetch_latest_android_manifest", async (
   expect(
     container.querySelector('img[alt*="PulseCode Android v0.1.4"]')?.getAttribute("src"),
   ).toContain("qr");
+  const QRCode = (await import("qrcode")).default;
+  expect(QRCode.toDataURL).toHaveBeenCalledWith(
+    "https://pulsecode-one.vercel.app/api/download?platform=android",
+    expect.any(Object),
+  );
 });

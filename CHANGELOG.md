@@ -7,62 +7,73 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-12
+
+### Added
+
+- **PulseCode Mobile Branding**: Added the full-color PulseCode icon badge and wordmark across Android Home, Drawer, Sidebar, Connect, and Settings screens, and refreshed Android launcher icons across clean builds.
+- **Redesigned What's New Experience**: Improved dialog contrast, comparison card hierarchy, typography spacing, and user-facing release summaries with zero technical filename clutter.
+
+### Fixed
+
+- **Closed-Source Distribution Links**: Routed desktop QR download links, Help menu actions, updater portal links, and download redirects cleanly through `https://pulsecode-one.vercel.app` without exposing repository links, and retired the sidebar star prompt.
+
 ## [0.1.5] - 2026-12-12
 
 ### Added
 
-- **Push & release gate**: `.githooks/pre-push` runs version-parity, web, website and Rust checks before any push, and verifies the signed `.exe`, `.exe.sig`, Android APK and BOM-free `latest.json` before a `v*` tag can be pushed. Agent sessions are guarded by `.agents/hooks.json` and `AGENTS.md`; releases are published only through `scripts/publish-release.mjs`.
+- **26+ Agent CLIs & ACP Harnesses**: Expanded agent discovery and native ACP support across Gemini CLI, GitHub Copilot, Aider, Goose, Qwen Code, Amp, Cline, Kiro, Roo Code, Crush, Mistral Vibe, Kimi, Junie, Auggie, Qoder, Hermes Agent, and Devin.
+- **Verified Signed Releases**: Enforced automated pre-release verification and cryptographic signature checks across desktop installers, Android packages, and release update feeds.
 
 ### Fixed
 
-- Agent CLI settings, update dialogs and mobile sessions polish from the 0.1.5 audit pass.
-- `scripts/bump-version.mjs` now also syncs `website/package.json` and `website/src/lib/site.ts`.
+- Polished Agent CLI settings cards with retry actions, dynamic voice dictation waveforms, update status dialogs, and mobile session syncing.
+- Synchronized version metadata consistently across desktop, companion mobile apps, and the product website.
 
 ## [0.1.4] - 2026-12-11
 
 ### Added
 
 - **Silent Background Auto-Updater & Update Dialog**: Automatically checks and downloads signed desktop updates on startup and periodic intervals, surfaces one-click **Restart to update** actions in the sidebar rail, and provides an Update Settings modal with release notes and status.
-- **Android Companion APK Manifest & QR Scanner Modal**: Resolves Android APK release metadata from `latest.json` with BOM-safe UTF-8 parsing and displays a scannable QR modal directly in Mobile Settings and the Update Dialog for quick phone installs.
-- **Post-Update What's New Auto-Popup & Version Comparison**: Automatically opens What's New once after upgrading (both in-app and direct `.exe` installs), comparing `previousVersion -> currentVersion` with Major vs Minor sections and a `Compare from` selector scoped to PulseCode releases (`0.1.1+`).
+- **Android Companion QR Scanner**: Automatically resolves the latest Android companion release and displays a scannable QR code directly inside Mobile Settings and the Update dialog for instant phone installs.
+- **Post-Update What's New Comparison**: Automatically opens What's New once after upgrading, comparing your previous release against your current version across Major and Minor highlights (`0.1.1+`).
 
 ### Fixed
 
-- Prevented false What's New popups on fresh installs, same-version restarts, cancelled or aborted installers, downgrades, and window-transfer relaunches.
-- Emitted BOM-free UTF-8 `latest.json` manifests in `.github/workflows/windows-release.yml` and verified Android APK uploads before advertising mobile updates.
-- Updated `scripts/bump-version.mjs` to handle CRLF and LF `package-lock.json` headers reliably across desktop and mobile packages.
+- Prevented false What's New popups on fresh installs, same-version restarts, cancelled or aborted installers, downgrades, and window handoffs.
+- Hardened update feed encoding and verified Android package availability before advertising mobile updates.
 
 ## [0.1.3] - 2026-12-11
 
 ### Added
 
-- **Pulse Orchestration v2 (`pulse` CLI & Headless `monocode-daemon` Supervisor)**: Run `pulse` CLI / `monocode-daemon ctl` JSON-RPC 2.0 commands (`pulses.spawn`, `pulses.gate`, `pulses.await`, `pulses.list`, `system.health`) across both the Tauri desktop GUI and headless `monocode-daemon` with shared SQLite persistence.
-- **Embedded App Preview + Design Mode Element Picker**: Live browser preview pane (`PreviewPane`, `preview.*` commands) with DOM element inspection and structured `ElementContextPill` attachments in Composer & Quick Composer.
-- **Companion Android & Zero-Knowledge E2EE Web Relay (`crates/mobile-link`, `mobile/`, `monocode-daemon`)**: End-to-end encrypted relay channel (`RelayCrypto`), headless daemon companion router & web companion bundle serving, and cross-platform Android companion sheets, dictation, and Pulse controls.
+- **Pulse Orchestration v2**: Added coordinated background Pulse task execution, gating, awaiting, and health inspection synchronized across the desktop app and background daemon.
+- **Embedded App Preview & Design Mode Picker**: Added a live browser preview pane with interactive element inspection and structured visual context attachments right inside the composer.
+- **Android Companion & Zero-Knowledge E2EE Relay**: Added the Android companion app alongside end-to-end encrypted relay pairing for phones and mobile browsers.
 
 ### Fixed
 
-- Removed duplicate `pnpm` workspace/lockfile artifacts (`@codemirror/*` singleton conflicts) and restored default `"reload"` Command Palette ordering alongside `"open-preview"`.
+- Resolved workspace editor state conflicts and restored default Command Palette ordering alongside live app preview controls.
 
 ## [0.1.2] - 2026-12-10
 
 ### Added
 
-- Voice dictation engine selector (`Auto` vs `Whisper`), speech language selector (English US, English India, Hindi/Hinglish `hi-IN`, System default), and Whisper/Groq/local `whisper.cpp` endpoint fallback in Settings and `voice_dictation_transcribe_whisper`.
-- `VoicePill` voice dictation and animated `EffortSlider` ("Faster -> Smarter") inside Quick Composer & `QuickModelSelector`.
+- **Multilingual Voice Dictation**: Added dictation engine switching (Auto vs Whisper), speech language selection (English US, English India, Hindi/Hinglish, and System default), and Whisper endpoint fallback in Settings.
+- **Quick Composer Voice & Effort Controls**: Added live voice dictation and the animated Faster -> Smarter effort selector directly inside Quick Composer.
 
 ### Fixed
 
-- Signed NSIS `.exe.sig` generation and `latest.json` updater feed generation in `.github/workflows/windows-release.yml`.
-- `SidebarRename.test.ts` compact rail assertion for `"current pulse"`, Rust 1.100 `clippy::chunks_exact_to_as_chunks` in `crates/monocode-core/src/provider/discovery.rs`, and remaining `MonoCode` UI marks/menu/checkpoint strings.
+- Fixed Windows installer signature generation for seamless automatic in-app updates.
+- Fixed Windows provider discovery edge cases, sidebar rail labels, and remaining legacy brand references.
 
 ## [0.1.1] - 2026-12-09
 
 ### Added
 
-- Renamed autonomous workers to **Pulses** with custom Living Core Starburst iconography.
-- Global Windows binary and model discovery fixes for Pi, omp, and Antigravity (`npm` / `bun` wrappers and PowerShell helpers).
-- Expandable dynamic `ThoughtLine` reasoning steps, live `VoicePill` Windows STT dictation, and `EffortSlider`.
+- **Pulses Brand Identity**: Renamed autonomous workers to **Pulses** with custom Living Core Starburst iconography.
+- **Windows Provider Discovery**: Improved global binary and model discovery on Windows for Pi, omp, and Antigravity.
+- **Live Reasoning & Voice Input**: Added expandable dynamic reasoning steps, live Windows speech-to-text dictation, and effort controls.
 
 ## [0.16.0] - 2026-10-19
 

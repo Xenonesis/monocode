@@ -9,7 +9,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { router, useGlobalSearchParams, usePathname } from "expo-router";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -19,7 +19,7 @@ import { PixelMascot } from "@/features/mascots/PixelMascot";
 import { ProjectMascot } from "@/features/mascots/ProjectMascot";
 import { plainText } from "@/features/sessions/markdownParser";
 import { HEADER_GAP, HEADER_HEIGHT, useKeyboardLift } from "@/features/sessions/SessionScreen";
-import { MONOCODE_MARK } from "@/ui/brand";
+import { PulseCodeBrand } from "@/ui/PulseCodeBrand";
 import { ChoiceMenu } from "@/ui/ChoiceMenu";
 import { CircleButton } from "@/ui/CircleButton";
 import { useWarmDitherLoading } from "@/ui/DitherLoading";
@@ -43,8 +43,6 @@ import { useWorkspace } from "./WorkspaceProvider";
 const FOOTER_HEIGHT = 50;
 /** How far past the header and footer the blur keeps fading. */
 const FADE = 16;
-/** The Monocode mark in the header. */
-const MARK = 38;
 /** A Mono row's mascot, as a chat list's avatar. */
 const AVATAR = 40;
 /** The rows' inset and their own padding, so a Mono's figure lines up with
@@ -213,11 +211,9 @@ export function WorkspaceDrawer() {
         <GradualBlur edge="bottom" height={footerTop + FADE} color={colors.drawer} />
 
         <View style={[styles.header, { top: headerTop }]}>
-          <Image
-            source={MONOCODE_MARK}
-            style={[styles.mark, { tintColor: colors.content }]}
-            accessibilityIgnoresInvertColors
-          />
+          <View style={styles.brandWrap}>
+            <PulseCodeBrand size={28} fontSize={17} />
+          </View>
           <View style={styles.headerActions}>
             <CircleButton icon="terminal" label="Pulses" onPress={() => setPulsesOpen(true)} />
             <FilterMenu filter={filter} onFilter={setFilter} show={show} onShow={setShow} />
@@ -494,11 +490,9 @@ const useStyles = themedStyles((colors) => ({
     alignItems: "center",
     gap: 10,
   },
-  // The Monocode mark, centred on a row's figure below it.
-  mark: {
-    width: MARK,
-    height: MARK,
-    marginLeft: LIST_INSET + ROW_INSET + (AVATAR - MARK) / 2 - 16,
+  brandWrap: {
+    marginLeft: LIST_INSET + ROW_INSET - 16,
+    flexShrink: 1,
   },
   foot: {
     position: "absolute",

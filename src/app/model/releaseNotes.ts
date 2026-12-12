@@ -312,6 +312,46 @@ export function classifyVersionTransition(
   return cmp > 0 ? "upgrade" : "downgrade";
 }
 
+const INTERNAL_PATH_EXT_RE =
+  /\.(?:[mc]?[jt]sx?|rs|py|json|toml|ya?ml|mjs|cjs|sh|bat|ps1|md|sig|exe|lock|css|html|gradle|cfg|conf)$/i;
+
+const INTERNAL_BASENAME_RE =
+  /^(?:AGENTS|CHANGELOG|README|Cargo|package|tauri\.conf)(?:[\w.-]*)?$/i;
+
+/**
+ * Strips internal repository file paths and developer filenames from release
+ * notes so user-facing changelogs never leak internal structure or render file chips.
+ */
+export function sanitizeReleaseNoteMarkdown(markdown: string): string {
+  return markdown
+    .replace(/`([^`\r\n]+)`/g, (match, rawInner: string) => {
+      const inner = rawInner.trim();
+      if (/^https?:\/\//i.test(inner)) return match;
+      if (/^v?\d+(?:\.\d+)+\+?$/i.test(inner)) return match;
+      if (
+        inner.includes("/") ||
+        inner.startsWith(".") ||
+        INTERNAL_PATH_EXT_RE.test(inner) ||
+        INTERNAL_BASENAME_RE.test(inner)
+      ) {
+        return "";
+      }
+      return match;
+    })
+    .replace(
+      /(?<![\w:/.-])(?:\.githooks|\.github|\.agents|\.pulsecode|src-tauri|website|scripts|crates|mobile)\/[\w./*-]+/gi,
+      "",
+    )
+    .replace(
+      /(?<![\w./-])(?:AGENTS\.md|CHANGELOG\.md|latest\.json|package-lock\.json|[\w-]+\.(?:mjs|tsx|jsx|rs|yml|yaml|gradle|sig))(?![\w./])/gi,
+      "",
+    )
+    .replace(/\s+([,.;:])/g, "$1")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\(\s*\)/g, "")
+    .trim();
+}
+
 export function compareReleaseNotes({
   currentVersion,
   previousVersion,

@@ -131,7 +131,7 @@ describe("background auto-download, shared store, and Android metadata", () => {
       pubDate: "2026-12-11T14:00:00Z",
       android: {
         version: "0.1.4",
-        url: "https://github.com/Xenonesis/monocode/releases/download/v0.1.4/PulseCode-0.1.4-android.apk",
+        url: updater.PULSECODE_ANDROID_DOWNLOAD_URL,
       },
     });
     expect(phases).toContain("checking");
@@ -274,8 +274,9 @@ describe("background auto-download, shared store, and Android metadata", () => {
     expect(opened).toHaveBeenCalledOnce();
   });
 
-  it("validates android metadata strictly", async () => {
-    const { parseAndroidUpdateMetadata } = await import("./updater");
+  it("masks repository APK URLs behind the PulseCode portal and preserves direct CDN URLs", async () => {
+    const { PULSECODE_ANDROID_DOWNLOAD_URL, parseAndroidUpdateMetadata } =
+      await import("./updater");
     expect(
       parseAndroidUpdateMetadata({
         android: {
@@ -285,7 +286,7 @@ describe("background auto-download, shared store, and Android metadata", () => {
       }),
     ).toEqual({
       version: "0.1.4",
-      url: "https://github.com/Xenonesis/monocode/releases/download/v0.1.4/PulseCode-0.1.4-android.apk",
+      url: PULSECODE_ANDROID_DOWNLOAD_URL,
     });
     expect(
       parseAndroidUpdateMetadata(

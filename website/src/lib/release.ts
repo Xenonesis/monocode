@@ -10,7 +10,48 @@ export type LatestRelease = {
 };
 
 const LATEST_RELEASE_API_URL = "https://api.github.com/repos/Xenonesis/monocode/releases/latest";
-export const RELEASES_PAGE = "https://github.com/Xenonesis/monocode/releases/latest";
+export const DOWNLOADS_FALLBACK_PATH = "/#download";
+
+const PRIVATE_REPO_MARKER = /xenonesis|monocode/i;
+
+export function isCleanCdnUrl(rawUrl: string | null | undefined): rawUrl is string {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (host === "github.com" || host.endsWith(".github.com")) return false;
+    return !PRIVATE_REPO_MARKER.test(`${parsed.hostname}${parsed.pathname}`);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolve a release asset download URL to its signed CDN location so the
+ * browser never lands on or sees the backing private repository URL.
+ */
+export async function resolvePublicAssetUrl(assetUrl: string): Promise<string | null> {
+  for (const method of ["HEAD", "GET"] as const) {
+    try {
+      const response = await fetch(assetUrl, {
+        method,
+        redirect: "manual",
+        cache: "no-store",
+      });
+      const location = response.headers.get("location");
+      if (isCleanCdnUrl(location)) {
+        return location;
+      }
+      if (method === "GET" && response.body) {
+        await response.body.cancel().catch(() => undefined);
+      }
+    } catch {
+      // Try fallback method or streaming proxy.
+    }
+  }
+  return null;
+}
 
 /**
  * The published release, or null when GitHub cannot be reached. Labels come

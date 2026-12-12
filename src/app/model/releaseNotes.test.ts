@@ -8,6 +8,7 @@ import {
   releaseNotesForVersion,
   releaseNotesMarkdown,
   releaseNotesTitle,
+  sanitizeReleaseNoteMarkdown,
 } from "./releaseNotes";
 
 const fixture = `# Changelog
@@ -233,5 +234,28 @@ describe("compareReleaseNotes", () => {
     expect(comparison.majorItems.map((i) => i.markdown)).toEqual([
       "Pulse starburst brand identity",
     ]);
+  });
+
+  it("bundled PulseCode 0.1.1+ changelog entries contain no internal repo filenames", () => {
+    const history = releaseHistorySince("0.1.1");
+    for (const entry of history) {
+      expect(entry.markdown).not.toMatch(
+        /(?:\.githooks|\.github|\.agents|scripts\/|website\/|AGENTS\.md|latest\.json|\.exe\.sig)/i,
+      );
+    }
+  });
+});
+
+describe("sanitizeReleaseNoteMarkdown", () => {
+  it("strips internal repository paths and filenames while preserving URLs and versions", () => {
+    const raw =
+      "`scripts/bump-version.mjs` syncs `website/package.json` and `.githooks/pre-push` for `v0.1.6` via https://pulsecode-one.vercel.app and `0.1.1+`.";
+    const clean = sanitizeReleaseNoteMarkdown(raw);
+    expect(clean).not.toContain("bump-version.mjs");
+    expect(clean).not.toContain("website/package.json");
+    expect(clean).not.toContain(".githooks/pre-push");
+    expect(clean).toContain("v0.1.6");
+    expect(clean).toContain("https://pulsecode-one.vercel.app");
+    expect(clean).toContain("0.1.1+");
   });
 });

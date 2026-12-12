@@ -84,6 +84,11 @@ describe("UpdateDialog", () => {
     expect(dialog.textContent).toContain("Ready to install");
     expect(dialog.textContent).toContain("Android Companion v0.1.4");
     expect(dialog.querySelector("img")?.getAttribute("src")).toContain("android-qr");
+    const QRCode = (await import("qrcode")).default;
+    expect(QRCode.toDataURL).toHaveBeenCalledWith(
+      "https://pulsecode-one.vercel.app/api/download?platform=android",
+      expect.any(Object),
+    );
 
     const restartBtn = [...dialog.querySelectorAll("button")].find((b) =>
       b.textContent?.includes("Restart & Update"),

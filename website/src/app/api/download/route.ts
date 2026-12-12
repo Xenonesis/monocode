@@ -1,5 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { assetFor, latestRelease, RELEASES_PAGE, type Platform } from "@/lib/release";
+import {
+  assetFor,
+  DOWNLOADS_FALLBACK_PATH,
+  latestRelease,
+  resolvePublicAssetUrl,
+  type Platform,
+} from "@/lib/release";
 
 const PLATFORMS: Platform[] = ["windows", "android", "macos", "linux"];
 
@@ -10,9 +16,38 @@ export async function GET(request: NextRequest) {
     : "windows";
 
   const asset = assetFor(await latestRelease(), platform);
-  if (asset) return NextResponse.redirect(asset.url, 302);
+  if (asset) {
+    const cdnUrl = await resolvePublicAssetUrl(asset.url);
+    if (cdnUrl) {
+      return NextResponse.redirect(cdnUrl, {
+        status: 302,
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
 
-  // Nothing to point at: send people to the release list rather than to a file
-  // named for a version this site cannot know is published.
-  return NextResponse.redirect(RELEASES_PAGE, 302);
+    // Never expose the backing repository URL in a browser redirect if CDN
+    // resolution failed: proxy-stream the asset directly when small/reachable.
+    try {
+      const upstream = await fetch(asset.url, { cache: "no-store" });
+      if (upstream.ok && upstream.body) {
+        const headers = new Headers();
+        headers.set(
+          "Content-Type",
+          upstream.headers.get("content-type") ?? "application/octet-stream",
+        );
+        const contentLength = upstream.headers.get("content-length");
+        if (contentLength) headers.set("Content-Length", contentLength);
+        headers.set(
+          "Content-Disposition",
+          `attachment; filename="${asset.name.replace(/["\\]/g, "_")}"`,
+        );
+        headers.set("Cache-Control", "no-store");
+        return new NextResponse(upstream.body, { status: 200, headers });
+      }
+    } catch {
+      // Fall through to the internal downloads section.
+    }
+  }
+
+  return NextResponse.redirect(new URL(DOWNLOADS_FALLBACK_PATH, request.url), 302);
 }

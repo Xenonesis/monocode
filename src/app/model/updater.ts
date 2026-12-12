@@ -42,7 +42,11 @@ export type UpdaterSnapshot = {
   android?: AndroidUpdateMetadata;
 };
 
-const RELEASES_URL = "https://github.com/Xenonesis/monocode/releases/latest";
+export const PULSECODE_DOWNLOADS_URL = "https://pulsecode-one.vercel.app/#download";
+export const PULSECODE_ANDROID_DOWNLOAD_URL =
+  "https://pulsecode-one.vercel.app/api/download?platform=android";
+const PRIVATE_REPO_PATTERN =
+  /https?:\/\/(?:api\.)?github\.com\/(?:repos\/)?[^\s"'`)]*(?:xenonesis|monocode)[^\s"'`)]*/gi;
 const AUTO_DOWNLOAD_KEY = "pulsecode.autoDownloadUpdates";
 const STARTUP_CHECK_DELAY_MS = 3_000;
 const BACKGROUND_POLL_INTERVAL_MS = 30 * 60_000;
@@ -117,6 +121,23 @@ function metadataFromUpdate(update: Update): Partial<UpdaterSnapshot> {
   return meta;
 }
 
+export function sanitizePublicAndroidUrl(
+  rawUrl: string | null | undefined,
+): string {
+  const trimmed = rawUrl?.trim() ?? "";
+  if (!trimmed) return "";
+  if (/github\.com|xenonesis|monocode/i.test(trimmed)) {
+    return PULSECODE_ANDROID_DOWNLOAD_URL;
+  }
+  return trimmed;
+}
+
+export function sanitizeUpdaterError(message: string): string {
+  return message
+    .replace(PRIVATE_REPO_PATTERN, "PulseCode update server")
+    .replace(/xenonesis\/monocode/gi, "PulseCode");
+}
+
 export function parseAndroidUpdateMetadata(
   rawJson: unknown,
   fallbackVersion?: string,
@@ -134,7 +155,7 @@ export function parseAndroidUpdateMetadata(
       : fallbackVersion?.trim() ?? "";
   if (!rawVersion) return null;
 
-  return { version: rawVersion, url: rawUrl };
+  return { version: rawVersion, url: sanitizePublicAndroidUrl(rawUrl) };
 }
 
 export function getUpdaterSnapshot(): UpdaterSnapshot {
@@ -199,8 +220,8 @@ export async function packageManagedInstall(): Promise<PackageManagedInstall | n
 
 export function packageManagerHint(kind: PackageManagedInstall): string {
   return kind === "deb"
-    ? `Download one .deb from ${RELEASES_URL} and run: sudo apt install ./PulseCode_X.Y.Z_amd64.deb\nReplace the file name with the one you downloaded.`
-    : `Download one .rpm from ${RELEASES_URL} and run: sudo dnf install ./PulseCode-X.Y.Z-1.x86_64.rpm\nReplace the file name with the one you downloaded.`;
+    ? `Download one .deb from ${PULSECODE_DOWNLOADS_URL} and run: sudo apt install ./PulseCode_X.Y.Z_amd64.deb\nReplace the file name with the one you downloaded.`
+    : `Download one .rpm from ${PULSECODE_DOWNLOADS_URL} and run: sudo dnf install ./PulseCode-X.Y.Z-1.x86_64.rpm\nReplace the file name with the one you downloaded.`;
 }
 
 function isTargetMissingError(error: unknown): boolean {
@@ -363,7 +384,9 @@ export async function stagePendingUpdate(
         emitSnapshot(available, options.onProgress);
         return available;
       }
-      const error = err instanceof Error ? err.message : String(err);
+      const error = sanitizeUpdaterError(
+        err instanceof Error ? err.message : String(err),
+      );
       const failed = buildSnapshot("error", currentVersion, {
         ...meta,
         error,
@@ -462,7 +485,7 @@ export async function runUpdateFlow(
       emitSnapshot(idle, onProgress);
       if (manual) {
         await message(
-          `Automatic updates aren't configured for this build.\n\nDownload releases at ${RELEASES_URL}`,
+          `Automatic updates aren't configured for this build.\n\nDownload releases at ${PULSECODE_DOWNLOADS_URL}`,
           { title: "PulseCode" },
         );
       }
@@ -478,14 +501,16 @@ export async function runUpdateFlow(
       emitSnapshot(idle, onProgress);
       if (manual) {
         await message(
-          `Automatic updates aren't available for this install yet.\n\nDownload releases at ${RELEASES_URL}`,
+          `Automatic updates aren't available for this install yet.\n\nDownload releases at ${PULSECODE_DOWNLOADS_URL}`,
           { title: "PulseCode" },
         );
       }
       return idle;
     }
 
-    const error = err instanceof Error ? err.message : String(err);
+    const error = sanitizeUpdaterError(
+      err instanceof Error ? err.message : String(err),
+    );
     const failed = buildSnapshot("error", currentVersion, { error });
     emitSnapshot(failed, onProgress);
     if (manual) {
@@ -545,7 +570,9 @@ export async function installPendingUpdate(
         beforeInstallHooks.onInstallError?.();
         pendingUpdate = update;
         stagedVersion = update.version;
-        const error = err instanceof Error ? err.message : String(err);
+        const error = sanitizeUpdaterError(
+          err instanceof Error ? err.message : String(err),
+        );
         const failed = buildSnapshot("error", currentVersion, {
           ...meta,
           error,
@@ -602,7 +629,9 @@ export async function installPendingUpdate(
       return finished;
     } catch (err) {
       beforeInstallHooks.onInstallError?.();
-      const error = err instanceof Error ? err.message : String(err);
+      const error = sanitizeUpdaterError(
+        err instanceof Error ? err.message : String(err),
+      );
       const failed = buildSnapshot("error", currentVersion, {
         ...meta,
         error,

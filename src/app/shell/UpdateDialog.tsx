@@ -15,10 +15,15 @@ import {
   SmartPhone,
 } from "../../shared/ui/icons";
 import { hasLiveInFlightSessions } from "../model/appLifecycle";
-import { formatReleaseDate, releaseNotesForVersion } from "../model/releaseNotes";
+import {
+  formatReleaseDate,
+  releaseNotesForVersion,
+  sanitizeReleaseNoteMarkdown,
+} from "../model/releaseNotes";
 import {
   installPendingUpdate,
   runUpdateFlow,
+  sanitizePublicAndroidUrl,
   stagePendingUpdate,
   useUpdaterSnapshot,
 } from "../model/updater";
@@ -30,7 +35,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
   const [actionBusy, setActionBusy] = useState(false);
   const actionLock = useRef(false);
 
-  const androidUrl = snapshot.android?.url ?? "";
+  const androidUrl = sanitizePublicAndroidUrl(snapshot.android?.url);
   const hasAndroid = Boolean(androidUrl);
   const targetVersion = snapshot.availableVersion ?? snapshot.currentVersion;
   const formattedDate = snapshot.pubDate
@@ -167,6 +172,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
       }
       size={hasAndroid ? "lg" : "md"}
       fitViewport
+      solidSurface
     >
       <div
         className={`grid gap-5 px-5 py-4 ${
@@ -230,12 +236,13 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
             </div>
           ) : null}
 
-          <div className="max-h-[280px] overflow-y-auto rounded-lg border border-content/10 bg-content/3 px-4 py-3">
+          <div className="max-h-[280px] overflow-y-auto rounded-xl border border-content/10 bg-content/[0.03] px-4 py-3">
             {releaseNotes ? (
               <AgentMarkdown
                 className="whats-new-md"
-                text={releaseNotes}
+                text={sanitizeReleaseNoteMarkdown(releaseNotes)}
                 streaming={false}
+                disableFileChips
               />
             ) : isCurrent ? (
               <p className="text-[13px] text-content/70">
@@ -354,7 +361,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
               </button>
               <button
                 type="button"
-                onClick={() => void openUrl(snapshot.android!.url).catch(() => undefined)}
+                onClick={() => void openUrl(androidUrl).catch(() => undefined)}
                 className="inline-flex items-center justify-center gap-1 rounded-lg border border-content/12 bg-content/5 px-2.5 py-1.5 text-[11px] font-medium text-content/80 hover:bg-content/10"
               >
                 <ExternalLink className="size-3" aria-hidden />

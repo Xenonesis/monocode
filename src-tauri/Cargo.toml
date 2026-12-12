@@ -3,9 +3,8 @@ name = "monocode"
 version.workspace = true
 edition.workspace = true
 description = "PulseCode — one UI for every agent harness"
-authors = ["Nick"]
-repository = "https://github.com/Xenonesis/monocode"
-homepage = "https://usemono.dev"
+authors = ["PulseCode"]
+homepage = "https://pulsecode-one.vercel.app"
 license.workspace = true
 
 [lib]

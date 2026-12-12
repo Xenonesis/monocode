@@ -6,6 +6,7 @@ import {
   presentReleaseNotes,
   releaseHistorySince,
   releaseNotesTitle,
+  sanitizeReleaseNoteMarkdown,
   type ChangelogChangeItem,
 } from "../model/releaseNotes";
 import { AgentMarkdown } from "../../features/sessions/ui/AgentMarkdown";
@@ -42,18 +43,27 @@ function ChangeGroup({
   if (items.length === 0) return null;
 
   return (
-    <section aria-label={heading} className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-content/75 [text-wrap:balance]">
-          {icon === "major" ? (
-            <Sparkles className="size-3.5 shrink-0 text-accent" aria-hidden />
-          ) : (
-            <Wrench className="size-3.5 shrink-0 text-content/60" aria-hidden />
-          )}
+    <section aria-label={heading} className="flex flex-col gap-2.5">
+      <div className="flex items-center justify-between gap-2 px-0.5">
+        <h3 className="flex min-w-0 items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-content/75">
+          <span
+            className={`grid size-5 shrink-0 place-items-center rounded-md ${
+              accent
+                ? "bg-accent/15 text-accent ring-1 ring-inset ring-accent/25"
+                : "bg-content/10 text-content/65"
+            }`}
+            aria-hidden="true"
+          >
+            {icon === "major" ? (
+              <Sparkles className="size-3" />
+            ) : (
+              <Wrench className="size-3" />
+            )}
+          </span>
           <span className="truncate">{heading}</span>
         </h3>
         <span
-          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 ${
+          className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums whitespace-nowrap ${
             accent
               ? "bg-accent/15 text-accent"
               : "bg-content/10 text-content/70"
@@ -63,27 +73,32 @@ function ChangeGroup({
           {items.length}
         </span>
       </div>
-      <ul
-        className={`divide-y divide-content/8 rounded-lg border ${
-          accent
-            ? "border-accent/25 bg-accent/[0.04]"
-            : "border-content/10 bg-content/[0.03]"
-        }`}
-      >
+      <ul className="flex flex-col gap-2">
         {items.map((item, idx) => (
           <li
             key={`${item.version}-${item.section}-${idx}`}
-            className="flex items-start justify-between gap-3 px-3.5 py-2.5"
+            className={`flex items-start gap-3 rounded-xl border px-3.5 py-3 transition-colors duration-150 ${
+              accent
+                ? "border-accent/20 bg-accent/[0.045] hover:border-accent/35 hover:bg-accent/[0.07]"
+                : "border-content/10 bg-content/[0.025] hover:border-content/18 hover:bg-content/[0.045]"
+            }`}
           >
-            <div className="min-w-0 flex-1">
+            <span
+              className={`mt-2 size-1.5 shrink-0 rounded-full ${
+                accent ? "bg-accent" : "bg-content/40"
+              }`}
+              aria-hidden="true"
+            />
+            <div className="min-w-0 max-w-prose flex-1">
               <AgentMarkdown
-                className="whats-new-md text-[13px] leading-relaxed"
-                text={item.markdown}
+                className="whats-new-md text-[13px] leading-[1.6]"
+                text={sanitizeReleaseNoteMarkdown(item.markdown)}
                 streaming={false}
+                disableFileChips
               />
             </div>
             {showVersionBadges ? (
-              <span className="mt-0.5 inline-flex items-center rounded-md border border-content/12 bg-background-base/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-content/65 whitespace-nowrap shrink-0">
+              <span className="mt-0.5 inline-flex shrink-0 items-center rounded-md border border-content/12 bg-background-base px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-content/70 whitespace-nowrap">
                 v{item.version}
               </span>
             ) : null}
@@ -158,8 +173,9 @@ export function WhatsNewBody({
       <article aria-label={title} className="px-5 py-4 scroll-pb-4">
         <AgentMarkdown
           className="whats-new-md"
-          text={legacyNotes.markdown}
+          text={sanitizeReleaseNoteMarkdown(legacyNotes.markdown)}
           streaming={false}
+          disableFileChips
         />
       </article>
     );
@@ -171,48 +187,65 @@ export function WhatsNewBody({
   const customBaselineMissing =
     Boolean(compareFrom) &&
     !comparison.availableBaselines.some((b) => b.version === compareFrom);
+  const sanitizedFallback = comparison.unparsedFallbackMarkdown
+    ? sanitizeReleaseNoteMarkdown(comparison.unparsedFallbackMarkdown)
+    : null;
 
   return (
     <article
       aria-label={title}
-      className="flex flex-col gap-4 px-5 py-4 scroll-pb-4"
+      className="flex flex-col gap-5 px-5 py-4 scroll-pb-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-content/10 bg-content/[0.04] px-3.5 py-2.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <GitCompare className="size-4 shrink-0 text-accent" aria-hidden />
-          {comparison.previousVersion ? (
-            <>
-              <span
-                className="inline-flex items-center gap-1.5 rounded-md border border-content/12 bg-background-base px-2 py-0.5 font-mono text-[12px] font-medium text-content whitespace-nowrap shrink-0"
-                aria-label={`Comparing changes from version ${comparison.previousVersion} to ${comparison.currentVersion}`}
-              >
-                <span>v{comparison.previousVersion}</span>
-                <span className="text-content/40" aria-hidden>
-                  →
-                </span>
-                <span className="text-accent">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-content/12 bg-content/[0.04] px-4 py-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div
+            className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent/15 text-accent ring-1 ring-inset ring-accent/25"
+            aria-hidden="true"
+          >
+            <GitCompare className="size-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              {comparison.previousVersion ? (
+                <>
+                  <span
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-content/14 bg-background-base px-2 py-0.5 font-mono text-[12px] font-medium tabular-nums text-content whitespace-nowrap"
+                    aria-label={`Comparing changes from version ${comparison.previousVersion} to ${comparison.currentVersion}`}
+                  >
+                    <span>v{comparison.previousVersion}</span>
+                    <span className="text-content/40" aria-hidden>
+                      →
+                    </span>
+                    <span className="font-semibold text-accent">
+                      v{comparison.currentVersion}
+                    </span>
+                  </span>
+                  <span className="inline-flex shrink-0 items-center rounded-full bg-accent/12 px-2 py-0.5 text-[11px] font-medium tabular-nums text-accent whitespace-nowrap">
+                    Across {comparison.includedVersions.length}{" "}
+                    {comparison.includedVersions.length === 1
+                      ? "release"
+                      : "releases"}
+                  </span>
+                </>
+              ) : (
+                <span className="inline-flex shrink-0 items-center rounded-md border border-content/14 bg-background-base px-2 py-0.5 font-mono text-[12px] font-semibold tabular-nums text-content whitespace-nowrap">
                   v{comparison.currentVersion}
                 </span>
-              </span>
-              <span className="inline-flex items-center rounded-md bg-accent/12 px-2 py-0.5 text-[11px] font-medium text-accent whitespace-nowrap shrink-0">
-                Across {comparison.includedVersions.length}{" "}
-                {comparison.includedVersions.length === 1
-                  ? "release"
-                  : "releases"}
-              </span>
-            </>
-          ) : (
-            <span className="inline-flex items-center rounded-md border border-content/12 bg-background-base px-2 py-0.5 font-mono text-[12px] font-medium text-content whitespace-nowrap shrink-0">
-              v{comparison.currentVersion}
-            </span>
-          )}
+              )}
+            </div>
+            <p className="mt-1 text-[11px] text-content/55">
+              {comparison.previousVersion
+                ? "Highlights added since your previous installed version"
+                : "Highlights included in this release"}
+            </p>
+          </div>
         </div>
 
         {comparison.availableBaselines.length > 0 || customBaselineMissing ? (
           <div className="flex shrink-0 items-center gap-2">
             <label
               htmlFor={selectId}
-              className="text-[11px] font-medium text-content/55 whitespace-nowrap"
+              className="text-[11px] font-medium text-content/60 whitespace-nowrap"
             >
               Compare from
             </label>
@@ -221,7 +254,7 @@ export function WhatsNewBody({
               aria-label="Compare from previous version"
               value={compareFrom}
               onChange={(event) => setCompareFrom(event.target.value)}
-              className="h-7 rounded-md border border-content/15 bg-background-base px-2 text-[12px] text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="h-8 rounded-lg border border-content/16 bg-background-base px-2.5 text-[12px] font-medium text-content transition-colors hover:border-content/28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <option value="">Only v{comparison.currentVersion}</option>
               {customBaselineMissing ? (
@@ -243,7 +276,7 @@ export function WhatsNewBody({
       </div>
 
       {hasStructuredItems ? (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-5">
           <ChangeGroup
             heading="Major changes"
             icon="major"
@@ -260,14 +293,17 @@ export function WhatsNewBody({
         </div>
       ) : null}
 
-      {comparison.unparsedFallbackMarkdown ? (
-        <AgentMarkdown
-          className="whats-new-md"
-          text={comparison.unparsedFallbackMarkdown}
-          streaming={false}
-        />
+      {sanitizedFallback ? (
+        <div className="rounded-xl border border-content/10 bg-content/[0.025] px-4 py-3">
+          <AgentMarkdown
+            className="whats-new-md"
+            text={sanitizedFallback}
+            streaming={false}
+            disableFileChips
+          />
+        </div>
       ) : !hasStructuredItems ? (
-        <p className="text-[13px] text-content/60">
+        <p className="text-[13px] text-content/65">
           Release notes for this version are not available in this build.
         </p>
       ) : null}
@@ -290,7 +326,8 @@ export function WhatsNewDialog({
       title="What's new"
       description={`PulseCode ${version}${date ? ` · ${date}` : ""}`}
       size="md"
-      className="h-[min(76vh,680px)]"
+      solidSurface
+      className="h-[min(78vh,700px)] border-content/14"
     >
       <div className="flex min-h-full flex-col justify-between">
         <WhatsNewBody
@@ -298,14 +335,14 @@ export function WhatsNewDialog({
           previousVersion={previousVersion}
           notes={notes}
         />
-        <footer className="sticky bottom-0 z-[1] flex items-center justify-between gap-3 border-t border-content/10 bg-background-base/90 px-5 py-3 backdrop-blur-sm">
-          <span className="text-[11px] text-content/50">
+        <footer className="sticky bottom-0 z-[1] flex items-center justify-between gap-3 border-t border-content/10 bg-background-base px-5 py-3.5">
+          <span className="text-[11px] text-content/55">
             PulseCode changelog 0.1.1+
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg bg-accent px-3.5 py-1.5 text-[12px] font-medium text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-background-base"
+            className="h-8 rounded-lg bg-accent px-4 text-[12px] font-medium text-white shadow-sm transition hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background-base"
           >
             Got it
           </button>

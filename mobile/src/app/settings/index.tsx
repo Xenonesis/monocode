@@ -23,6 +23,7 @@ import { SettingsPage, SettingsRow } from "@/features/settings/SettingsUI";
 import { projectForRoute } from "@/features/workspace/routing";
 import { useWorkspace } from "@/features/workspace/WorkspaceProvider";
 import { Icon, type IconName } from "@/ui/Icon";
+import { PulseCodeBrand } from "@/ui/PulseCodeBrand";
 import { radii, themedStyles, THEMES, useColors, useTheme } from "@/ui/theme";
 
 const CATEGORY_ICONS: Record<NotificationCategory, IconName> = {
@@ -250,6 +251,11 @@ export default function SettingsScreen() {
       {connection.error ? (
         <Text style={styles.error}>{connection.error}</Text>
       ) : null}
+
+      <View style={styles.brandFooter}>
+        <PulseCodeBrand size={24} fontSize={15} />
+        <Text style={styles.brandMeta}>Android &amp; Mobile Companion</Text>
+      </View>
     </SettingsPage>
   );
 }
@@ -315,5 +321,16 @@ const useStyles = themedStyles((colors) => ({
     fontSize: 14,
     lineHeight: 21,
     marginTop: 16,
+  },
+  brandFooter: {
+    marginTop: 28,
+    marginBottom: 8,
+    alignItems: "center",
+    gap: 6,
+    opacity: 0.85,
+  },
+  brandMeta: {
+    color: colors.muted,
+    fontSize: 12,
   },
 }));

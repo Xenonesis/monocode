@@ -19,43 +19,52 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
-    version: "v0.1.4 — Silent Auto-Updater, Android APK QR & Post-Update Version Comparison",
+    version: "v0.1.6 — Android Branding, UI Polish & Closed-Source Portal",
     tag: "Latest",
-    date: "2026-12-11",
+    date: "2026-12-12",
     highlights: [
-      "Added silent background auto-checking and downloading for signed Windows desktop updates with one-click Restart to update actions and a dedicated Update Dialog.",
-      "Added Android companion APK update resolution and scannable QR code modals inside Mobile Settings and the Update Dialog.",
-      "Added automatic post-update What's New comparison dialog showing Major and Minor changes between your previous version and current version (0.1.1+).",
+      "Refreshed Android launcher icons across clean builds and added the PulseCode icon badge and wordmark across Android Home, Drawer, Sidebar, Connect, and Settings screens.",
+      "Upgraded the in-app What's New dialog with crisp dark-mode contrast, cleaner version-comparison cards, and user-facing release notes free of internal filenames.",
+      "Routed all desktop QR/APK links, Help links, updater portal hints, docs, and downloads cleanly through https://pulsecode-one.vercel.app with zero repository URL exposure.",
     ],
     links: [
       {
-        label: "v0.1.3 Windows .exe",
-        href: "https://github.com/Xenonesis/monocode/releases/download/v0.1.3/PulseCode_0.1.3_x64-setup.exe",
+        label: "Windows Installer",
+        href: "/api/download?platform=windows",
       },
       {
-        label: "v0.1.3 Release Notes",
-        href: "https://github.com/Xenonesis/monocode/releases/tag/v0.1.3",
+        label: "Android Companion",
+        href: "/api/download?platform=android",
       },
     ],
   },
   {
-    version: "v0.1.3 — Pulse Orchestration v2, Embedded Preview Picker & Android APK",
+    version: "v0.1.5 — 26+ Agent CLIs, ACP Support & Release Hardening",
+    tag: "Release",
+    date: "2026-12-12",
+    highlights: [
+      "Expanded Agent CLI & ACP harness coverage across 26+ coding agents including Gemini CLI, GitHub Copilot, Aider, Goose, Qwen Code, Amp, Cline, Kiro, Roo Code, Crush, Mistral Vibe, Kimi, Junie, Auggie, Qoder, Hermes Agent, and Devin.",
+      "Hardened closed-source distribution channels via pulsecode-one.vercel.app, refreshed PulseCode Android companion branding, and enforced release signing & verification gates.",
+    ],
+  },
+  {
+    version: "v0.1.4 — Silent Auto-Updater, Android APK QR & Post-Update Version Comparison",
     tag: "Release",
     date: "2026-12-11",
     highlights: [
-      "Added Pulse CLI and headless monocode-daemon supervisor JSON-RPC methods (pulses.spawn, pulses.gate, pulses.await, pulses.list, system.health) synchronized across desktop GUI and daemon.",
-      "Added Embedded App Preview pane with Design Mode element inspection and structured ElementContextPill composer attachments.",
-      "Added Android companion APK build alongside zero-knowledge E2EE web relay and daemon companion serving.",
+      "Added silent background auto-checking and downloading for signed Windows desktop updates with one-click Restart to update actions and a dedicated Update Dialog.",
+      "Added Android companion release resolution and scannable QR code modals inside Mobile Settings and the Update Dialog.",
+      "Added automatic post-update What's New comparison dialog showing Major and Minor changes between your previous version and current version (0.1.1+).",
     ],
-    links: [
-      {
-        label: "v0.1.3 Windows .exe",
-        href: "https://github.com/Xenonesis/monocode/releases/download/v0.1.3/PulseCode_0.1.3_x64-setup.exe",
-      },
-      {
-        label: "v0.1.3 Release Notes",
-        href: "https://github.com/Xenonesis/monocode/releases/tag/v0.1.3",
-      },
+  },
+  {
+    version: "v0.1.3 — Pulse Orchestration v2, Embedded Preview Picker & Android Companion",
+    tag: "Release",
+    date: "2026-12-11",
+    highlights: [
+      "Added Pulse orchestration controls synchronized across the desktop app and background daemon.",
+      "Added Embedded App Preview pane with Design Mode element inspection and structured visual composer attachments.",
+      "Added Android companion build alongside zero-knowledge end-to-end encrypted web relay and mobile pairing.",
     ],
   },
   {
@@ -63,10 +72,10 @@ const RELEASES: Release[] = [
     tag: "Release",
     date: "2026-12-10",
     highlights: [
-      "Added a voice dictation engine selector (Auto vs Whisper), a speech language selector (English US, English India, Hindi/Hinglish hi-IN, System default), and Whisper/Groq/local whisper.cpp endpoint fallback in Settings.",
-      "Added VoicePill voice dictation and the animated EffortSlider (“Faster -> Smarter”) inside Quick Composer & QuickModelSelector.",
-      "Fixed signed NSIS .exe.sig generation and latest.json updater feed generation in the Windows release workflow.",
-      "Fixed the SidebarRename compact rail assertion for “current pulse”, a Rust 1.100 clippy::chunks_exact_to_as_chunks lint in provider discovery, and remaining MonoCode UI strings.",
+      "Added a voice dictation engine selector (Auto vs Whisper), a speech language selector (English US, English India, Hindi/Hinglish, System default), and Whisper transcription fallback in Settings.",
+      "Added live voice dictation and the animated effort selector (Faster -> Smarter) inside Quick Composer.",
+      "Fixed signed Windows installer packaging and updater feed generation for reliable automatic updates.",
+      "Resolved provider discovery edge cases, sidebar rail labels, and remaining legacy brand strings.",
     ],
   },
   {
@@ -75,23 +84,22 @@ const RELEASES: Release[] = [
     date: "2026-12-09",
     highlights: [
       "Renamed autonomous workers to Pulses with custom Living Core Starburst iconography.",
-      "Fixed global Windows binary and model discovery for Pi, omp, and Antigravity (npm / bun wrappers and PowerShell helpers).",
-      "Added expandable dynamic ThoughtLine reasoning steps, live VoicePill Windows STT dictation, and EffortSlider.",
+      "Improved global Windows binary and model discovery for Pi, omp, and Antigravity.",
+      "Added expandable dynamic reasoning steps, live desktop voice dictation, and effort controls.",
     ],
   },
   {
-    version: "v0.1.0 — Initial PulseCode Release (Phases 1–4)",
+    version: "v0.1.0 — Initial PulseCode Release",
     tag: "Archive",
     date: "2026-12-08",
     highlights: [
-      "Unified SQLite WAL storage (kv_preferences, work_item_board_state, sessions, notes), including a one-time .bak-guarded merge of the legacy GPUI store into the unified database.",
-      "Native Rust GPUI daemon bridge (daemon_bridge) for discovering live monocode-daemon instances via daemon-lock.json.",
-      "Lifecycle Hooks SDK (.pulsecode/hooks.json) with SHA-256 trust verification across pre_turn, post_turn, worktree_create, and worktree_remove.",
-      "Background sub-agent DAG orchestrator with budget caps (maxTurns, timeoutSecs, maxTokens) and a credential-isolation flag (isolate_credentials, recorded only — not yet enforced).",
-      "Zero-knowledge E2EE WebSocket relay (monocode-daemon relay) using a session key derived from the pairing secret with HKDF-SHA256 + AES-256-GCM, matching the browser Web Crypto API.",
-      "Browser companion client (relayClient.ts) wire-compatible with the daemon relay, using Web Crypto SubtleCrypto.",
-      "Experimental SSH remote host mode: sessions run on another machine, which owns the provider processes and session database.",
-      "Dual-mode daemon launcher: GUI-scoped (--gui-pid) and always-on service mode (--service).",
+      "Unified high-speed local database storage with automatic backup migration from earlier builds.",
+      "Native background daemon bridge for persistent sessions across restarts.",
+      "Verified lifecycle hooks with trust checks across turns and isolated worktrees.",
+      "Background sub-agent orchestration with configurable turn, time, and token budgets.",
+      "Zero-knowledge E2EE relay using ephemeral session keys and hardware-accelerated Web Crypto.",
+      "Browser companion client and experimental SSH remote host mode for offloading sessions to remote workstations.",
+      "Dual-mode background daemon launcher supporting both GUI-attached and always-on service operation.",
     ],
   },
   {

@@ -3,13 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { Plus, SmartPhone, Trash2 } from "../../../shared/ui/icons";
 import {
+  PULSECODE_ANDROID_DOWNLOAD_URL,
+  sanitizePublicAndroidUrl,
   useUpdaterSnapshot,
   type AndroidUpdateMetadata,
 } from "../../../app/model/updater";
 import { PairPhoneDialog } from "./PairPhoneDialog";
-
-const FALLBACK_RELEASES_URL =
-  "https://github.com/Xenonesis/monocode/releases/latest";
 
 type Device = { id: string; name: string; fingerprint: string };
 type Status = {
@@ -124,7 +123,8 @@ export function MobileSettings() {
   }, [invite]);
 
   const androidMeta = updaterSnapshot.android ?? fetchedAndroid;
-  const apkUrl = androidMeta?.url ?? FALLBACK_RELEASES_URL;
+  const apkUrl =
+    sanitizePublicAndroidUrl(androidMeta?.url) || PULSECODE_ANDROID_DOWNLOAD_URL;
 
   useEffect(() => {
     if (updaterSnapshot.android) return;
@@ -518,7 +518,7 @@ export function MobileSettings() {
             <p className="mt-0.5 text-[12px] leading-relaxed text-content/50">
               {androidMeta
                 ? "Scan with your phone camera to download the latest Android APK directly."
-                : "Scan to open the latest GitHub Releases page and download the Android APK."}
+                : "Scan with your phone camera to download the latest PulseCode Android APK."}
             </p>
           </div>
         </div>

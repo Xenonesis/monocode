@@ -22,7 +22,7 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { MONOCODE_MARK } from "@/ui/brand";
+import { PULSECODE_ICON } from "@/ui/brand";
 import { LiquidView } from "@/ui/LiquidView";
 import { themedStyles, useColors, withAlpha, type Palette } from "@/ui/theme";
 import { AsciiField } from "@/features/background/AsciiField";
@@ -84,12 +84,14 @@ export function ConnectScreen() {
           style={styles.brand}
           entering={FadeIn.duration(700).delay(150).easing(EASE)}
         >
-          <Image
-            source={MONOCODE_MARK}
-            style={styles.mark}
-            tintColor={colors.content}
-            accessibilityIgnoresInvertColors
-          />
+          <View style={styles.markBadge}>
+            <Image
+              source={PULSECODE_ICON}
+              style={styles.mark}
+              accessibilityLabel="PulseCode logo"
+              accessibilityIgnoresInvertColors
+            />
+          </View>
           <Text style={styles.wordmark}>PulseCode</Text>
         </Animated.View>
         <Animated.View
@@ -269,15 +271,25 @@ const useStyles = themedStyles((colors) => ({
     justifyContent: "flex-end",
     paddingBottom: 40,
   },
+  markBadge: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    overflow: "hidden",
+    backgroundColor: "#111827",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.stroke,
+  },
   mark: {
-    width: 44,
-    height: 44,
+    width: 52,
+    height: 52,
   },
   wordmark: {
-    marginTop: 8,
-    color: withAlpha(colors.content, 0.8),
-    fontSize: 15,
-    fontWeight: "600",
+    marginTop: 10,
+    color: colors.content,
+    fontSize: 17,
+    fontWeight: "700",
+    letterSpacing: -0.2,
   },
   title: {
     color: colors.content,

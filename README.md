@@ -7,12 +7,11 @@
 **Tabs are sessions.**  
 *One workspace for all your coding agents.*
 
-[![Latest Release](https://img.shields.io/github/v/release/Xenonesis/monocode?style=flat-square&color=22C55E)](https://github.com/Xenonesis/monocode/releases/latest)
-[![License](https://img.shields.io/badge/license-Apache--2.0-0F172A?style=flat-square)](./LICENSE)
-[![Desktop](https://img.shields.io/badge/Desktop-Windows%20%7C%20macOS%20%7C%20Linux-38BDF8?style=flat-square)](https://github.com/Xenonesis/monocode/releases/latest)
-[![Android](https://img.shields.io/badge/Companion-Android%20APK-22C55E?style=flat-square)](https://github.com/Xenonesis/monocode/releases/latest)
+[![Website](https://img.shields.io/badge/Website-pulsecode--one.vercel.app-22C55E?style=flat-square)](https://pulsecode-one.vercel.app)
+[![Desktop](https://img.shields.io/badge/Desktop-Windows%20x64-38BDF8?style=flat-square)](https://pulsecode-one.vercel.app/api/download?platform=windows)
+[![Android](https://img.shields.io/badge/Companion-Android%20APK-22C55E?style=flat-square)](https://pulsecode-one.vercel.app/api/download?platform=android)
 
-[Download Desktop & Android](https://github.com/Xenonesis/monocode/releases/latest) · [Architecture](./docs/native/README.md) · [Providers](./docs/providers.md) · [Changelog](./CHANGELOG.md)
+[Download Desktop & Android](https://pulsecode-one.vercel.app/#download) · [Documentation](https://pulsecode-one.vercel.app/docs) · [Changelog](https://pulsecode-one.vercel.app/changelog)
 
 <br />
 
@@ -34,12 +33,12 @@ PulseCode pairs the **Living Core Prism** mark with an obsidian-and-emerald arch
 
 PulseCode is a native desktop workspace (Tauri 2 + Rust daemon + React/TypeScript UI) and E2EE mobile companion for running coding agents side by side without losing track of what each session is doing.
 
-### Supported Agents (11)
+### Supported Agents (26+ & Custom ACP/CLI)
 
-- **Claude Code** (`claude`) · **OpenAI Codex** (`codex`) · **Cursor** (`cursor`)
-- **Antigravity** (`antigravity`) · **OpenCode** (`opencode`) · **Grok Build** (`grok-build`)
-- **Pi** (`pi`) · **Oh My Pi** (`omp`) · **Gemini CLI** (`gemini`)
-- **Devin** (`devin`) · **Shell** (`shell`)
+- **Claude Code** · **Codex** · **Cursor** · **Gemini CLI** · **GitHub Copilot**
+- **Aider** · **Goose** · **Qwen Code** · **Amp** · **Cline** · **Kiro** · **Roo Code**
+- **Crush** · **Mistral Vibe** · **Kimi** · **Junie** · **Auggie** · **Qoder**
+- **Grok Build** · **OpenCode** · **Antigravity** · **Pi** · **omp** · **fx** · **Hermes Agent** · **Devin**
 
 ### Core Capabilities
 
@@ -51,32 +50,8 @@ PulseCode is a native desktop workspace (Tauri 2 + Rust daemon + React/TypeScrip
 
 ---
 
-## Quick Start
+## Downloads & Support
 
-### 1. Download Prebuilt Releases
+Grab the latest Windows installer (`PulseCode_<version>_x64-setup.exe`) and Android companion (`PulseCode-<version>-android.apk`) from [pulsecode-one.vercel.app](https://pulsecode-one.vercel.app/#download).
 
-Grab the latest Windows installer (`PulseCode_<version>_x64-setup.exe`) and Android companion (`PulseCode-<version>-android.apk`) from [GitHub Releases](https://github.com/Xenonesis/monocode/releases/latest).
-
-### 2. Run from Source
-
-```bash
-git clone https://github.com/Xenonesis/monocode.git
-cd monocode
-npm install
-npm run tauri dev
-```
-
-For full build instructions, native Rust daemon architecture, and mobile setup:
-
-- [Building from Source](./docs/building.md)
-- [Install & CLI Setup](./docs/install.md)
-- [Agent Access & Credentials](./docs/agent-access.md)
-- [Remote Access & Relay](./docs/remote-access.md)
-- [Android Companion (`mobile/`)](./mobile/README.md)
-
----
-
-## Contributing & License
-
-Contributions are welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md) and [NOTICE](./NOTICE).  
-Licensed under the [Apache License 2.0](./LICENSE).
+For support, bug reports, or enterprise builds, reach out to `itisaddy7@gmail.com`.

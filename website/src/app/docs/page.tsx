@@ -87,7 +87,7 @@ monocode-daemon relay --bind 127.0.0.1:8787`,
     notes: [
       "Both endpoints derive the session key from the pairing secret with HKDF-SHA256 (info monocode-relay-e2ee-v1) and encrypt with AES-256-GCM — matching Web Crypto SubtleCrypto and native RelayCrypto.",
       "The companion client (src/platform/daemon/relayClient.ts) and mobile Android APK / iOS app connect seamlessly over direct QUIC/mTLS or the E2EE relay.",
-      "Grab the latest Android APK from the home download selector (/api/download?platform=android) or GitHub Releases.",
+      "Grab the latest Android APK directly from the Download selector at https://pulsecode-one.vercel.app/#download or scan the QR code inside Desktop Settings → Phones.",
     ],
   },
   {
@@ -109,25 +109,19 @@ monocode-daemon relay --bind 127.0.0.1:8787`,
   },
   {
     id: "build-source",
-    title: "6. Desktop Builds (Windows, macOS & Linux)",
+    title: "6. Desktop & Mobile Distribution",
     Icon: Terminal,
     summary:
-      "Automated GitHub Releases ship Windows (.exe) and Android (.apk) binaries. On macOS and Linux, build PulseCode locally from source with Node.js 24+, Rust stable, and Tauri 2.",
-    code: `# Prerequisites: Node.js 24+, Rust toolchain, and Tauri system deps
-git clone https://github.com/Xenonesis/monocode.git
-cd monocode
-npm ci
+      "PulseCode distributes signed desktop installers and Android companion APKs directly from pulsecode-one.vercel.app with silent in-app background updates.",
+    code: `# Download signed Windows installer
+curl -L -o PulseCode-setup.exe "https://pulsecode-one.vercel.app/api/download?platform=windows"
 
-# macOS (.app / .dmg)
-npx tauri build
-
-# Linux (.deb / .AppImage)
-npm run setup:linux:deb
-npm run build:linux`,
+# Download signed Android companion APK
+curl -L -o PulseCode-android.apk "https://pulsecode-one.vercel.app/api/download?platform=android"`,
     notes: [
-      "macOS: requires Xcode Command Line Tools (`xcode-select --install`). Outputs appear under target/release/bundle/dmg/.",
-      "Linux: Fedora users can run `npm run setup:linux:fedora` followed by `npm run build:fedora` for RPM packages.",
-      "Windows installers and Android companion APKs are published automatically on each tagged release.",
+      "Windows (x64): Signed NSIS installer with silent background auto-updater and post-update What's New comparison.",
+      "Android (APK): Signed companion build supporting direct LAN QUIC/mTLS pairing and zero-knowledge E2EE relay.",
+      "macOS & Linux packages will appear automatically on the Downloads page as they become available. For enterprise builds or support, contact itisaddy7@gmail.com.",
     ],
   },
 ];

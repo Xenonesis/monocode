@@ -18,6 +18,7 @@ import { HeaderBlur } from "@/features/files/codeScreen";
 import { plainText } from "@/features/sessions/markdownParser";
 import { useKeyboardLift } from "@/features/sessions/SessionScreen";
 import { MONOCODE_MARK } from "@/ui/brand";
+import { PulseCodeBrand } from "@/ui/PulseCodeBrand";
 import { CircleButton } from "@/ui/CircleButton";
 import { GradualBlur } from "@/ui/GradualBlur";
 import { Icon } from "@/ui/Icon";
@@ -270,10 +271,27 @@ export function MonoHome() {
         )}
       </ScrollView>
 
-      {/* The stack's native header: the Monocode mark and a new Mono as
-          native items, so they morph into a chat's back and ⋯ as one is
-          pushed. */}
-      <Stack.Screen options={{ headerTitle: "" }} />
+      {/* The stack's native header: the PulseCode brand mark & title on Android,
+          and iOS's native morphing toolbar on iOS. */}
+      <Stack.Screen
+        options={
+          Platform.OS === "ios"
+            ? { headerTitle: "" }
+            : {
+                headerTitle: () => <PulseCodeBrand size={28} fontSize={18} />,
+                headerRight: tools
+                  ? () => (
+                      <CircleButton
+                        icon="add"
+                        label="New Mono"
+                        onPress={() => router.push("/mono-new")}
+                        size={38}
+                      />
+                    )
+                  : undefined,
+              }
+        }
+      />
       {Platform.OS === "ios" ? (
         <>
           <Stack.Toolbar placement="left">
