@@ -19,8 +19,29 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
-    version: "v0.2.8 — Prompt Optimizer & Dependency Refresh",
+    version: "v0.2.9 — Chunked Mobile Attachments & Relay Diagnostics",
     tag: "Latest",
+    date: "2026-12-20",
+    highlights: [
+      "Send large mobile attachments over E2EE relay and QUIC with streaming chunked uploads, capability negotiation, progress reporting, cancel support, retry/resume, and optional SHA-256 verification.",
+      "Pre-flight checks derive the exact double-base64 relay frame limit, reject oversized requests before encryption or transmission, and surface post-registration relay errors immediately.",
+      "Desktop companion forwards typed errors for attachment RPCs, conversation sends, and session starts directly to the mobile client.",
+      "Desktop inline mobile attachment staging enforces the 24 MiB combined base64 ceiling to match the mobile app.",
+    ],
+    links: [
+      {
+        label: "Windows Installer",
+        href: "/api/download?platform=windows&version=0.2.9",
+      },
+      {
+        label: "Android Companion",
+        href: "/api/download?platform=android&version=0.2.9",
+      },
+    ],
+  },
+  {
+    version: "v0.2.8 — Prompt Optimizer & Dependency Refresh",
+    tag: "Release",
     date: "2026-12-19",
     highlights: [
       "Optimize draft prompts from the composer with selectable modes, a shortcut, and settings integration while keeping the original prompt available for review.",
