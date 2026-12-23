@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Direct P2P Mobile Transport (WebRTC DataChannel)**: Added optional peer-to-peer WebRTC DataChannel transport between desktop and mobile (`p2p.webrtc.v1` capability), signaled over the existing E2EE relay (`p2p.offer`, `p2p.answer`, `p2p.ice`) with DTLS SHA-256 fingerprint binding and constant-time verification. Includes 16 KiB binary framing with reassembly, `bufferedAmount` backpressure, 8-second non-blocking fallback to relay, automatic transport priority (`LAN QUIC` → `WebRTC` → `E2EE Relay`), and automatic suspension on app backgrounding. Requires an Expo dev build on mobile (not Expo Go).
+
 ## [0.2.9] - 2026-12-20
 
 ### Added

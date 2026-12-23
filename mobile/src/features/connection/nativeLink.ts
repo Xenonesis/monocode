@@ -5,8 +5,10 @@ import {
   closeRelayWatch,
   getOrCreateRelaySession,
   isRelayWatchHandle,
+  isWebRtcConnected,
   nextRelayUpdates,
   openRelayWatch,
+  requestViaWebRtc,
   setActiveTransport,
 } from "./relayRouter";
 
@@ -87,10 +89,23 @@ export async function request<T>(
     }
   }
   if (hasRelayRoute(pairing)) {
-    const session = getOrCreateRelaySession(
-      pairing.desktop.relay,
-      pairing.desktop.deviceId || "mobile-companion",
-    );
+    const deviceId = pairing.desktop.deviceId || "mobile-companion";
+    if (isWebRtcConnected(pairing.desktop.relay, deviceId)) {
+      try {
+        const result = await requestViaWebRtc<T>(
+          pairing.desktop.relay,
+          deviceId,
+          method,
+          params,
+          id,
+        );
+        setActiveTransport("webrtc");
+        return result;
+      } catch {
+        // Fall back seamlessly to E2EE relay if the direct DataChannel drops.
+      }
+    }
+    const session = getOrCreateRelaySession(pairing.desktop.relay, deviceId);
     setActiveTransport("relay");
     return session.request<T>(method, params, id);
   }

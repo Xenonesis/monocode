@@ -19,6 +19,8 @@ pulsecode-mobile-link = { path = "../crates/mobile-link" }
 pulsecode-core = { path = "../crates/pulsecode-core" }
 pulsecode-daemon = { path = "../crates/pulsecode-daemon" }
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
+webrtc = "0.21"
+async-trait = "0.1"
 tokio = { version = "1", features = ["sync", "time"] }
 if-addrs = "0.16.0"
 hostname = "0.4"

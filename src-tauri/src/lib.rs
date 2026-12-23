@@ -41,6 +41,7 @@ mod menu;
 mod mobile_access;
 mod mobile_attachments;
 mod mobile_router;
+mod mobile_webrtc;
 mod notes;
 mod notifications;
 mod pasteboard;

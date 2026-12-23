@@ -1,6 +1,7 @@
 //! A paired phone controls the workspace through its owning app window.
 //! No arbitrary Tauri commands or direct session database writes are exposed.
 use crate::mobile_attachments::{UploadConfig, UploadManager};
+use crate::mobile_webrtc::{DataChannelRequestHandler, WebRtcManager};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use pulsecode_core::mobile::{notify, PushRegistration};
 use pulsecode_mobile_link::{now, Address, Gate, Identity, PORT, VERSION};
@@ -95,6 +96,7 @@ struct Inner {
 pub struct MobileHost {
     inner: Arc<Mutex<Inner>>,
     uploads: Arc<Mutex<UploadManager>>,
+    webrtc: Arc<WebRtcManager>,
     gate: Gate,
     path: PathBuf,
 }
@@ -107,6 +109,7 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
         upload_temp_dir,
         UploadConfig::default(),
     )));
+    let webrtc = Arc::new(WebRtcManager::new());
     let config: Config = if path.exists() {
         serde_json::from_slice(&std::fs::read(&path).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?
@@ -139,9 +142,15 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
             bridge_shutdown_tx: None,
         })),
         uploads,
+        webrtc,
         gate,
         path,
     };
+    host.webrtc
+        .set_request_handler(Arc::new(MobileWebRtcHandler {
+            app: app.clone(),
+            host: host.clone(),
+        }));
     app.manage(host.clone());
     let should_bridge = enabled || relay_enabled || web_companion_enabled;
     if should_bridge {
@@ -320,6 +329,9 @@ const ALLOWED_MOBILE_APP_METHODS: &[&str] = &[
     "attachments.status",
     "attachments.commit",
     "attachments.abort",
+    "p2p.offer",
+    "p2p.answer",
+    "p2p.ice",
     "session.answerQuestion",
     "session.respondApproval",
     "session.keepQuestionOpen",
@@ -1282,7 +1294,7 @@ fn merged_catalog(app: &AppHandle, inner: &mut Inner) -> Value {
     result["monos"] = result["pulses"].clone();
     result["push"] = json!(true);
     result["attachmentsChunked"] = json!(true);
-    result["capabilities"] = json!(["attachments.chunked.v1"]);
+    result["capabilities"] = json!(["attachments.chunked.v1", "p2p.webrtc.v1"]);
     result["voiceWhisperConfigured"] = json!(inner
         .catalogs
         .values()
@@ -1603,9 +1615,30 @@ async fn handle(
     }
 }
 
+struct MobileWebRtcHandler {
+    app: AppHandle,
+    host: MobileHost,
+}
+
+#[async_trait::async_trait]
+impl DataChannelRequestHandler for MobileWebRtcHandler {
+    async fn handle_request(&self, owner_device_id: &str, request: Value) -> Result<Value, String> {
+        handle_forwarded_for_device(&self.app, &self.host, Some(owner_device_id), request).await
+    }
+}
+
 async fn handle_forwarded(
     app: &AppHandle,
     host: &MobileHost,
+    request: Value,
+) -> Result<Value, String> {
+    handle_forwarded_for_device(app, host, None, request).await
+}
+
+async fn handle_forwarded_for_device(
+    app: &AppHandle,
+    host: &MobileHost,
+    authenticated_device_id: Option<&str>,
     request: Value,
 ) -> Result<Value, String> {
     let method = request["method"].as_str().ok_or("Invalid mobile method")?;
@@ -1614,6 +1647,22 @@ async fn handle_forwarded(
         params = json!({});
     }
     if is_attachment_method(method) {
+        let owner_device_id = match authenticated_device_id {
+            Some(device_id) => device_id.to_string(),
+            None => {
+                let inner = host
+                    .inner
+                    .lock()
+                    .map_err(|_| "Mobile service unavailable")?;
+                verified_relay_sender_id(&inner, &params)?
+            }
+        };
+        return dispatch_attachment_method(host, owner_device_id, method.to_string(), params).await;
+    }
+    if is_p2p_signal_method(method) {
+        if authenticated_device_id.is_some() {
+            return Err("P2P signaling is only allowed over the E2EE relay".into());
+        }
         let owner_device_id = {
             let inner = host
                 .inner
@@ -1621,17 +1670,24 @@ async fn handle_forwarded(
                 .map_err(|_| "Mobile service unavailable")?;
             verified_relay_sender_id(&inner, &params)?
         };
-        return dispatch_attachment_method(host, owner_device_id, method.to_string(), params).await;
+        strip_relay_internal_fields(&mut params);
+        return host
+            .webrtc
+            .handle_signal(&owner_device_id, method, params)
+            .await;
     }
     if matches!(method, "conversation.send" | "session.start") {
         let has_attachment_ids = params.get("attachmentIds").is_some();
         if has_attachment_ids {
-            let owner_device_id = {
-                let inner = host
-                    .inner
-                    .lock()
-                    .map_err(|_| "Mobile service unavailable")?;
-                verified_relay_sender_id(&inner, &params)?
+            let owner_device_id = match authenticated_device_id {
+                Some(device_id) => device_id.to_string(),
+                None => {
+                    let inner = host
+                        .inner
+                        .lock()
+                        .map_err(|_| "Mobile service unavailable")?;
+                    verified_relay_sender_id(&inner, &params)?
+                }
             };
             resolve_and_stage_attachment_ids(host, &owner_device_id, &mut params).await?;
         }
@@ -1717,6 +1773,10 @@ fn is_attachment_method(method: &str) -> bool {
             | "attachments.commit"
             | "attachments.abort"
     )
+}
+
+fn is_p2p_signal_method(method: &str) -> bool {
+    matches!(method, "p2p.offer" | "p2p.answer" | "p2p.ice")
 }
 
 fn verified_relay_sender_id(inner: &Inner, params: &Value) -> Result<String, String> {
@@ -2107,6 +2167,7 @@ mod tests {
                     .join(format!("pulsecode-test-uploads-{}", uuid::Uuid::new_v4())),
                 UploadConfig::default(),
             ))),
+            webrtc: Arc::new(WebRtcManager::new()),
             inner: Arc::new(Mutex::new(Inner {
                 config: Config {
                     enabled: true,

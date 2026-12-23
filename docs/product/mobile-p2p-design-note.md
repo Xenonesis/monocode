@@ -1,6 +1,6 @@
-# PulseCode Direct P2P Transport — Design Note (Parked)
+# PulseCode Direct P2P Transport — Design Note
 
-Status: **Parked** (pending real-device verification of chunked relay attachments).
+Status: **Implemented (Option A: WebRTC DataChannel)** — awaiting real-device verification with an Expo dev build.
 
 ## Goal
 

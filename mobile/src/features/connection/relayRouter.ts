@@ -1,7 +1,8 @@
 import { createRelaySession } from "./relayTransport";
 import type { RelayConfig, RelayConnectionState, RelaySession } from "./relayCore";
+import { WebRtcPeer } from "./webrtcTransport";
 
-export type ActiveTransport = "none" | "quic" | "relay";
+export type ActiveTransport = "none" | "quic" | "webrtc" | "relay";
 
 type TransportSnapshot = {
   transport: ActiveTransport;
@@ -12,6 +13,9 @@ type TransportSnapshot = {
 const sessions = new Map<string, RelaySession>();
 const relayWatches = new Map<number, { session: RelaySession; remoteId: number }>();
 let nextRelayWatchHandle = 1_000_000;
+let activeWebRtcPeer: WebRtcPeer | null = null;
+let activeWebRtcKey: string | null = null;
+let webrtcConnecting = false;
 
 let snapshot: TransportSnapshot = {
   transport: "none",
@@ -68,6 +72,7 @@ export function getOrCreateRelaySession(config: RelayConfig, deviceId: string): 
 }
 
 export function closeAllRelaySessions(): void {
+  suspendWebRtc();
   for (const [id, entry] of relayWatches) {
     void entry.session.closeWatch(entry.remoteId);
     relayWatches.delete(id);
@@ -77,6 +82,85 @@ export function closeAllRelaySessions(): void {
     sessions.delete(key);
   }
   emitSnapshot({ transport: "none", relayState: "idle", relayPeers: 0 });
+}
+
+export function isWebRtcConnected(config: RelayConfig, deviceId: string): boolean {
+  return (
+    activeWebRtcKey === sessionKey(config, deviceId) &&
+    activeWebRtcPeer?.currentState === "connected"
+  );
+}
+
+/**
+ * Starts a non-blocking direct WebRTC DataChannel negotiation over the E2EE
+ * relay. Safe to call repeatedly; no-ops when already connected or connecting.
+ */
+export function ensureWebRtcPeer(config: RelayConfig, deviceId: string): void {
+  const key = sessionKey(config, deviceId);
+  if (
+    activeWebRtcKey === key &&
+    (activeWebRtcPeer?.currentState === "connected" || webrtcConnecting)
+  ) {
+    return;
+  }
+  suspendWebRtc();
+  const relaySession = getOrCreateRelaySession(config, deviceId);
+  const peer = new WebRtcPeer({
+    relaySession,
+    onStateChange: (state) => {
+      if (activeWebRtcPeer !== peer) return;
+      if (state === "connected") {
+        if (snapshot.transport !== "quic") {
+          emitSnapshot({ transport: "webrtc" });
+        }
+      } else if (state === "closed" || state === "failed") {
+        if (snapshot.transport === "webrtc") {
+          emitSnapshot({ transport: "relay" });
+        }
+      }
+    },
+  });
+  activeWebRtcPeer = peer;
+  activeWebRtcKey = key;
+  webrtcConnecting = true;
+  void peer
+    .connect()
+    .catch(() => false)
+    .finally(() => {
+      if (activeWebRtcPeer === peer) {
+        webrtcConnecting = false;
+      }
+    });
+}
+
+export function requestViaWebRtc<T>(
+  config: RelayConfig,
+  deviceId: string,
+  method: string,
+  params: object = {},
+  id?: string,
+): Promise<T> {
+  if (!isWebRtcConnected(config, deviceId) || !activeWebRtcPeer) {
+    return Promise.reject(new Error("WebRTC DataChannel is not connected"));
+  }
+  return activeWebRtcPeer.request<T>(method, params, id);
+}
+
+export function restartWebRtcIce(): void {
+  activeWebRtcPeer?.restartIce();
+}
+
+export function suspendWebRtc(): void {
+  const peer = activeWebRtcPeer;
+  activeWebRtcPeer = null;
+  activeWebRtcKey = null;
+  webrtcConnecting = false;
+  if (peer) {
+    peer.close("closed");
+  }
+  if (snapshot.transport === "webrtc") {
+    emitSnapshot({ transport: sessions.size > 0 ? "relay" : "none" });
+  }
 }
 
 export function isRelayWatchHandle(watchId: number): boolean {

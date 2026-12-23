@@ -35,7 +35,9 @@ import type { RelayConnectionState } from "./relayCore";
 import { publishWhisperBridge } from "@/features/sessions/whisperState";
 import {
   closeAllRelaySessions,
+  ensureWebRtcPeer,
   subscribeTransport,
+  suspendWebRtc,
   type ActiveTransport,
 } from "./relayRouter";
 import { isPairingUrl } from "./invitation";
@@ -208,7 +210,11 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     };
     void poll();
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") void refresh();
+      if (state === "active") {
+        void refresh();
+      } else if (state === "background" || state === "inactive") {
+        suspendWebRtc();
+      }
     });
     return () => {
       disposed = true;
@@ -462,6 +468,14 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       command: connected ? command : null,
     });
   }, [catalog.voiceWhisperConfigured, catalog.voiceWhisperPreferred, connected, command]);
+  useEffect(() => {
+    const relay = pairing?.desktop.relay;
+    const supportsP2p = Boolean(catalog.capabilities?.includes("p2p.webrtc.v1"));
+    if (!connected || !relay || !supportsP2p || AppState.currentState !== "active") {
+      return;
+    }
+    ensureWebRtcPeer(relay, pairing.desktop.deviceId || "mobile-companion");
+  }, [connected, pairing, catalog.capabilities]);
   return <Context value={value}>{children}</Context>;
 }
 /**

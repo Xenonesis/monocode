@@ -13,7 +13,7 @@
  * The drift test in `src/features/mobile/model/attachmentLimits.test.ts` enforces parity.
  */
 
-export type AttachmentTransportKind = "quic" | "relay";
+export type AttachmentTransportKind = "quic" | "webrtc" | "relay";
 
 /** Max number of attachments accepted per message from mobile. */
 export const PRODUCT_MAX_ATTACHMENTS = 10;
@@ -126,10 +126,11 @@ export function formatByteLimit(bytes: number): string {
 }
 
 export function resolveAttachmentTransport(
-  activeTransport: "none" | "quic" | "relay",
+  activeTransport: "none" | "quic" | "webrtc" | "relay",
   hasLanRoute: boolean,
 ): AttachmentTransportKind {
   if (activeTransport === "relay") return "relay";
+  if (activeTransport === "webrtc") return "webrtc";
   if (activeTransport === "quic") return "quic";
   return hasLanRoute ? "quic" : "relay";
 }
