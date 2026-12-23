@@ -1,6 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Pressable, TextInput } from "react-native";
-type TextInputInstance = TextInput;
+import { Pressable, TextInput, type TextInputInstance } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { useKeyboardLift, useSessionLayout } from "@/features/sessions/SessionScreen";

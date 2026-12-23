@@ -2,8 +2,7 @@ import * as Haptics from "expo-haptics";
 import { Link, router, Stack, useIsFocused, useNavigation } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-type TextInputInstance = TextInput;
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputInstance } from "react-native";
 import { showAlert } from "@/ui/alert";
 import Animated, {
   FadeIn,

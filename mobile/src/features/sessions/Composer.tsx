@@ -3,8 +3,7 @@ import { Button, Host, HStack, Menu, Spacer } from "@expo/ui/swift-ui";
 import { useNavigation } from "expo-router";
 import { accessibilityLabel, contentShape, frame, shapes } from "@expo/ui/swift-ui/modifiers";
 import { useEffect, useRef, useState, useCallback, type ReactNode } from "react";
-import { Platform, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-type TextInputInstance = TextInput;
+import { Platform, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputInstance } from "react-native";
 import { showAlert } from "@/ui/alert";
 import Animated, {
   Easing,

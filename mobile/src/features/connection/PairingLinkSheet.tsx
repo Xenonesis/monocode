@@ -1,7 +1,6 @@
 import { AdaptiveBottomSheet } from "@/ui/AdaptiveBottomSheet";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
-type TextInputInstance = TextInput;
+import { Pressable, Text, TextInput, useWindowDimensions, View, type TextInputInstance } from "react-native";
 
 import { themedStyles, useColors, useScheme } from "@/ui/theme";
 

@@ -8,6 +8,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  type ComponentRef,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -19,7 +20,6 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-type ViewInstance = View;
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -29,6 +29,8 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { themedStyles, useScheme, withAlpha } from "./theme";
+
+type ViewInstance = ComponentRef<typeof View>;
 
 // Bouncy iOS-style press spring.
 const SPRING = { damping: 15, stiffness: 100, mass: 0.8 };

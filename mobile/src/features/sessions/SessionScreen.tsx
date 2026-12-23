@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentRef,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -18,14 +19,12 @@ import {
   findNodeHandle,
   Platform,
   Text,
-  TextInput,
   View,
   type LayoutChangeEvent,
   type StyleProp,
+  type TextInputInstance,
   type ViewStyle,
 } from "react-native";
-type TextInputInstance = TextInput;
-type ViewInstance = View;
 import {
   KeyboardGestureArea,
   useKeyboardHandler,
@@ -58,6 +57,8 @@ import { DitherLoading } from "@/ui/DitherLoading";
 import { useDrawerActions, useSceneSwapping, useSceneSwitching } from "@/ui/ScenePager";
 import { UnreadDot, useAnyUnreadMono } from "@/features/workspace/UnreadDot";
 import { themedStyles, useColors } from "@/ui/theme";
+
+type ViewInstance = ComponentRef<typeof View>;
 
 export const HEADER_HEIGHT = 44;
 /** The frame's own header (a mono's) below the status bar: flush with it, so

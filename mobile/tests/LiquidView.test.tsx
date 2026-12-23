@@ -1,8 +1,10 @@
-import { act, createRef, type ReactNode } from "react";
+import { act, createRef, type ComponentRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GlassBlurTarget, LiquidView } from "@/ui/LiquidView";
-import type { View as ViewInstance } from "react-native";
+import type { View } from "react-native";
+
+type ViewInstance = ComponentRef<typeof View>;
 
 const runtime = vi.hoisted(() => ({
   os: "android",
