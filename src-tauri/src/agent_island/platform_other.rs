@@ -23,6 +23,14 @@ pub fn set_focusable(window: &WebviewWindow, focusable: bool) {
     }
 }
 
+pub fn show_no_activate(window: &WebviewWindow, _focusable: bool) {
+    let _ = window.show();
+}
+
+pub fn set_ignore_cursor(window: &WebviewWindow, ignore: bool, _focusable: bool) {
+    let _ = window.set_ignore_cursor_events(ignore);
+}
+
 pub fn is_cursor_over_island(_window: &WebviewWindow, _margin_px: i32) -> Result<bool, String> {
     Ok(false)
 }

@@ -209,6 +209,11 @@ export function BlockingOverlay({
             type="text"
             autoFocus
             value={denyNote}
+            onMouseDown={(e) => {
+              const el = e.currentTarget;
+              onFocusableChange(true);
+              window.setTimeout(() => el.focus(), 40);
+            }}
             onFocus={() => onFocusableChange(true)}
             onBlur={() => onFocusableChange(false)}
             onChange={(e) => setDenyNote(e.target.value)}
@@ -274,6 +279,11 @@ export function BlockingOverlay({
                 <input
                   type="text"
                   value={customAnswers[q.id] ?? ""}
+                  onMouseDown={(e) => {
+                    const el = e.currentTarget;
+                    onFocusableChange(true);
+                    window.setTimeout(() => el.focus(), 40);
+                  }}
                   onFocus={() => onFocusableChange(true)}
                   onBlur={() => onFocusableChange(false)}
                   onChange={(e) =>

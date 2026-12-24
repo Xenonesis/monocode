@@ -6,9 +6,10 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM}
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetAncestor, GetCursorPos, GetWindow, GetWindowLongPtrW, GetWindowRect, IsWindowVisible,
-    SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, WindowFromPoint, GA_ROOT, GWL_EXSTYLE,
-    GW_HWNDPREV, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_NCDESTROY, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, WindowFromPoint, GA_ROOT,
+    GWL_EXSTYLE, GW_HWNDPREV, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_NOZORDER, SW_SHOWNOACTIVATE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_NCDESTROY, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
 
 const DISPLAY_SUBCLASS_ID: usize = 0x5043_4953; // "PCIS"
@@ -26,14 +27,22 @@ pub fn cursor_position() -> Option<(i32, i32)> {
     }
 }
 
-pub fn apply_non_activating(window: &WebviewWindow) {
-    let Ok(hwnd) = window.hwnd() else {
-        return;
-    };
-    let hwnd = hwnd.0 as HWND;
-    unsafe {
-        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as usize;
-        let next = ex_style | WS_EX_NOACTIVATE as usize | WS_EX_TOOLWINDOW as usize;
+unsafe fn apply_ex_style(hwnd: HWND, ignore_cursor: Option<bool>, focusable: bool) {
+    let current = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as usize;
+    let mut next = current | WS_EX_TOOLWINDOW as usize;
+    if focusable {
+        next &= !(WS_EX_NOACTIVATE as usize);
+    } else {
+        next |= WS_EX_NOACTIVATE as usize;
+    }
+    match ignore_cursor {
+        Some(true) => next |= WS_EX_TRANSPARENT as usize | WS_EX_LAYERED as usize,
+        // Clear WS_EX_LAYERED alongside WS_EX_TRANSPARENT so Windows never clips
+        // hit-testing to the window's initial 48px layered surface after resize.
+        Some(false) => next &= !(WS_EX_TRANSPARENT as usize | WS_EX_LAYERED as usize),
+        None => {}
+    }
+    if next != current {
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next as isize);
         let _ = SetWindowPos(
             hwnd,
@@ -47,34 +56,51 @@ pub fn apply_non_activating(window: &WebviewWindow) {
     }
 }
 
+pub fn apply_non_activating(window: &WebviewWindow) {
+    let Ok(hwnd) = window.hwnd() else {
+        return;
+    };
+    unsafe {
+        // Manage GWL_EXSTYLE directly in Win32 instead of calling tao's
+        // set_focusable/set_ignore_cursor_events, which recompute styles from
+        // cached WindowFlags and can wipe WS_EX_TOOLWINDOW or emit SW_HIDE.
+        apply_ex_style(hwnd.0 as HWND, None, false);
+    }
+}
+
+pub fn show_no_activate(window: &WebviewWindow, focusable: bool) {
+    let Ok(hwnd) = window.hwnd() else {
+        return;
+    };
+    let hwnd = hwnd.0 as HWND;
+    unsafe {
+        apply_ex_style(hwnd, None, focusable);
+        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+    }
+}
+
 pub fn set_focusable(window: &WebviewWindow, focusable: bool) {
     let Ok(hwnd) = window.hwnd() else {
         return;
     };
     let hwnd = hwnd.0 as HWND;
     unsafe {
-        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as usize;
-        let next = if focusable {
-            (ex_style & !(WS_EX_NOACTIVATE as usize)) | WS_EX_TOOLWINDOW as usize
-        } else {
-            ex_style | WS_EX_NOACTIVATE as usize | WS_EX_TOOLWINDOW as usize
-        };
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next as isize);
-        let _ = SetWindowPos(
-            hwnd,
-            std::ptr::null_mut(),
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-        );
+        apply_ex_style(hwnd, None, focusable);
         if focusable {
             let _ = SetForegroundWindow(hwnd);
         }
     }
     if focusable {
         let _ = window.set_focus();
+    }
+}
+
+pub fn set_ignore_cursor(window: &WebviewWindow, ignore: bool, focusable: bool) {
+    let Ok(hwnd) = window.hwnd() else {
+        return;
+    };
+    unsafe {
+        apply_ex_style(hwnd.0 as HWND, Some(ignore), focusable);
     }
 }
 

@@ -50,6 +50,20 @@ pub fn set_focusable(window: &WebviewWindow, focusable: bool) {
     }
 }
 
+pub fn show_no_activate(window: &WebviewWindow, _focusable: bool) {
+    let Ok(ns_ptr) = window.ns_window() else {
+        return;
+    };
+    autoreleasepool(|_| unsafe {
+        let ns_window = &*(ns_ptr as *const NSWindow);
+        ns_window.orderFrontRegardless();
+    });
+}
+
+pub fn set_ignore_cursor(window: &WebviewWindow, ignore: bool, _focusable: bool) {
+    let _ = window.set_ignore_cursor_events(ignore);
+}
+
 pub fn is_cursor_over_island(window: &WebviewWindow, margin_px: i32) -> Result<bool, String> {
     autoreleasepool(|_| {
         let visible = window.is_visible().unwrap_or(false);

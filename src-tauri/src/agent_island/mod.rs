@@ -261,6 +261,7 @@ struct HubInner {
     display_controller: DisplayController,
     enabled: bool,
     healthy: bool,
+    focusable: bool,
     display_target: String,
     logical_width: f64,
     logical_height: f64,
@@ -423,11 +424,14 @@ pub fn init(app: &AppHandle) {
 
 fn ensure_window(app: &AppHandle, state: &AgentIslandState) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(AGENT_ISLAND_LABEL) {
-        if let Ok(mut guard) = state.inner.lock() {
+        let focusable = if let Ok(mut guard) = state.inner.lock() {
             guard.healthy = true;
-        }
+            guard.focusable
+        } else {
+            false
+        };
         reposition_window(app, state, &window);
-        let _ = window.show();
+        platform::show_no_activate(&window, focusable);
         emit_delivery(app, state);
         return Ok(());
     }
@@ -464,7 +468,7 @@ fn ensure_window(app: &AppHandle, state: &AgentIslandState) -> Result<(), String
             .map_err(|err| err.to_string())?;
 
             platform::apply_non_activating(&window);
-            let _ = window.set_ignore_cursor_events(true);
+            platform::set_ignore_cursor(&window, true, false);
             let _ = platform::watch_display_changes(&window);
 
             let displays = monitor::list_displays(&handle);
@@ -474,7 +478,7 @@ fn ensure_window(app: &AppHandle, state: &AgentIslandState) -> Result<(), String
                 let _ = platform::sync_bounds_and_notify(&handle, &window, x, y, w, h);
             }
 
-            let _ = window.show();
+            platform::show_no_activate(&window, false);
             Ok(())
         })();
         let _ = tx.send(result);
@@ -851,16 +855,28 @@ pub fn agent_island_resize(
 }
 
 #[tauri::command]
-pub fn agent_island_set_focusable(app: AppHandle, focusable: bool) {
+pub fn agent_island_set_focusable(
+    app: AppHandle,
+    state: State<'_, AgentIslandState>,
+    focusable: bool,
+) {
+    if let Ok(mut guard) = state.inner.lock() {
+        guard.focusable = focusable;
+    }
     if let Some(window) = app.get_webview_window(AGENT_ISLAND_LABEL) {
         platform::set_focusable(&window, focusable);
     }
 }
 
 #[tauri::command]
-pub fn agent_island_set_ignore_cursor(app: AppHandle, ignore: bool) {
+pub fn agent_island_set_ignore_cursor(
+    app: AppHandle,
+    state: State<'_, AgentIslandState>,
+    ignore: bool,
+) {
+    let focusable = state.inner.lock().map(|g| g.focusable).unwrap_or(false);
     if let Some(window) = app.get_webview_window(AGENT_ISLAND_LABEL) {
-        let _ = window.set_ignore_cursor_events(ignore);
+        platform::set_ignore_cursor(&window, ignore, focusable);
     }
 }
 

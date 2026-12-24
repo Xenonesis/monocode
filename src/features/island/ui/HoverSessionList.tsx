@@ -111,6 +111,11 @@ export function HoverSessionList({
         ref={inputRef}
         type="text"
         value={query}
+        onMouseDown={(e) => {
+          const el = e.currentTarget;
+          onFocusableChange(true);
+          window.setTimeout(() => el.focus(), 40);
+        }}
         onFocus={() => onFocusableChange(true)}
         onBlur={() => onFocusableChange(false)}
         onChange={(e) => setQuery(e.target.value)}
