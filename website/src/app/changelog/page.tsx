@@ -19,8 +19,29 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
-    version: "v0.2.10 — Direct P2P Mobile Transport (WebRTC DataChannel)",
+    version: "v0.2.11 — Harness Session Control & In-App Handoff",
     tag: "Latest",
+    date: "2026-12-24",
+    highlights: [
+      "Extended pulsecode-cli with models list, sessions start, wait, stop, archive, local delete, and cross-harness handoff commands.",
+      "Expanded the built-in MCP server from 8 to 15 tools so external harnesses and editors can inspect, start, wait on, stop, archive, and hand off sessions.",
+      "Added Handoff Session to Another Harness in the Command Palette with a compact modal for selecting target harness, model, optional worktree path, and editable prompt preview.",
+      "Published CLI and MCP reference documentation covering multi-harness session workflows.",
+    ],
+    links: [
+      {
+        label: "Windows Installer",
+        href: "/api/download?platform=windows&version=0.2.11",
+      },
+      {
+        label: "Android Companion",
+        href: "/api/download?platform=android&version=0.2.11",
+      },
+    ],
+  },
+  {
+    version: "v0.2.10 — Direct P2P Mobile Transport (WebRTC DataChannel)",
+    tag: "Release",
     date: "2026-12-24",
     highlights: [
       "Connect mobile and desktop directly over an ordered, reliable WebRTC DataChannel with DTLS certificate fingerprint binding verified inside authenticated E2EE relay signaling.",

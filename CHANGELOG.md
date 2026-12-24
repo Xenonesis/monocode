@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.11] - 2026-12-24
+
+### Added
+
+- **Harness Session Control (CLI, MCP, and In-App Handoff)**: Control agent sessions across harnesses from external tools and the desktop UI.
+  - Added `pulsecode-cli` commands: `models list`, `sessions start`, `sessions wait`, `sessions stop`, `sessions archive`, `sessions delete` (local CLI only), and `sessions handoff`.
+  - Expanded the `pulsecode-cli mcp` stdio server from 8 to 15 tools (`pulsecode_models_list`, `pulsecode_sessions_read`, `pulsecode_sessions_start`, `pulsecode_sessions_wait`, `pulsecode_sessions_stop`, `pulsecode_sessions_archive`, and `pulsecode_sessions_handoff`).
+  - Added the in-app **Handoff Session to Another Harness** command in the Command Palette with a preview modal to choose the target harness, model, optional worktree path, and follow-up task.
+  - Added [CLI and MCP documentation](docs/pulsecode-cli.md) with command usage and multi-harness workflow examples.
+
 ## [0.2.10] - 2026-12-24
 
 ### Added
