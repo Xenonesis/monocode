@@ -46,6 +46,11 @@ const ACTIONS: Action[] = [
     label: "Import External CLI Session",
     hint: "Sessions",
   },
+  {
+    id: "handoff-session",
+    label: "Handoff Session to Another Harness",
+    hint: "Sessions",
+  },
 ];
 
 type Props = {

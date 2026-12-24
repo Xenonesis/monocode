@@ -216,6 +216,22 @@ describe("file picker command mode", () => {
     expect(callbacks.onClose).toHaveBeenCalledOnce();
     expect(callbacks.onOpenFile).not.toHaveBeenCalled();
   });
+
+  it("runs Handoff Session to Another Harness when filtered and selected", () => {
+    const callbacks = renderPicker("> handoff session");
+    const dialog = document.querySelector<HTMLElement>("[data-file-picker]")!;
+    const selected = dialog.querySelector<HTMLButtonElement>(
+      '[role="option"][aria-selected="true"]',
+    )!;
+
+    act(() => selected.click());
+
+    expect(callbacks.onRunAction).toHaveBeenCalledExactlyOnceWith(
+      "handoff-session",
+    );
+    expect(callbacks.onClose).toHaveBeenCalledOnce();
+    expect(callbacks.onOpenFile).not.toHaveBeenCalled();
+  });
 });
 
 describe("file picker on a remote project", () => {

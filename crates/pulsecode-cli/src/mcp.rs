@@ -8,10 +8,17 @@ use serde_json::{json, Value};
 
 pub const PROTOCOL_VERSION: &str = "2024-11-05";
 
-pub const TOOL_NAMES: [&str; 8] = [
+pub const TOOL_NAMES: [&str; 15] = [
     "pulsecode_status",
+    "pulsecode_models_list",
     "pulsecode_sessions_list",
+    "pulsecode_sessions_read",
+    "pulsecode_sessions_start",
     "pulsecode_sessions_send",
+    "pulsecode_sessions_wait",
+    "pulsecode_sessions_stop",
+    "pulsecode_sessions_archive",
+    "pulsecode_sessions_handoff",
     "pulsecode_worktrees_list",
     "pulsecode_worktrees_create",
     "pulsecode_approvals_list",
@@ -28,6 +35,14 @@ fn object(properties: Value, required: &[&str]) -> Value {
     })
 }
 
+fn new_session_id() -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    format!("mcp-session-{}-{nanos}", std::process::id())
+}
+
 fn tools() -> Vec<Value> {
     vec![
         json!({
@@ -36,9 +51,34 @@ fn tools() -> Vec<Value> {
             "inputSchema": object(json!({}), &[]),
         }),
         json!({
+            "name": "pulsecode_models_list",
+            "description": "List available harness providers, models, and permission modes.",
+            "inputSchema": object(json!({}), &[]),
+        }),
+        json!({
             "name": "pulsecode_sessions_list",
             "description": "List project sessions with IDs, titles and busy state.",
             "inputSchema": object(json!({}), &[]),
+        }),
+        json!({
+            "name": "pulsecode_sessions_read",
+            "description": "Read a session conversation transcript.",
+            "inputSchema": object(json!({
+                "sessionId": { "type": "string", "description": "Session ID" }
+            }), &["sessionId"]),
+        }),
+        json!({
+            "name": "pulsecode_sessions_start",
+            "description": "Start a new harness session in a project or worktree.",
+            "inputSchema": object(json!({
+                "projectId": { "type": "string", "description": "Project ID or checkout path" },
+                "prompt": { "type": "string", "description": "Initial prompt text" },
+                "provider": { "type": "string", "description": "Optional harness provider (e.g. claude, codex, pi)" },
+                "model": { "type": "string", "description": "Optional model ID" },
+                "runtimeMode": { "type": "string", "description": "Optional permission mode override" },
+                "worktreeCwd": { "type": "string", "description": "Optional existing worktree path" },
+                "sessionId": { "type": "string", "description": "Optional explicit session ID" }
+            }), &["projectId", "prompt"]),
         }),
         json!({
             "name": "pulsecode_sessions_send",
@@ -47,6 +87,42 @@ fn tools() -> Vec<Value> {
                 "sessionId": { "type": "string", "description": "Session ID" },
                 "text": { "type": "string", "description": "Message text" }
             }), &["sessionId", "text"]),
+        }),
+        json!({
+            "name": "pulsecode_sessions_wait",
+            "description": "Wait until a session is idle, blocked on approval/question, or errors.",
+            "inputSchema": object(json!({
+                "sessionId": { "type": "string", "description": "Session ID" },
+                "timeoutSecs": { "type": "number", "description": "Maximum wait time in seconds (default 120)" },
+                "intervalMs": { "type": "number", "description": "Polling interval in milliseconds (default 1000)" }
+            }), &["sessionId"]),
+        }),
+        json!({
+            "name": "pulsecode_sessions_stop",
+            "description": "Stop the active turn in a session.",
+            "inputSchema": object(json!({
+                "sessionId": { "type": "string", "description": "Session ID" }
+            }), &["sessionId"]),
+        }),
+        json!({
+            "name": "pulsecode_sessions_archive",
+            "description": "Archive a session without deleting its worktree.",
+            "inputSchema": object(json!({
+                "sessionId": { "type": "string", "description": "Session ID" }
+            }), &["sessionId"]),
+        }),
+        json!({
+            "name": "pulsecode_sessions_handoff",
+            "description": "Hand off recent context from an existing session to a new session on another harness.",
+            "inputSchema": object(json!({
+                "sessionId": { "type": "string", "description": "Source session ID" },
+                "provider": { "type": "string", "description": "Target harness provider (e.g. claude, codex, pi)" },
+                "model": { "type": "string", "description": "Optional target model ID" },
+                "prompt": { "type": "string", "description": "Optional follow-up task note" },
+                "projectId": { "type": "string", "description": "Optional target project ID override" },
+                "worktreeCwd": { "type": "string", "description": "Optional existing worktree path" },
+                "runtimeMode": { "type": "string", "description": "Optional permission mode override" }
+            }), &["sessionId", "provider"]),
         }),
         json!({
             "name": "pulsecode_worktrees_list",
@@ -103,7 +179,42 @@ fn tool_call(
 ) -> Result<Value, String> {
     match name {
         "pulsecode_status" => call("system.health", &json!({})),
+        "pulsecode_models_list" => call("models.list", &json!({})),
         "pulsecode_sessions_list" => call("sessions.list", &json!({})),
+        "pulsecode_sessions_read" => {
+            let session = required_string(args, "sessionId")?;
+            call("conversation.read", &json!({ "conversationId": session }))
+        }
+        "pulsecode_sessions_start" => {
+            let project_id = required_string(args, "projectId")?;
+            let prompt = required_string(args, "prompt")?;
+            if prompt.trim().is_empty() {
+                return Err("prompt must not be empty".into());
+            }
+            let session_id = args
+                .get("sessionId")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(new_session_id);
+            let mut params = json!({
+                "sessionId": session_id,
+                "projectId": project_id,
+                "text": prompt,
+            });
+            if let Some(provider) = args.get("provider").and_then(Value::as_str) {
+                params["harness"] = json!(provider);
+            }
+            if let Some(model) = args.get("model").and_then(Value::as_str) {
+                params["model"] = json!(model);
+            }
+            if let Some(runtime_mode) = args.get("runtimeMode").and_then(Value::as_str) {
+                params["runtimeMode"] = json!(runtime_mode);
+            }
+            if let Some(worktree_cwd) = args.get("worktreeCwd").and_then(Value::as_str) {
+                params["worktreeCwd"] = json!(worktree_cwd);
+            }
+            call("session.start", &params)
+        }
         "pulsecode_sessions_send" => {
             let session = required_string(args, "sessionId")?;
             let text = required_string(args, "text")?;
@@ -111,6 +222,61 @@ fn tool_call(
                 "conversation.send",
                 &json!({ "conversationId": session, "text": text }),
             )
+        }
+        "pulsecode_sessions_wait" => {
+            let session = required_string(args, "sessionId")?;
+            let timeout_secs = args
+                .get("timeoutSecs")
+                .and_then(Value::as_u64)
+                .unwrap_or(120)
+                .clamp(1, 600);
+            let interval_ms = args
+                .get("intervalMs")
+                .and_then(Value::as_u64)
+                .unwrap_or(1000)
+                .clamp(100, 30_000);
+            Ok(crate::commands::wait_with(
+                &session,
+                std::time::Duration::from_secs(timeout_secs),
+                std::time::Duration::from_millis(interval_ms),
+                call,
+                &std::thread::sleep,
+            ))
+        }
+        "pulsecode_sessions_stop" => {
+            let session = required_string(args, "sessionId")?;
+            call("session.cancel", &json!({ "conversationId": session }))
+        }
+        "pulsecode_sessions_archive" => {
+            let session = required_string(args, "sessionId")?;
+            call("session.archive", &json!({ "conversationId": session }))
+        }
+        "pulsecode_sessions_handoff" => {
+            let source_session_id = required_string(args, "sessionId")?;
+            let provider = required_string(args, "provider")?;
+            let cmd = crate::args::HandoffCommand {
+                source_session_id,
+                provider,
+                model: args.get("model").and_then(Value::as_str).map(String::from),
+                extra_prompt: args.get("prompt").and_then(Value::as_str).map(String::from),
+                project_id: args
+                    .get("projectId")
+                    .and_then(Value::as_str)
+                    .map(String::from),
+                worktree_cwd: args
+                    .get("worktreeCwd")
+                    .and_then(Value::as_str)
+                    .map(String::from),
+                runtime_mode: args
+                    .get("runtimeMode")
+                    .and_then(Value::as_str)
+                    .map(String::from),
+                session_id: new_session_id(),
+                request_id: String::new(),
+                timeout: crate::args::DEFAULT_TIMEOUT,
+                data_dir: None,
+            };
+            Ok(crate::commands::handoff_with(&cmd, call))
         }
         "pulsecode_worktrees_list" => {
             let cwd = required_string(args, "cwd")?;

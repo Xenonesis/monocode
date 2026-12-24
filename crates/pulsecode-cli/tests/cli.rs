@@ -4,7 +4,7 @@ fn call(args: &[&str]) -> Call {
     let parsed = parse(args.iter().map(|arg| (*arg).to_string()).collect()).expect("parse");
     match parsed {
         Command::Call(call) => call,
-        Command::Help(_) => panic!("expected a call, got help"),
+        other => panic!("expected a call, got {other:?}"),
     }
 }
 
@@ -129,4 +129,142 @@ fn help_and_unknown_commands_are_explicit() {
     ));
     let error = parse(vec!["nope".into()]).unwrap_err();
     assert!(error.contains("Unknown command"));
+}
+
+#[test]
+fn models_and_session_lifecycle_commands_map_correctly() {
+    let models = call(&["models", "list"]);
+    assert_eq!(models.method, "models.list");
+    assert_eq!(models.params, serde_json::json!({}));
+
+    let stop = call(&["sessions", "stop", "s1"]);
+    assert_eq!(stop.method, "session.cancel");
+    assert_eq!(stop.params, serde_json::json!({ "conversationId": "s1" }));
+
+    let archive = call(&["sessions", "archive", "s1"]);
+    assert_eq!(archive.method, "session.archive");
+    assert_eq!(
+        archive.params,
+        serde_json::json!({ "conversationId": "s1" })
+    );
+
+    let delete = call(&["sessions", "delete", "s1"]);
+    assert_eq!(delete.method, "session.delete");
+    assert_eq!(delete.params, serde_json::json!({ "conversationId": "s1" }));
+}
+
+#[test]
+fn sessions_start_maps_options_and_requires_prompt() {
+    let started = call(&[
+        "sessions",
+        "start",
+        "--prompt",
+        "Fix bug",
+        "--project-id",
+        "proj_1",
+        "--provider",
+        "codex",
+        "--model",
+        "gpt-5",
+        "--session-id",
+        "sess_fixed",
+    ]);
+    assert_eq!(started.method, "session.start");
+    assert_eq!(
+        started.params,
+        serde_json::json!({
+            "sessionId": "sess_fixed",
+            "projectId": "proj_1",
+            "text": "Fix bug",
+            "harness": "codex",
+            "model": "gpt-5",
+        })
+    );
+
+    assert!(parse(vec!["sessions".into(), "start".into()]).is_err());
+}
+
+#[test]
+fn wait_and_handoff_parse_and_execute_cleanly() {
+    let parsed_wait = parse(vec![
+        "sessions".into(),
+        "wait".into(),
+        "s1".into(),
+        "--timeout".into(),
+        "10".into(),
+        "--interval".into(),
+        "250".into(),
+    ])
+    .unwrap();
+    match parsed_wait {
+        Command::Wait(w) => {
+            assert_eq!(w.session_id, "s1");
+            assert_eq!(w.timeout.as_secs(), 10);
+            assert_eq!(w.interval.as_millis(), 250);
+        }
+        _ => panic!("expected Wait command"),
+    }
+
+    let waited = pulsecode_cli::commands::wait_with(
+        "s1",
+        std::time::Duration::from_secs(5),
+        std::time::Duration::from_millis(100),
+        &|method, _| match method {
+            "sessions.get" => Ok(serde_json::json!({ "ok": true, "result": { "busy": false } })),
+            "conversation.read" => {
+                Ok(serde_json::json!({ "ok": true, "result": { "id": "s1", "messages": [] } }))
+            }
+            other => Err(format!("unexpected {other}")),
+        },
+        &|_| {},
+    );
+    assert_eq!(waited["ok"], true);
+    assert_eq!(waited["result"]["reason"], "idle");
+
+    let parsed_handoff = parse(vec![
+        "sessions".into(),
+        "handoff".into(),
+        "src_1".into(),
+        "--provider".into(),
+        "claude".into(),
+        "--prompt".into(),
+        "Review diff".into(),
+        "--session-id".into(),
+        "dst_1".into(),
+    ])
+    .unwrap();
+    match parsed_handoff {
+        Command::Handoff(cmd) => {
+            let result = pulsecode_cli::commands::handoff_with(&cmd, &|method, params| {
+                if method == "conversation.read" {
+                    Ok(serde_json::json!({
+                        "ok": true,
+                        "result": {
+                            "projectId": "C:/repo",
+                            "title": "Auth work",
+                            "harness": "codex",
+                            "model": "gpt-5",
+                            "messages": [
+                                { "role": "user", "text": "Implement login" },
+                                { "role": "assistant", "text": "Added auth middleware" }
+                            ]
+                        }
+                    }))
+                } else {
+                    assert_eq!(method, "session.start");
+                    assert_eq!(params["sessionId"], "dst_1");
+                    assert_eq!(params["projectId"], "C:/repo");
+                    assert_eq!(params["harness"], "claude");
+                    let prompt = params["text"].as_str().unwrap();
+                    assert!(prompt.contains("src_1"));
+                    assert!(prompt.contains("Added auth middleware"));
+                    assert!(prompt.contains("Review diff"));
+                    Ok(serde_json::json!({ "ok": true, "result": { "sessionId": "dst_1" } }))
+                }
+            });
+            assert_eq!(result["ok"], true);
+            assert_eq!(result["result"]["sessionId"], "dst_1");
+        }
+        _ => panic!("expected Handoff command"),
+    }
 }

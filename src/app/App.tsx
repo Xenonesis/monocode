@@ -236,6 +236,10 @@ import {
   type RaceMergeSubmitParams,
 } from "../features/sessions/ui/RaceMergeModal";
 import {
+  SessionHandoffModal,
+  type SessionHandoffSubmitPayload,
+} from "../features/sessions/ui/SessionHandoffModal";
+import {
   gitDiffStats,
   gitRaceApplyMerge,
   gitRaceCandidateSummary,
@@ -1716,6 +1720,7 @@ function Workspace({
   const [filePickerInitialQuery, setFilePickerInitialQuery] = useState("");
   const [filePickerResetToken, setFilePickerResetToken] = useState(0);
   const [externalSessionsOpen, setExternalSessionsOpen] = useState(false);
+  const [sessionHandoffOpen, setSessionHandoffOpen] = useState(false);
   const [dirtyFiles, setDirtyFiles] = useState<Set<string>>(
     () => new Set(windowTransfer?.dirtyFileIds ?? []),
   );
@@ -5782,6 +5787,55 @@ function Workspace({
       setComposerFocused(true);
     },
     [appendTab, closePulseAgentView, replaceBlankPaneWithSession, setSidebarTab],
+  );
+
+  const onStartSessionHandoff = useCallback(
+    async (payload: SessionHandoffSubmitPayload) => {
+      if (!active) return;
+      const harness = payload.provider as HarnessId;
+      const base = newSession(
+        harness,
+        active.cwd,
+        payload.model,
+        active.runtimeMode,
+      );
+      const session: Session = {
+        ...base,
+        worktreeCwd: payload.worktreeCwd || active.worktreeCwd,
+        branch: payload.worktreeCwd ? undefined : active.branch,
+      };
+      const next = [...sessionsRef.current, session];
+      sessionsRef.current = next;
+      setSessions(next);
+      const now = Date.now();
+      setHistory((current) =>
+        mergeProjectHistorySummary(current, {
+          id: session.id,
+          cwd: session.cwd,
+          harness: session.harness,
+          model: session.model,
+          runtimeMode: session.runtimeMode,
+          title: session.title,
+          branch: session.branch,
+          worktreeCwd: session.worktreeCwd,
+          archived: false,
+          pinned: false,
+          createdAt: now,
+          updatedAt: now,
+        }),
+      );
+      const tab = newTab(session.id);
+      appendTab(tab, session.cwd);
+      setActiveTabId(tab.id);
+      if (!submitSessionRef.current(session.id, payload.prompt, [])) {
+        throw new Error("Could not start the handoff session");
+      }
+      await upsertSession(
+        sessionsRef.current.find((current) => current.id === session.id) ??
+          session,
+      );
+    },
+    [active, appendTab],
   );
 
   // A launched session opens over the overview, where it can be followed,
@@ -16798,6 +16852,9 @@ function Workspace({
                 if (id === "reload") actions.current.onReload();
                 else if (id === "open-preview") void openAppPreview();
                 else if (id === "import-external") setExternalSessionsOpen(true);
+                else if (id === "handoff-session" && active) {
+                  setSessionHandoffOpen(true);
+                }
               }}
               onClose={() => setFilePickerOpen(false)}
             />
@@ -16939,6 +16996,29 @@ function Workspace({
                 void onSelectHistorySession(sessionId);
               }}
               onSessionImported={onExternalSessionImported}
+            />
+          ) : null}
+          {sessionHandoffOpen && active ? (
+            <SessionHandoffModal
+              open
+              sourceSessionId={active.id}
+              sourceTitle={active.title}
+              sourceHarness={active.harness}
+              sourceModel={active.model}
+              messages={active.blocks
+                .filter((b) => b.role === "user" || b.role === "assistant")
+                .map((b) => ({ role: b.role, text: b.text }))}
+              providers={HARNESSES.map((harness) => ({
+                id: harness,
+                label: HARNESS_LABEL[harness],
+                models: modelsFor(harness).map(({ id, name }) => ({
+                  id,
+                  label: name,
+                })),
+              }))}
+              defaultWorktreeCwd={active.worktreeCwd}
+              onClose={() => setSessionHandoffOpen(false)}
+              onSubmit={onStartSessionHandoff}
             />
           ) : null}
         </div>

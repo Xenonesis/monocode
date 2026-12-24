@@ -23,6 +23,8 @@ pub fn run(args: Vec<String>) -> i32 {
             0
         }
         Ok(Command::Call(call)) => commands::execute(&call),
+        Ok(Command::Wait(cmd)) => commands::execute_wait(&cmd),
+        Ok(Command::Handoff(cmd)) => commands::execute_handoff(&cmd),
         Err(error) => {
             write_stdout(&serde_json::json!({ "ok": false, "error": error }).to_string());
             1

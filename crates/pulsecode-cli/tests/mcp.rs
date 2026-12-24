@@ -93,3 +93,56 @@ fn notifications_do_not_get_a_response_and_unknown_methods_do() {
     let response = handle_message(&request(5, "nope", json!({})), &call).unwrap();
     assert_eq!(response["error"]["code"], -32601);
 }
+
+#[test]
+fn tools_call_supports_harness_session_lifecycle_and_handoff() {
+    let call = |method: &str, params: &Value| {
+        if method == "conversation.read" {
+            Ok(json!({
+                "ok": true,
+                "result": {
+                    "projectId": "C:/repo",
+                    "harness": "codex",
+                    "messages": [{ "role": "assistant", "text": "Ready for review" }]
+                }
+            }))
+        } else if method == "sessions.get" {
+            Ok(json!({ "ok": true, "result": { "busy": false } }))
+        } else {
+            Ok(json!({ "ok": true, "method": method, "params": params }))
+        }
+    };
+
+    let models = handle_message(
+        &request(
+            6,
+            "tools/call",
+            json!({ "name": "pulsecode_models_list", "arguments": {} }),
+        ),
+        &call,
+    )
+    .unwrap();
+    assert_eq!(models["result"]["isError"], false);
+
+    let handoff = handle_message(
+        &request(
+            7,
+            "tools/call",
+            json!({
+                "name": "pulsecode_sessions_handoff",
+                "arguments": { "sessionId": "src_1", "provider": "claude", "prompt": "Review it" }
+            }),
+        ),
+        &call,
+    )
+    .unwrap();
+    assert_eq!(handoff["result"]["isError"], false);
+    let body: Value =
+        serde_json::from_str(handoff["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(body["method"], "session.start");
+    assert_eq!(body["params"]["harness"], "claude");
+    assert!(body["params"]["text"]
+        .as_str()
+        .unwrap()
+        .contains("Ready for review"));
+}
