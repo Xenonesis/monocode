@@ -215,8 +215,18 @@ fn execute(input: &str) -> LinkResult<Value> {
             let watch = watching(watch_id)?;
             // Project on this native worker, before serializing the FFI reply.
             // A burst produces one delta; JS never receives the text.
-            let updates =
-                runtime().block_on(watch.next(Duration::from_millis(timeout_ms.min(30_000))))?;
+            let updates = match runtime()
+                .block_on(watch.next(Duration::from_millis(timeout_ms.min(30_000))))
+            {
+                Ok(updates) => updates,
+                Err(error) => {
+                    // An ended watch is gone; the phone opens a new one.
+                    if let Some(watch) = watches().lock().unwrap().remove(&watch_id) {
+                        runtime().spawn(async move { watch.close().await });
+                    }
+                    return Err(error);
+                }
+            };
             if updates.is_empty() {
                 return Ok(json!({"idle":true}));
             }

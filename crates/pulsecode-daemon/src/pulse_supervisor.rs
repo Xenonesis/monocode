@@ -723,7 +723,7 @@ impl PulseSupervisor {
             return Err("question cannot be empty".into());
         }
         let msg_id = format!("msg-{}", Uuid::new_v4().simple());
-        let (msg, target_idle) = {
+        let (msg, target_can_wake) = {
             let conn = state
                 .conn
                 .lock()
@@ -746,10 +746,10 @@ impl PulseSupervisor {
                     payload: &payload,
                 },
             )?;
-            let is_idle = target
+            let can_wake = target
                 .as_ref()
-                .is_some_and(|n| n.status == PulseStatus::Idle);
-            (record, is_idle)
+                .is_some_and(|n| matches!(n.status, PulseStatus::Idle | PulseStatus::Working));
+            (record, can_wake)
         };
 
         let _ = state.events.send(DaemonNotification {
@@ -757,7 +757,7 @@ impl PulseSupervisor {
             params: serde_json::to_value(&msg).unwrap_or(Value::Null),
         });
 
-        if wake && target_idle {
+        if wake && target_can_wake {
             let wake_prompt = format!(
                 "<pulse_message id=\"{}\" from=\"{}\">\n{}\n</pulse_message>\nReply via `pulses.reply` using messageId \"{}\".",
                 msg.id, from_pulse_id, trimmed, msg.id

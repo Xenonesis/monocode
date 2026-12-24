@@ -41,7 +41,6 @@ export const hasNativeHeader = (pathname: string) => pathname.startsWith("/proje
 /** Routes the stack presents over the screen as native modals, which leave
  *  the screen under them as it was. */
 const MODAL_ROUTES = [
-  "/projects",
   "/settings",
   "/mono-profile",
   "/models",

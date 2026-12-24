@@ -7,6 +7,8 @@ use std::io::{BufRead, BufReader, Write};
 #[cfg(target_os = "windows")]
 use std::process::{Child, Command, Stdio};
 #[cfg(target_os = "windows")]
+use std::sync::atomic::{AtomicU64, Ordering};
+#[cfg(target_os = "windows")]
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, WebviewWindow};
@@ -17,6 +19,8 @@ use tauri::{Emitter, Manager};
 pub struct VoiceDictationState {
     #[cfg(target_os = "windows")]
     child: Mutex<Option<Child>>,
+    #[cfg(target_os = "windows")]
+    generation: AtomicU64,
 }
 
 #[cfg(target_os = "windows")]
@@ -160,6 +164,7 @@ pub fn voice_dictation_start(
     #[cfg(target_os = "windows")]
     {
         let state = app.state::<VoiceDictationState>();
+        let run_id = state.generation.fetch_add(1, Ordering::SeqCst) + 1;
         stop_active_child(&state);
 
         let mut cmd = Command::new("powershell.exe");
@@ -192,8 +197,15 @@ pub fn voice_dictation_start(
         let label = window.label().to_string();
         if let Some(stdout) = stdout {
             std::thread::spawn(move || {
+                let is_current = || {
+                    app.try_state::<VoiceDictationState>()
+                        .is_some_and(|s| s.generation.load(Ordering::SeqCst) == run_id)
+                };
                 let reader = BufReader::new(stdout);
                 for line in reader.lines().map_while(Result::ok) {
+                    if !is_current() {
+                        return;
+                    }
                     let trimmed = line.trim();
                     if trimmed.is_empty() {
                         continue;
@@ -222,15 +234,20 @@ pub fn voice_dictation_start(
                             _ => None,
                         };
                         if let Some(payload) = payload {
+                            if !is_current() {
+                                return;
+                            }
                             let _ = app.emit_to(&label, "voice-dictation:event", payload);
                         }
                     }
                 }
-                let _ = app.emit_to(
-                    &label,
-                    "voice-dictation:event",
-                    VoiceDictationEvent::Stopped,
-                );
+                if is_current() {
+                    let _ = app.emit_to(
+                        &label,
+                        "voice-dictation:event",
+                        VoiceDictationEvent::Stopped,
+                    );
+                }
             });
         }
         Ok(())
@@ -248,6 +265,7 @@ pub fn voice_dictation_stop(app: AppHandle) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         let state = app.state::<VoiceDictationState>();
+        state.generation.fetch_add(1, Ordering::SeqCst);
         stop_active_child(&state);
     }
     #[cfg(not(target_os = "windows"))]
@@ -364,7 +382,8 @@ pub async fn voice_dictation_transcribe_whisper(
         let mut req = ureq::post(&trimmed_endpoint)
             .config()
             .timeout_global(Some(timeout))
-            .max_redirects(5)
+            // Do not follow redirects on multipart uploads carrying a Bearer token.
+            .max_redirects(0)
             .http_status_as_error(false)
             .build()
             .header_raw(

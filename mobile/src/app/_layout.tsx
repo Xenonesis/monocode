@@ -212,7 +212,6 @@ function LinkedWorkspace() {
                   options={screens.session}
                 />
                 <Stack.Screen name="session" options={screens.sessionSheet} />
-                <Stack.Screen name="projects" options={screens.modal} />
                 <Stack.Screen name="settings" options={screens.modal} />
                 <Stack.Screen name="mono-new" options={screens.page} />
                 <Stack.Screen name="mono-profile/[monoId]" options={screens.sheet} />
