@@ -46,16 +46,13 @@ export { LinkedWorkItemPanel } from "./LinkedWorkItemPanel";
 export { GithubPrActions } from "./GithubPrActions";
 export { InboxDetail } from "./InboxDetail";
 export { inboxStatusMark, inboxShowsFullFileDiff } from "./InboxCard";
+export { LINKED_PANEL_MIN_WIDTH, LINKED_PANEL_DEFAULT_WIDTH } from "./InboxPrimitives";
 
 const MIN_WIDTH = 240;
 
 const MAX_WIDTH = 420;
 
 const DEFAULT_WIDTH = 280;
-
-export const LINKED_PANEL_MIN_WIDTH = 360;
-
-export const LINKED_PANEL_DEFAULT_WIDTH = 520;
 
 let rememberedWidth = DEFAULT_WIDTH;
 
@@ -255,7 +252,7 @@ export function InboxView({
   useEffect(() => {
     if (!active) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.defaultPrevented || event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
       if (filterMenu) {
@@ -268,8 +265,8 @@ export function InboxView({
       }
       onCloseRef.current?.();
     };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    window.addEventListener("keydown", onKey, false);
+    return () => window.removeEventListener("keydown", onKey, false);
   }, [active, connectMenuOpen, filterMenu]);
 
   useEffect(() => {

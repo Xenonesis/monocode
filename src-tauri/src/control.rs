@@ -44,6 +44,26 @@ fn app_action_allowed(scope: AppScope, action: &str) -> bool {
     scope == AppScope::Operator || action.starts_with("reminders.")
 }
 
+fn is_daemon_routed_app_action(action: &str) -> bool {
+    action.starts_with("pulses.") || action == "worktrees.leasePort"
+}
+
+fn enrich_app_daemon_input(action: &str, session_id: &str, input: &Value) -> Value {
+    let mut next = input.clone();
+    if let Some(obj) = next.as_object_mut() {
+        let trimmed = session_id.trim();
+        if !trimmed.is_empty() {
+            if action == "pulses.spawn" && !obj.contains_key("parentPulseId") {
+                obj.insert("parentPulseId".into(), json!(trimmed));
+            }
+            if matches!(action, "pulses.ask" | "pulses.reply") && !obj.contains_key("fromPulseId") {
+                obj.insert("fromPulseId".into(), json!(trimmed));
+            }
+        }
+    }
+    next
+}
+
 fn app_scope(app_access: bool, eligible: bool) -> AppScope {
     if app_access && eligible {
         AppScope::Operator
@@ -266,6 +286,8 @@ fn serve(mut stream: TcpStream, app: &AppHandle, inner: &Arc<Mutex<Inner>>) {
             return Err("Invalid input or request ID".into());
         }
         let id = uuid::Uuid::new_v4().to_string();
+        let daemon_routed =
+            request.namespace == "app" && is_daemon_routed_app_action(&request.action);
         let (tx, rx) = mpsc::channel();
         let grant = {
             let mut host = inner.lock().map_err(|_| "Control service unavailable")?;
@@ -280,18 +302,33 @@ fn serve(mut stream: TcpStream, app: &AppHandle, inner: &Arc<Mutex<Inner>>) {
                     return Err(APP_REMINDERS_ONLY.into());
                 }
             }
-            if host.pending.len() >= 24 {
-                return Err("Too many pending control requests".into());
+            if !daemon_routed {
+                if host.pending.len() >= 24 {
+                    return Err("Too many pending control requests".into());
+                }
+                host.pending.insert(
+                    id.clone(),
+                    Pending {
+                        window: grant.window.clone(),
+                        reply: tx,
+                    },
+                );
             }
-            host.pending.insert(
-                id.clone(),
-                Pending {
-                    window: grant.window.clone(),
-                    reply: tx,
-                },
-            );
             grant
         };
+        if daemon_routed {
+            let (ws_url, token) = crate::daemon::active_credentials(&app)
+                .ok_or_else(|| "PulseCode daemon is unavailable".to_string())?;
+            let endpoint = pulsecode_daemon::ctl::DaemonEndpoint { ws_url, token };
+            let payload = enrich_app_daemon_input(&request.action, &grant.session, &request.input);
+            return tauri::async_runtime::block_on(pulsecode_daemon::ctl::call_async(
+                &endpoint,
+                &request.action,
+                &payload,
+                &request.request_id,
+                Duration::from_secs(40),
+            ));
+        }
         let event = Event {
             id: id.clone(),
             namespace: request.namespace,
@@ -512,16 +549,25 @@ pub fn configure_child(app: &AppHandle, session_id: &str, cmd: &mut Command) {
         return;
     };
     let mut granted = false;
+    let mut daemon_granted = false;
     if let Ok(inner) = host.inner.lock() {
         if let Some(grant) = inner.grants.get(session_id) {
             cmd.env("PULSECODE_CONTROL_ENDPOINT", &host.endpoint)
                 .env("PULSECODE_CONTROL_TOKEN", &grant.token);
             granted = true;
+            daemon_granted = true;
         }
         if let Some(grant) = inner.app_grants.get(session_id) {
             cmd.env("PULSECODE_APP_ENDPOINT", &host.endpoint)
                 .env("PULSECODE_APP_TOKEN", &grant.token);
             granted = true;
+            if inner
+                .active
+                .get(session_id)
+                .is_some_and(|turn| turn.scope == AppScope::Operator)
+            {
+                daemon_granted = true;
+            }
         }
         if let Some(scratch) = inner.scratch.get(session_id) {
             configure_worker_scratch(cmd, scratch);
@@ -529,6 +575,8 @@ pub fn configure_child(app: &AppHandle, session_id: &str, cmd: &mut Command) {
     };
     if granted {
         cmd.env("PULSECODE_PULSE_ID", session_id);
+    }
+    if daemon_granted {
         if let Some((ws_url, token)) = crate::daemon::active_credentials(app) {
             cmd.env("PULSECODE_DAEMON_URL", ws_url)
                 .env("PULSECODE_DAEMON_TOKEN", token);
@@ -925,5 +973,21 @@ mod tests {
         assert!(paths_overlap("/repo", "/repo/src"));
         assert!(paths_overlap("/repo/src", "/repo"));
         assert!(!paths_overlap("/repo", "/repo2"));
+    }
+
+    #[test]
+    fn reminders_scope_blocks_daemon_routed_pulse_actions() {
+        assert!(app_action_allowed(AppScope::Reminders, "reminders.add"));
+        assert!(!app_action_allowed(AppScope::Reminders, "pulses.spawn"));
+        assert!(!app_action_allowed(
+            AppScope::Reminders,
+            "worktrees.leasePort"
+        ));
+        assert!(app_action_allowed(AppScope::Operator, "pulses.spawn"));
+        assert!(is_daemon_routed_app_action("pulses.spawn"));
+        assert!(is_daemon_routed_app_action("worktrees.leasePort"));
+        assert!(!is_daemon_routed_app_action("reminders.add"));
+        let enriched = enrich_app_daemon_input("pulses.spawn", "sess-42", &json!({"role":"api"}));
+        assert_eq!(enriched["parentPulseId"], "sess-42");
     }
 }

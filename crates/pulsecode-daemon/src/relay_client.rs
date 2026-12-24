@@ -513,8 +513,8 @@ async fn dispatch_relay_rpc(
             let info = state.companion.web_info();
             serde_json::to_value(info).map_err(|e| (-32000, e.to_string()))
         }
-        "device.leave" => Ok(json!({ "ok": true })),
-        "device.push"
+        "device.leave"
+        | "device.push"
         | "voice.transcribe"
         | "workspace.list"
         | "sessions.list"

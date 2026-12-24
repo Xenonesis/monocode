@@ -8,9 +8,13 @@ import { githubWorkItem, inboxItemKey, inboxProjectsForRail, peekGithubWorkItem 
 import type { InboxItem } from "../model/githubTasks";
 import type { RecentProject } from "../../projects/model/recents";
 import type { LinkedWorkItem } from "../../sessions/model/session";
-import { ACTION_OUTLINE, inboxProjectOptions } from "./InboxPrimitives";
+import {
+  ACTION_OUTLINE,
+  LINKED_PANEL_DEFAULT_WIDTH,
+  LINKED_PANEL_MIN_WIDTH,
+  inboxProjectOptions,
+} from "./InboxPrimitives";
 import type { CiRepairProps } from "./InboxPrimitives";
-import { LINKED_PANEL_DEFAULT_WIDTH, LINKED_PANEL_MIN_WIDTH } from "./InboxView";
 import { InboxDetail } from "./InboxDetail";
 
 let rememberedLinkedPanelWidth = LINKED_PANEL_DEFAULT_WIDTH;
@@ -102,13 +106,13 @@ export function LinkedWorkItemPanel({
   useEffect(() => {
     if (!visible) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.defaultPrevented || event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
       onCloseRef.current();
     };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    window.addEventListener("keydown", onKey, false);
+    return () => window.removeEventListener("keydown", onKey, false);
   }, [visible]);
 
   // The pane takes its full width up front so the sessions reflow once, then

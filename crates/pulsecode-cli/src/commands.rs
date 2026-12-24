@@ -40,12 +40,16 @@ fn daemon_result(response: &Value) -> &Value {
 /// Returns a terminal wait reason when a session is no longer actively running.
 pub fn wait_stop_reason(status_value: &Value, read_value: &Value) -> Option<&'static str> {
     let result = daemon_result(status_value);
-    if result
-        .get("pendingApproval")
-        .is_some_and(|v| !v.is_null() && v.as_bool() != Some(false))
-        || result
-            .get("pendingQuestion")
+    let read_result = daemon_result(read_value);
+    let has_truthy = |obj: &Value, key: &str| {
+        obj.get(key)
             .is_some_and(|v| !v.is_null() && v.as_bool() != Some(false))
+    };
+    if has_truthy(result, "pendingApproval")
+        || has_truthy(result, "pendingQuestion")
+        || has_truthy(read_result, "pendingApproval")
+        || has_truthy(read_result, "pendingQuestion")
+        || has_truthy(read_result, "question")
     {
         return Some("blocked");
     }
@@ -53,16 +57,14 @@ pub fn wait_stop_reason(status_value: &Value, read_value: &Value) -> Option<&'st
     let status = result
         .get("status")
         .and_then(Value::as_str)
-        .or_else(|| {
-            daemon_result(read_value)
-                .get("status")
-                .and_then(Value::as_str)
-        })
+        .or_else(|| read_result.get("status").and_then(Value::as_str))
         .unwrap_or("");
     let busy = result
         .get("busy")
         .and_then(Value::as_bool)
-        .or_else(|| result.get("running").and_then(Value::as_bool));
+        .or_else(|| result.get("running").and_then(Value::as_bool))
+        .or_else(|| read_result.get("busy").and_then(Value::as_bool))
+        .or_else(|| read_result.get("running").and_then(Value::as_bool));
 
     match status.to_ascii_lowercase().as_str() {
         "blocked" | "awaiting_approval" | "waiting" => return Some("blocked"),
@@ -87,13 +89,26 @@ pub fn wait_with(
 ) -> Value {
     let start = Instant::now();
     loop {
-        let status_resp = call("sessions.get", &json!({ "id": session_id }));
+        let status_resp = call("sessions.get", &json!({ "sessionId": session_id }));
         let read_resp = call(
             "conversation.read",
             &json!({ "conversationId": session_id }),
         );
         match (status_resp, read_resp) {
             (Ok(status_val), Ok(read_val)) => {
+                let status_failed = status_val.get("ok").and_then(Value::as_bool) == Some(false);
+                let read_failed = read_val.get("ok").and_then(Value::as_bool) == Some(false);
+                if status_failed && read_failed {
+                    let message = read_val
+                        .get("error")
+                        .and_then(Value::as_str)
+                        .or_else(|| status_val.get("error").and_then(Value::as_str))
+                        .unwrap_or("Failed to query session state");
+                    return json!({
+                        "ok": false,
+                        "error": message,
+                    });
+                }
                 if let Some(reason) = wait_stop_reason(&status_val, &read_val) {
                     return json!({
                         "ok": true,
@@ -286,4 +301,54 @@ pub fn execute_handoff(cmd: &HandoffCommand) -> i32 {
     };
     let response = handoff_with(cmd, &call);
     print_response(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wait_with_sends_session_id_and_stops_on_conversation_busy_false() {
+        let seen_key = std::cell::RefCell::new(None::<String>);
+        let response = wait_with(
+            "sess-1",
+            Duration::from_secs(5),
+            Duration::from_millis(10),
+            &|method, params| {
+                if method == "sessions.get" {
+                    *seen_key.borrow_mut() = params
+                        .get("sessionId")
+                        .and_then(Value::as_str)
+                        .map(str::to_string);
+                    return Ok(json!({ "ok": true, "result": { "id": "sess-1" } }));
+                }
+                Ok(json!({
+                    "ok": true,
+                    "result": { "id": "sess-1", "busy": false, "question": null }
+                }))
+            },
+            &|_| {},
+        );
+        assert_eq!(seen_key.borrow().as_deref(), Some("sess-1"));
+        assert_eq!(response["ok"], true);
+        assert_eq!(response["result"]["reason"], "idle");
+    }
+
+    #[test]
+    fn wait_with_fails_immediately_when_both_queries_return_ok_false() {
+        let calls = std::cell::Cell::new(0usize);
+        let response = wait_with(
+            "missing",
+            Duration::from_secs(5),
+            Duration::from_millis(10),
+            &|_, _| {
+                calls.set(calls.get() + 1);
+                Ok(json!({ "ok": false, "error": "Session not found" }))
+            },
+            &|_| {},
+        );
+        assert_eq!(calls.get(), 2);
+        assert_eq!(response["ok"], false);
+        assert_eq!(response["error"], "Session not found");
+    }
 }

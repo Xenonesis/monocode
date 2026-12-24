@@ -580,7 +580,7 @@ export class HostEngine {
             session: {
               ...value.session,
               busy: true,
-              pendingQuestion: undefined,
+              pendingQuestions: undefined,
               title:
                 firstTurn && placeholderTitle
                   ? titleFromPrompt(
@@ -672,11 +672,18 @@ export class HostEngine {
                 command.decision,
               );
           } else {
-            if (value.session.pendingQuestion?.requestId !== command.requestId)
+            const pending = value.session.pendingQuestions ?? [];
+            if (!pending.some((item) => item.requestId === command.requestId))
               throw new Error("Question is already resolved");
+            const remaining = pending.filter(
+              (item) => item.requestId !== command.requestId,
+            );
             value = {
               ...value,
-              session: { ...value.session, pendingQuestion: undefined },
+              session: {
+                ...value.session,
+                pendingQuestions: remaining.length ? remaining : undefined,
+              },
             };
             effect = () =>
               provider.answer(

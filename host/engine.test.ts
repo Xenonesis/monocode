@@ -691,7 +691,7 @@ describe("headless session ownership", () => {
       reply: { kind: "answered", answers: { q1: ["yes"] } },
     };
     engine.command(reply);
-    expect(store.session(id).session.pendingQuestion).toBeUndefined();
+    expect(store.session(id).session.pendingQuestions).toBeUndefined();
     expect(() =>
       engine.command({ ...reply, commandId: "other-answer" }),
     ).toThrow("already resolved");

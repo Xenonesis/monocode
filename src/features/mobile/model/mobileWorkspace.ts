@@ -229,6 +229,8 @@ export async function mobileCatalog(
     // `monos` for one release of phone compatibility.
     pulses: pulseAgents,
     monos: pulseAgents,
+    monoTools: true,
+    monoFiles: true,
     sessions: [...sessions.values()].sort((a, b) => b.updatedAt - a.updatedAt),
     voiceWhisperConfigured,
     voiceWhisperPreferred,
@@ -408,9 +410,11 @@ export async function mobileModels(
       : undefined;
   }
   if (!current) {
-    const path = mobileProjectPaths().find(
-      (path) => mobileProjectId(path) === params.projectId,
-    );
+    const projectId = params.projectId?.trim() ?? "";
+    const paths = mobileProjectPaths();
+    const path = projectId
+      ? paths.find((candidate) => mobileProjectId(candidate) === projectId)
+      : (paths[0] ?? "~");
     if (!path) throw new Error("Project is no longer available");
     current = mobileNewSession(path, runtimeMode);
   }

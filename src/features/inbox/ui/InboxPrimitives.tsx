@@ -31,6 +31,10 @@ export const ACTION_PANEL_HEADER = `${ACTION} h-6.5 text-content/70 hover:bg-con
 
 export const ACTION_GHOST = `${ACTION} h-7 text-content/70 hover:bg-content/10 hover:text-content`;
 
+export const LINKED_PANEL_MIN_WIDTH = 360;
+
+export const LINKED_PANEL_DEFAULT_WIDTH = 520;
+
 export type InboxProjectOption = {
   path: string;
   name: string;

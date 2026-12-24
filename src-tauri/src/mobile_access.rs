@@ -368,10 +368,15 @@ fn resolve_mobile_request_owner(
 ) -> Result<String, String> {
     let _catalog = merged_catalog(app, inner);
     if method.starts_with("pulses.")
+        || method == "preview.open"
         || method == "preview.snapshot"
         || method == "voice.transcribe"
         || method == "mono.create"
         || method == "mono.document"
+        || (method == "models.list"
+            && params["projectId"].as_str().is_none_or(str::is_empty)
+            && params["conversationId"].as_str().is_none_or(str::is_empty))
+        || (method == "accounts.usage" && params["projectId"].as_str().is_none_or(str::is_empty))
     {
         return Ok(inner
             .catalogs
@@ -1292,6 +1297,8 @@ fn merged_catalog(app: &AppHandle, inner: &mut Inner) -> Value {
     // One release of compatibility: phones and desktops that still read the
     // old key see the same roster.
     result["monos"] = result["pulses"].clone();
+    result["monoTools"] = json!(true);
+    result["monoFiles"] = json!(true);
     result["push"] = json!(true);
     result["attachmentsChunked"] = json!(true);
     result["capabilities"] = json!(["attachments.chunked.v1", "p2p.webrtc.v1"]);
@@ -1472,6 +1479,9 @@ async fn handle(
     let mut params = request["params"].clone();
     if !params.is_object() {
         return Err("Invalid mobile parameters".into());
+    }
+    if is_p2p_signal_method(method) {
+        return Err("P2P signaling is only allowed over the E2EE relay".into());
     }
     if is_attachment_method(method) {
         let owner_device_id = {
@@ -1707,6 +1717,19 @@ async fn handle_forwarded_for_device(
         if method == "sessions.list" {
             let catalog = merged_catalog(app, &mut inner);
             return Ok(session_page(&catalog["sessions"], &params));
+        }
+        if method == "device.leave" {
+            let sender_id = match authenticated_device_id {
+                Some(device_id) => Some(device_id.to_string()),
+                None => verified_relay_sender_id(&inner, &params).ok(),
+            };
+            if let Some(sender_id) = sender_id {
+                if inner.config.relay_push.remove(&sender_id).is_some() {
+                    let config = inner.config.clone();
+                    let _ = save(host, &config);
+                }
+            }
+            return Ok(json!({ "ok": true }));
         }
         if method == "device.push" {
             apply_relay_push(host, &mut inner, &params)?;

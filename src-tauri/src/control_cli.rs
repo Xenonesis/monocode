@@ -523,15 +523,8 @@ fn send_via_daemon(
 }
 
 fn send(action: &str, input: &Value, request_id: &str, app_mode: bool) -> Result<Value, Failure> {
-    if app_mode && is_daemon_routed(action) {
-        // Inside an interactive Tauri session, reject unprivileged shells that were stripped of app tokens.
-        if std::env::var_os("PULSECODE_APP_ENDPOINT").is_some()
-            && std::env::var_os("PULSECODE_APP_TOKEN").is_none()
-        {
-            return Err(unsent(
-                "No PulseCode app permission for this session. Enable /operator first.",
-            ));
-        }
+    if app_mode && is_daemon_routed(action) && std::env::var_os("PULSECODE_APP_ENDPOINT").is_none()
+    {
         return send_via_daemon(action, input, request_id, true);
     }
 

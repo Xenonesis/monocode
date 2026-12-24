@@ -517,14 +517,28 @@ export class RelaySession {
   private async refreshWatch(watch: WatchEntry): Promise<void> {
     if (watch.closed) return;
     try {
-      const snap = await this.request("conversation.read", {
+      const snap = await this.request<unknown>("conversation.read", {
         conversationId: watch.conversationId,
       });
       if (watch.closed) return;
-      const serialized = JSON.stringify(snap);
+      // conversation.read returns a Conversation snapshot without `order`;
+      // WatchFrame consumers (applyFrames) skip `turns` when `order` is absent.
+      const frame =
+        snap &&
+        typeof snap === "object" &&
+        !("order" in snap) &&
+        Array.isArray((snap as { turns?: unknown }).turns)
+          ? {
+              ...(snap as Record<string, unknown>),
+              order: ((snap as { turns: Array<{ id?: unknown }> }).turns)
+                .map((turn) => (typeof turn?.id === "string" ? turn.id : ""))
+                .filter(Boolean),
+            }
+          : snap;
+      const serialized = JSON.stringify(frame);
       if (serialized !== watch.lastPayload) {
         watch.lastPayload = serialized;
-        watch.queue.push(snap);
+        watch.queue.push(frame);
         watch.notify?.();
         watch.notify = null;
       }

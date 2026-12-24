@@ -479,7 +479,11 @@ export function useMobileWorkspace(options: Options) {
             // catalog. Make this session visible (or updated) there before acknowledging it.
             if (
               payload.method === "session.start" ||
-              payload.method === "session.configure"
+              payload.method === "session.configure" ||
+              payload.method === "mono.create" ||
+              payload.method === "mono.update" ||
+              payload.method === "mono.delete" ||
+              payload.method === "mono.reset"
             ) {
               await publishCatalog();
             }

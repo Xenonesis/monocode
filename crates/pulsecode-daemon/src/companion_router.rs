@@ -159,7 +159,21 @@ struct GuiHostHandle {
     tx: mpsc::UnboundedSender<String>,
 }
 
-type PendingReply = oneshot::Sender<Result<Value, (i64, String)>>;
+#[derive(Debug)]
+enum ForwardError {
+    Unavailable(i64, String),
+    GuiRejected(i64, String),
+}
+
+impl ForwardError {
+    fn into_rpc(self) -> (i64, String) {
+        match self {
+            Self::Unavailable(code, msg) | Self::GuiRejected(code, msg) => (code, msg),
+        }
+    }
+}
+
+type PendingReply = oneshot::Sender<Result<Value, ForwardError>>;
 
 #[derive(Default)]
 pub struct CompanionRouter {
@@ -197,7 +211,7 @@ impl CompanionRouter {
             drop(gui_guard);
             let mut pend = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
             for (_, tx) in pend.drain() {
-                let _ = tx.send(Err((
+                let _ = tx.send(Err(ForwardError::Unavailable(
                     -32000,
                     "Desktop GUI host disconnected before replying.".to_string(),
                 )));
@@ -258,7 +272,7 @@ impl CompanionRouter {
         if ok {
             let _ = tx.send(Ok(result));
         } else {
-            let _ = tx.send(Err((
+            let _ = tx.send(Err(ForwardError::GuiRejected(
                 -32000,
                 error.unwrap_or_else(|| "GUI host returned error".to_string()),
             )));
@@ -271,12 +285,12 @@ impl CompanionRouter {
         method: &str,
         params: &Value,
         client_id: Option<&str>,
-    ) -> Result<Value, (i64, String)> {
+    ) -> Result<Value, ForwardError> {
         let tx = {
             let gui = self.gui.lock().unwrap_or_else(PoisonError::into_inner);
-            gui.as_ref()
-                .map(|g| g.tx.clone())
-                .ok_or_else(|| (-32000, "No GUI host registered".to_string()))?
+            gui.as_ref().map(|g| g.tx.clone()).ok_or_else(|| {
+                ForwardError::Unavailable(-32000, "No GUI host registered".to_string())
+            })?
         };
 
         let request_id = Uuid::new_v4().to_string();
@@ -296,25 +310,31 @@ impl CompanionRouter {
                 "params": params,
             }
         }))
-        .map_err(|e| (-32000, e.to_string()))?;
+        .map_err(|e| ForwardError::Unavailable(-32000, e.to_string()))?;
 
         if tx.send(payload).is_err() {
             self.pending
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&request_id);
-            return Err((-32000, "Desktop GUI host channel closed".to_string()));
+            return Err(ForwardError::Unavailable(
+                -32000,
+                "Desktop GUI host channel closed".to_string(),
+            ));
         }
 
         match tokio::time::timeout(Duration::from_secs(20), resp_rx).await {
             Ok(Ok(res)) => res,
-            Ok(Err(_)) => Err((-32000, "Desktop GUI host dropped reply".to_string())),
+            Ok(Err(_)) => Err(ForwardError::Unavailable(
+                -32000,
+                "Desktop GUI host dropped reply".to_string(),
+            )),
             Err(_) => {
                 self.pending
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .remove(&request_id);
-                Err((
+                Err(ForwardError::Unavailable(
                     -32000,
                     "Timed out waiting for Desktop GUI reply".to_string(),
                 ))
@@ -370,7 +390,8 @@ pub async fn dispatch_relay_companion_rpc_with_id(
     strip_relay_metadata(&mut params);
     let needs_relay_identity = matches!(
         method,
-        "device.push"
+        "device.leave"
+            | "device.push"
             | "conversation.send"
             | "session.start"
             | "attachments.begin"
@@ -378,6 +399,9 @@ pub async fn dispatch_relay_companion_rpc_with_id(
             | "attachments.status"
             | "attachments.commit"
             | "attachments.abort"
+            | "p2p.offer"
+            | "p2p.answer"
+            | "p2p.ice"
     );
     if needs_relay_identity {
         if !params.is_object() {
@@ -451,7 +475,8 @@ async fn dispatch_companion_inner(
     // 1. Try attached Tauri GUI first when available for live workspace methods.
     let supports_gui_forward = matches!(
         method,
-        "device.push"
+        "device.leave"
+            | "device.push"
             | "voice.transcribe"
             | "workspace.list"
             | "sessions.list"
@@ -464,6 +489,9 @@ async fn dispatch_companion_inner(
             | "attachments.status"
             | "attachments.commit"
             | "attachments.abort"
+            | "p2p.offer"
+            | "p2p.answer"
+            | "p2p.ice"
             | "session.configure"
             | "session.answerQuestion"
             | "session.respondApproval"
@@ -514,21 +542,21 @@ async fn dispatch_companion_inner(
                 }
                 return Ok(gui_result);
             }
-            Err(err) if method.starts_with("attachments.") => {
-                return Err(err);
+            Err(ForwardError::GuiRejected(code, msg)) => {
+                return Err((code, msg));
             }
-            Err(err)
-                if matches!(method, "conversation.send" | "session.start")
-                    && err.1.starts_with('[') =>
+            Err(err @ ForwardError::Unavailable(_, _))
+                if method.starts_with("attachments.") || method.starts_with("p2p.") =>
             {
-                return Err(err);
+                return Err(err.into_rpc());
             }
-            Err(_) => {}
+            Err(ForwardError::Unavailable(_, _)) => {}
         }
     }
 
     // 2. Headless monocode-daemon fallback (works cleanly when desktop GUI is closed).
     match method {
+        "device.leave" => Ok(json!({ "ok": true })),
         "workspace.list" => headless_workspace_list(state),
         "sessions.list" => headless_sessions_list(state, &params),
         "conversation.read" => headless_conversation_read(state, &params),
@@ -549,9 +577,9 @@ async fn dispatch_companion_inner(
         "pulses.get" | "pulses.respond" | "pulses.answer" | "pulses.steer" | "pulses.stop" => {
             crate::handle_rpc_method(state, method, params)
         }
-        "preview.snapshot" => Err((
+        "preview.open" | "preview.snapshot" => Err((
             -32000,
-            "Preview snapshot requires an attached PulseCode desktop GUI window.".to_string(),
+            "App preview requires an attached PulseCode desktop GUI window.".to_string(),
         )),
         _ => Err((
             -32601,
@@ -710,6 +738,39 @@ fn headless_conversation_read(
         Err(_) => return Err((-32000, format!("Session \"{conv_id}\" was not found."))),
     };
     let blocks: Value = serde_json::from_str(&blocks_json).unwrap_or_else(|_| json!([]));
+    let messages: Vec<Value> = blocks
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(idx, block)| {
+            let role = block.get("role").and_then(Value::as_str)?;
+            if !matches!(role, "user" | "assistant" | "system") {
+                return None;
+            }
+            let text = block
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let id = block
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("headless-{idx}"));
+            let at = block
+                .get("startedAt")
+                .or_else(|| block.get("at"))
+                .and_then(Value::as_i64)
+                .unwrap_or(updated_at);
+            Some(json!({
+                "id": id,
+                "role": role,
+                "text": text,
+                "at": at,
+            }))
+        })
+        .collect();
     Ok(json!({
         "id": id,
         "projectId": cwd,
@@ -717,6 +778,10 @@ fn headless_conversation_read(
         "model": model,
         "title": title,
         "blocks": blocks,
+        "messages": messages,
+        "busy": false,
+        "usageLimit": Value::Null,
+        "question": Value::Null,
         "updatedAt": updated_at,
         "headless": true,
     }))
@@ -831,7 +896,7 @@ fn headless_project_file(state: &Arc<DaemonState>, params: &Value) -> Result<Val
     }
     let text = String::from_utf8(bytes)
         .map_err(|_| (-32000, "Binary files cannot be opened as text.".to_string()))?;
-    Ok(json!({ "path": rel, "content": text }))
+    Ok(json!({ "path": rel, "text": text, "content": text }))
 }
 
 pub struct CompanionWebHandle {
@@ -1192,7 +1257,18 @@ mod tests {
         )
         .await
         .unwrap();
+        assert_eq!(read_ok["text"], "# Hello");
         assert_eq!(read_ok["content"], "# Hello");
+
+        let conv_ok = dispatch_companion_rpc(
+            &state,
+            "conversation.read",
+            json!({ "conversationId": "s-1" }),
+        )
+        .await
+        .unwrap();
+        assert!(conv_ok["messages"].is_array());
+        assert_eq!(conv_ok["busy"], false);
 
         assert!(dispatch_companion_rpc(
             &state,
@@ -1300,12 +1376,32 @@ mod tests {
         assert_eq!(send_err.1, "[EXPIRED] Attachment expired");
         assert!(!send_err.1.contains("unavailable headless"));
 
-        // Untyped GUI error on session.start preserves existing fallback behavior.
+        // Live GUI application errors propagate directly instead of being swallowed
+        // into misleading headless fallback errors.
         let untyped_err = dispatch_companion_rpc(&state, "session.start", json!({}))
             .await
             .unwrap_err();
-        assert!(untyped_err.1.contains("unavailable headless"));
+        assert_eq!(untyped_err.1, "window busy");
+
+        // P2P signaling forwards over relay with verified relay identity metadata.
+        let p2p_err = dispatch_relay_companion_rpc(
+            &state,
+            "phone-1",
+            "room-1",
+            "p2p.offer",
+            json!({ "sdp": "v=0" }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(p2p_err.1, "[INTERNAL] unexpected");
 
         responder.abort();
+
+        // When no GUI is attached, headless fallback still applies.
+        state.companion.unregister_gui("gui-test");
+        let headless_err = dispatch_companion_rpc(&state, "session.start", json!({}))
+            .await
+            .unwrap_err();
+        assert!(headless_err.1.contains("unavailable headless"));
     }
 }

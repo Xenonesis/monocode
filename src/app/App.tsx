@@ -9314,6 +9314,14 @@ function Workspace({
     activeSessionId,
     defaultRuntimeMode: sessionDefaults?.runtimeMode,
     command: async (method, params, commandId) => {
+      if (method === "preview.open") {
+        return openAppPreview({
+          url: typeof params.url === "string" ? params.url : undefined,
+          worktreeCwd:
+            typeof params.worktreeCwd === "string" ? params.worktreeCwd : undefined,
+          reveal: params.reveal !== false,
+        });
+      }
       if (method === "preview.snapshot") {
         return snapshotAppPreview({
           previewId:
