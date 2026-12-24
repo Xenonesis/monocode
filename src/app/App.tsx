@@ -4,38 +4,13 @@ import { evaluateSessionBudget } from "../features/usage/model/budget";
 import { sessionConversationPage } from "../features/agent-app/model/sessionConversation";
 import { appAccessContext } from "../features/agent-app/model/appAccessContext";
 import { useMobileWorkspace } from "../features/mobile/hooks/useMobileWorkspace";
-import {
-  handleMobilePulseAgentCreate,
-  handleMobilePulseAgentDocument,
-  handleMobilePulseAgentFile,
-  handleMobilePulseAgentProfile,
-  handleMobilePulseAgentSaveFile,
-  handleMobilePulseAgentUpdate,
-} from "../features/mobile/model/mobileMono";
+import { handleMobilePulseAgentCreate, handleMobilePulseAgentDocument, handleMobilePulseAgentFile, handleMobilePulseAgentProfile, handleMobilePulseAgentSaveFile, handleMobilePulseAgentUpdate } from "../features/mobile/model/mobileMono";
 import { hasMobileAttachments, mobileAttachments } from "../features/mobile/model/mobileAttachments";
-import {
-  applyMobileChoice,
-  mobileWorkspaceChoice,
-  mobileChoice,
-  mobileNewSession,
-  mobileProjectId,
-  mobileQuestionReply,
-} from "../features/mobile/model/mobileWorkspace";
+import { applyMobileChoice, mobileWorkspaceChoice, mobileChoice, mobileNewSession, mobileProjectId, mobileQuestionReply } from "../features/mobile/model/mobileWorkspace";
 import { readPulseAgentConversation } from "../features/pulses/model/monoConversation";
-import {
-  resumePulseAgentUsageLimit,
-  switchPulseAgentUsageLimitAccount,
-} from "../features/pulses/model/monoUsageLimit";
-import {
-  acknowledgePulseAgentMessage,
-  enqueuePulseAgentMessage,
-} from "../features/pulses/model/monoMessaging";
-import {
-  dismissQueuedPulseAgentSessionCompletion,
-  enqueuePulseAgentSessionCompletion,
-  pulseAgentSessionCompletionResult,
-  PulseAgentSessionCompletionBatches,
-} from "../features/pulses/model/monoSessionCompletion";
+import { resumePulseAgentUsageLimit, switchPulseAgentUsageLimitAccount } from "../features/pulses/model/monoUsageLimit";
+import { acknowledgePulseAgentMessage, enqueuePulseAgentMessage } from "../features/pulses/model/monoMessaging";
+import { dismissQueuedPulseAgentSessionCompletion, enqueuePulseAgentSessionCompletion, pulseAgentSessionCompletionResult, PulseAgentSessionCompletionBatches } from "../features/pulses/model/monoSessionCompletion";
 import { acceptQuickLaunch } from "./model/quickLaunchSession";
 import { useWorkspaceNavigation } from "./hooks/useWorkspaceNavigation";
 import { useIdleSessionDetach } from "./hooks/useIdleSessionDetach";
@@ -43,79 +18,33 @@ import { HarnessEventQueue } from "./model/harnessFlush";
 import { noteStreamApplied } from "../features/sessions/model/streamingPerformance";
 import { updateSessionState } from "./model/sessionState";
 import { beginTabSwitch, commitTabSwitch } from "./model/navigationPerformance";
-import {
-  SessionStateContext,
-  useWorkspaceSessionState,
-} from "../features/sessions/model/sessionStateStore";
-import {
-  handleAgentApp,
-  canAccessAgentAppProject,
-  type AppSessionListing,
-  type AppSessionPlacement,
-} from "../features/agent-app/model/agentApp";
+import { SessionStateContext, useWorkspaceSessionState } from "../features/sessions/model/sessionStateStore";
+import { handleAgentApp, canAccessAgentAppProject } from "../features/agent-app/model/agentApp";
+import type { AppSessionListing, AppSessionPlacement } from "../features/agent-app/model/agentApp";
 import { submitWithSettlement } from "./model/managedSubmission";
-import {
-  submitAfterProjectSync,
-  type SubmissionAcceptance,
-} from "./model/submissionAcceptance";
+import { submitAfterProjectSync } from "./model/submissionAcceptance";
+import type { SubmissionAcceptance } from "./model/submissionAcceptance";
 import type { CiRepairRequest } from "../features/inbox/model/ciRepair";
 import { ciRepairSessions } from "../features/inbox/model/ciRepairSessions";
-import {
-  rebaseCiRepairs,
-  trackCiRepair,
-} from "../features/inbox/model/ciRepairTracking";
+import { rebaseCiRepairs, trackCiRepair } from "../features/inbox/model/ciRepairTracking";
 import { invoke } from "@tauri-apps/api/core";
-import {
-  orchestrationCheckoutCwd,
-  orchestrationProjectCwd,
-  orchestrator,
-  shellPath,
-  workspaceIdentity,
-  type ControlOutcome,
-} from "../features/orchestration/model/orchestration";
+import { orchestrationCheckoutCwd, orchestrationProjectCwd, orchestrator, shellPath, workspaceIdentity } from "../features/orchestration/model/orchestration";
+import type { ControlOutcome } from "../features/orchestration/model/orchestration";
 import { modelsFor } from "../features/sessions/model/models";
 import { isHarnessAvailable } from "../integrations/harness/core/availability";
-import {
-  completeOrchestrationProposal,
-  completeOrRepairOrchestrationProposal,
-  orchestrationPlanningPrompt,
-  orchestrationRepairPrompt,
-  proposalBlock,
-  validateOrchestrationSettings,
-  withOrchestrationProposal,
-  type OrchestrationProposal,
-} from "../features/orchestration/model/orchestrationPlan";
+import { completeOrchestrationProposal, completeOrRepairOrchestrationProposal, orchestrationPlanningPrompt, orchestrationRepairPrompt, proposalBlock, validateOrchestrationSettings, withOrchestrationProposal } from "../features/orchestration/model/orchestrationPlan";
+import type { OrchestrationProposal } from "../features/orchestration/model/orchestrationPlan";
 import { discoverOrchestrationSettings } from "../features/orchestration/model/orchestrationCatalog";
-import {
-  attachOrchestrationWorkers,
-  consolidateOrchestrationTabs,
-  prepareOrchestrationWorkerDetails,
-  releaseOrchestrationWorker,
-} from "../features/orchestration/model/orchestrationWorkspace";
+import { attachOrchestrationWorkers, consolidateOrchestrationTabs, prepareOrchestrationWorkerDetails, releaseOrchestrationWorker } from "../features/orchestration/model/orchestrationWorkspace";
 import { daemonPulsesStore } from "../features/orchestration/model/daemonPulses";
-import {
-  OrchestrationActions,
-  OrchestrationWorkers,
-  type OrchestrationWorkerDetail,
-} from "../features/orchestration/ui/OrchestrationActions";
+import { OrchestrationActions, OrchestrationWorkers } from "../features/orchestration/ui/OrchestrationActions";
+import type { OrchestrationWorkerDetail } from "../features/orchestration/ui/OrchestrationActions";
 import { flushSync } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, message } from "@tauri-apps/plugin-dialog";
-import {
-  Component,
-  startTransition,
-  Suspense,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ErrorInfo,
-  type ReactNode,
-} from "react";
+import { Component, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { ErrorInfo, ReactNode } from "react";
 import { useStableValue } from "../shared/hooks/useStableValue";
 import { useDragResize } from "../shared/hooks/useDragResize";
 import { beginLayoutTransition } from "../shared/lib/layoutTransition";
@@ -128,1123 +57,206 @@ import { UpdateDialog } from "./shell/UpdateDialog";
 import { WhatsNewDialog } from "./shell/WhatsNewDialog";
 import { ExternalSessionsDialog } from "../features/sessions/ui/ExternalSessionsDialog";
 import { ProviderSignInDialog } from "../features/sessions/ui/ProviderSignInDialog";
-import {
-  PulseAgentViewActions,
-  TitleBar,
-  type Tab as TitleTab,
-} from "./shell/TitleBar";
-import {
-  APP_VIEW_LABELS,
-  appViewForTab,
-  appViewTabId,
-  isViewTab,
-  pulseAgentForTab,
-  pulseAgentTabId,
-  nextDisplayedTabAfterClose,
-  reconcileTitleTabOrder,
-  type AppView,
-} from "../features/workspace/model/appViewTabs";
+import { PulseAgentViewActions, TitleBar } from "./shell/TitleBar";
+import type { Tab as TitleTab } from "./shell/TitleBar";
+import { APP_VIEW_LABELS, appViewForTab, appViewTabId, isViewTab, pulseAgentForTab, pulseAgentTabId, nextDisplayedTabAfterClose, reconcileTitleTabOrder } from "../features/workspace/model/appViewTabs";
+import type { AppView } from "../features/workspace/model/appViewTabs";
 import { AppViewSurface } from "../features/workspace/ui/AppViewSurface";
 import { WindowControls } from "./shell/WindowControls";
-import {
-  PulseAgentOverview,
-  type PulseAgentOverviewTab,
-} from "../features/pulses/ui/MonoOverview";
+import { PulseAgentOverview } from "../features/pulses/ui/MonoOverview";
+import type { PulseAgentOverviewTab } from "../features/pulses/ui/MonoOverview";
 import { PulseAgentSettingsDialog } from "../features/pulses/ui/MonoSettingsDialog";
 import { PulseAgentActivityView } from "../features/pulses/ui/MonoActivityView";
-import {
-  launchedSessionState,
-  pulseAgentSpawnedSessions,
-  recordPulseAgentSpawnedSession,
-  type LaunchedSessionState,
-  type LaunchedSessionView,
-} from "../features/pulses/model/monoSpawnedSessions";
+import { launchedSessionState, pulseAgentSpawnedSessions, recordPulseAgentSpawnedSession } from "../features/pulses/model/monoSpawnedSessions";
+import type { LaunchedSessionState, LaunchedSessionView } from "../features/pulses/model/monoSpawnedSessions";
 import { groupPulseAgentTurns } from "../features/sessions/model/transcriptActivity";
-import {
-  resolvePulseAgentActivity,
-  type PulseAgentActivitySelection,
-} from "../features/pulses/model/monoActivity";
+import { resolvePulseAgentActivity } from "../features/pulses/model/monoActivity";
+import type { PulseAgentActivitySelection } from "../features/pulses/model/monoActivity";
 import { MenuBar } from "./shell/MenuBar";
 import { FilePicker } from "../features/files/ui/FilePicker";
-import {
-  DeleteSessionDialog,
-  type SessionDeleteChoice,
-} from "../features/sessions/ui/DeleteSessionDialog";
-import {
-  type WorktreeFocus,
-  useWorktreeFocus,
-  worktreeFocus,
-} from "../features/source-control/model/worktreeFocus";
+import { DeleteSessionDialog } from "../features/sessions/ui/DeleteSessionDialog";
+import type { SessionDeleteChoice } from "../features/sessions/ui/DeleteSessionDialog";
+import { useWorktreeFocus, worktreeFocus } from "../features/source-control/model/worktreeFocus";
+import type { WorktreeFocus } from "../features/source-control/model/worktreeFocus";
 import { useProjectDiffStats } from "../features/source-control/hooks/useProjectDiffStats";
-import {
-  assertWorktreeFilesClosed,
-  createOrchestrationWorktree,
-  createWorktree,
-  createWorktreeNonInteractive,
-  detachSessionWorktree,
-  checkWorktreeRemoval,
-  listWorktrees,
-  namedWorktreeBranch,
-  orchestrationWorktreeBranchName,
-  removeOrchestrationBranch,
-  removeOrchestrationWorktree,
-  removeWorktree,
-  renameWorktreeBranch,
-  sessionInWorktree,
-  temporaryWorktreeBranchName,
-  worktreeDeletedExternally,
-  worktreeSessionIds,
-  type Worktree,
-} from "../features/source-control/model/worktrees";
-import {
-  boardCardBranchName,
-  linkBoardStateSession,
-  type BoardCard,
-  type BoardLiveSessionInfo,
-} from "../features/inbox/model/kanbanBoard";
-import {
-  harnessSupportsAttachments,
-  hasPendingApproval,
-  pendingQuestionsOf,
-} from "../features/sessions/model/session";
+import { assertWorktreeFilesClosed, createOrchestrationWorktree, createWorktree, createWorktreeNonInteractive, detachSessionWorktree, checkWorktreeRemoval, listWorktrees, namedWorktreeBranch, orchestrationWorktreeBranchName, removeOrchestrationBranch, removeOrchestrationWorktree, removeWorktree, renameWorktreeBranch, sessionInWorktree, temporaryWorktreeBranchName, worktreeDeletedExternally, worktreeSessionIds } from "../features/source-control/model/worktrees";
+import type { Worktree } from "../features/source-control/model/worktrees";
+import { boardCardBranchName, linkBoardStateSession } from "../features/inbox/model/kanbanBoard";
+import type { BoardCard, BoardLiveSessionInfo } from "../features/inbox/model/kanbanBoard";
+import { harnessSupportsAttachments, hasPendingApproval, pendingQuestionsOf } from "../features/sessions/model/session";
 import { reminderAppContext } from "../features/sessions/model/reminderCapability";
-import {
-  consumeUiCommand,
-  openUiPromptContext,
-} from "../features/openui/openuiCommand";
+import { consumeUiCommand, openUiPromptContext } from "../features/openui/openuiCommand";
 import { appCliPath } from "../features/sessions/model/appCliPath";
-import {
-  clearReminders,
-  listReminders,
-  setReminders,
-} from "../features/sessions/model/sessionReminders";
-import {
-  buildRaceConflictPrompt,
-  deriveRaceEntryStatus,
-  planWinnerSelection,
-  pruneRaceLosers,
-  raceBranchName,
-  raceCandidateLabel,
-  raceSummaryToDiffStats,
-  type RaceCandidateTarget,
-  type RaceEntry,
-  type RaceGroup,
-} from "../features/sessions/model/abRace";
+import { clearReminders, listReminders, setReminders } from "../features/sessions/model/sessionReminders";
+import { buildRaceConflictPrompt, deriveRaceEntryStatus, planWinnerSelection, pruneRaceLosers, raceBranchName, raceCandidateLabel, raceSummaryToDiffStats } from "../features/sessions/model/abRace";
+import type { RaceCandidateTarget, RaceEntry, RaceGroup } from "../features/sessions/model/abRace";
 import { RaceCompareBar } from "../features/sessions/ui/RaceCompareBar";
-import {
-  RaceMergeModal,
-  type RaceMergeSubmitParams,
-} from "../features/sessions/ui/RaceMergeModal";
-import {
-  SessionHandoffModal,
-  type SessionHandoffSubmitPayload,
-} from "../features/sessions/ui/SessionHandoffModal";
-import {
-  gitDiffStats,
-  gitRaceApplyMerge,
-  gitRaceCandidateSummary,
-  gitRaceForgetRollback,
-  gitRaceRollback,
-  gitRaceRunCheck,
-} from "../platform/tauri/fs";
+import { RaceMergeModal } from "../features/sessions/ui/RaceMergeModal";
+import type { RaceMergeSubmitParams } from "../features/sessions/ui/RaceMergeModal";
+import { SessionHandoffModal } from "../features/sessions/ui/SessionHandoffModal";
+import type { SessionHandoffSubmitPayload } from "../features/sessions/ui/SessionHandoffModal";
+import { gitDiffStats, gitRaceApplyMerge, gitRaceCandidateSummary, gitRaceForgetRollback, gitRaceRollback, gitRaceRunCheck } from "../platform/tauri/fs";
 import { WorktreeHookStatusBanner } from "../features/source-control/ui/WorktreeHookStatusBanner";
 import { WorktreeHookTrustDialog } from "../features/source-control/ui/WorktreeHookTrustDialog";
 import { UsageFooter } from "./shell/UsageFooter";
 import { useProjectBranches } from "../features/source-control/hooks/useProjectBranches";
 import { useInboxActivity } from "../features/inbox/hooks/useInboxUnseen";
-import {
-  applyInsetLayout,
-  INSET_LAYOUT_DEFAULT,
-  loadInsetLayout,
-  loadProjectRailOpen,
-  loadRightPanelOpen,
-  loadRightPanelTab,
-  loadRightPanelWidth,
-  loadSessionSidebarOpen,
-  RIGHT_PANEL_WIDTH_DEFAULT,
-  RIGHT_PANEL_WIDTH_MAX,
-  RIGHT_PANEL_WIDTH_MIN,
-  saveRightPanelOpen,
-  saveRightPanelTab,
-  saveRightPanelWidth,
-  subscribeInsetLayout,
-  type RightPanelTab,
-  saveProjectRailOpen,
-  saveSessionSidebarOpen,
-  type SidebarTabId,
-} from "../features/settings/model/appearance";
-import {
-  loadProjectSidebarTab,
-  saveProjectSidebarTab,
-} from "../features/settings/model/projectSidebarTab";
+import { applyInsetLayout, INSET_LAYOUT_DEFAULT, loadInsetLayout, loadProjectRailOpen, loadRightPanelOpen, loadRightPanelTab, loadRightPanelWidth, loadSessionSidebarOpen, RIGHT_PANEL_WIDTH_DEFAULT, RIGHT_PANEL_WIDTH_MAX, RIGHT_PANEL_WIDTH_MIN, saveRightPanelOpen, saveRightPanelTab, saveRightPanelWidth, subscribeInsetLayout, saveProjectRailOpen, saveSessionSidebarOpen } from "../features/settings/model/appearance";
+import type { RightPanelTab, SidebarTabId } from "../features/settings/model/appearance";
+import { loadProjectSidebarTab, saveProjectSidebarTab } from "../features/settings/model/projectSidebarTab";
 import { killPty } from "../platform/tauri/pty";
 import { HAS_NATIVE_GLASS, IS_MAC } from "../platform/tauri/platform";
-import {
-  applyUiScale,
-  loadUiScale,
-  saveUiScale,
-  UI_SCALE_DEFAULT,
-  zoomInUiScale,
-  zoomOutUiScale,
-} from "../features/settings/model/uiScale";
+import { applyUiScale, loadUiScale, saveUiScale, UI_SCALE_DEFAULT, zoomInUiScale, zoomOutUiScale } from "../features/settings/model/uiScale";
 import { resolveZoomKeybinding } from "../features/settings/model/zoomKeybinding";
 import { resolveAppShortcut } from "../features/settings/model/appShortcuts";
-import {
-  getUpdaterSnapshot,
-  readAppVersion,
-  registerBeforeUpdateInstall,
-  runUpdateFlow,
-  startUpdaterMonitor,
-  subscribeUpdateDialogOpen,
-} from "./model/updater";
-import {
-  displayAttachments,
-  prepareAttachments,
-} from "../features/sessions/model/attachments";
-import {
-  basename,
-  homeDir,
-  notifyGitChanged,
-  pickFolder,
-  pickFolders,
-  type GitFileDiffKind,
-  type GitHistoryCommit,
-} from "../platform/tauri/fs";
-import {
-  invalidateProjectFiles,
-  prefetchProjectFiles,
-  rememberOpenedFile,
-  resolveFileOpenRequest,
-  resolveOpenablePath,
-} from "../features/files/model/fileIndex";
-import {
-  closeLeaf,
-  closeSurfacePanes,
-  findSurfacePane,
-  firstLeafId,
-  focusedFileTab,
-  isolateTerminalPanes,
-  isFilesystemTab,
-  isCommitTab,
-  isTerminalTab,
-  leaf,
-  leafIds,
-  movePane,
-  neighborLeafId,
-  newEditorWorkspaceTab,
-  newFileTab,
-  newPlanTab,
-  newSubagentTab,
-  newTab,
-  newTerminalFile,
-  newTerminalWorkspaceTab,
-  nextTerminalTitle,
-  openChangesTab,
-  openCommitTab,
-  newAgentTab,
-  newAppPreviewTab,
-  openEditorTab,
-  openSessionChangesTab,
-  pinEditorFile,
-  openWorkspaceFile,
-  previewWorkspaceFile,
-  openTerminalTab,
-  removePane,
-  resetTabToSession,
-  replaceLeafId,
-  setSplitRatio,
-  siblingLeafId,
-  splitPane,
-  surfacePanes,
-  updateTerminalTab,
-  withSurfacePanes,
-  type EditorPane,
-  type FilePaneTab,
-  type FocusDir,
-  type PaneEdge,
-  type SplitDir,
-  type WorkspaceTab,
-} from "../features/workspace/model/layout";
-import {
-  DEFAULT_CHANGELOG_FLOOR,
-  releaseHistorySince,
-  releaseNotesForVersion,
-  releaseNotesTitle,
-} from "./model/releaseNotes";
+import { getUpdaterSnapshot, readAppVersion, registerBeforeUpdateInstall, runUpdateFlow, startUpdaterMonitor, subscribeUpdateDialogOpen } from "./model/updater";
+import { displayAttachments, prepareAttachments } from "../features/sessions/model/attachments";
+import { basename, homeDir, notifyGitChanged, pickFolder, pickFolders } from "../platform/tauri/fs";
+import type { GitFileDiffKind, GitHistoryCommit } from "../platform/tauri/fs";
+import { invalidateProjectFiles, prefetchProjectFiles, rememberOpenedFile, resolveFileOpenRequest, resolveOpenablePath } from "../features/files/model/fileIndex";
+import { closeLeaf, closeSurfacePanes, findSurfacePane, firstLeafId, focusedFileTab, isolateTerminalPanes, isFilesystemTab, isTerminalTab, leaf, leafIds, movePane, neighborLeafId, newEditorWorkspaceTab, newFileTab, newPlanTab, newSubagentTab, newTab, newTerminalFile, newTerminalWorkspaceTab, nextTerminalTitle, openChangesTab, openCommitTab, newAgentTab, newAppPreviewTab, openEditorTab, openSessionChangesTab, pinEditorFile, openWorkspaceFile, openTerminalTab, removePane, resetTabToSession, replaceLeafId, setSplitRatio, siblingLeafId, splitPane, surfacePanes, updateTerminalTab, withSurfacePanes } from "../features/workspace/model/layout";
+import type { FilePaneTab, FocusDir, PaneEdge, SplitDir, WorkspaceTab } from "../features/workspace/model/layout";
+import { DEFAULT_CHANGELOG_FLOOR, releaseHistorySince, releaseNotesForVersion } from "./model/releaseNotes";
 import { mergeOrderedSubset, orderByIds } from "../shared/lib/reorder";
-import {
-  addTerminalToDock,
-  applyDockGridStyle,
-  closeTerminalInDock,
-  createProjectTerminal,
-  findProjectTerminal,
-  focusedDockTerminalId,
-  isVerticalDock,
-  mapProjectTerminal,
-  nextDockTerminalTitle,
-  patchProjectTerminals,
-  reorderDockTerminals,
-  selectDockTerminal,
-  withDockOpen,
-  withDockSide,
-  withDockSize,
-  type DockSide,
-  type ProjectTerminalDock as ProjectTerminal,
-} from "../features/projects/model/projectTerminal";
-import {
-  applyGroupedReorder,
-  insertTabBesideActive,
-  removeTabFromGroup,
-  tabGroupProject,
-} from "../features/workspace/model/tabGroups";
-import { type WindowTransferPayload } from "./model/windowTransfer";
-import {
-  confirmCloseTerminal,
-  confirmCloseTerminals,
-} from "../features/terminal/model/terminalClose";
-import {
-  listRunningTerminals,
-  newTerminalCwd,
-  terminalTabLabel,
-  type TerminalMetaPatch,
-} from "../features/terminal/model/terminalTab";
-import {
-  applyHarnessEvent,
-  applyHarnessEvents,
-  appendUser,
-  appendSteerUser,
-  bindHarnessSession,
-  transferHarnessSessionAccount,
-  cancelHarnessTurn,
-  canCompactHarnessContext,
-  canRewindHarnessLastTurn,
-  canSteerHarness,
-  compactHarnessContext,
-  rewindHarnessLastTurn,
-  forgetHarnessSession,
-  generateHarnessTitle,
-  generateHarnessBranchName,
-  migratePulseAgentCodexSession,
-  isLiveHarness,
-  latestTurnNeedsHarnessLogin,
-  probeHarnessAvailability,
-  refreshHarnessCatalogs,
-  registerBuiltinHarnesses,
-  promoteLastAssistantToPlan,
-  respondHarnessApproval,
-  respondHarnessQuestion,
-  keepHarnessQuestionOpen,
-  runHarnessTextPrompt,
-  sendHarnessTurn,
-  steerHarnessTurn,
-  startHarnessBridge,
-  stopHarnessSession,
-  configureHarnessIdlePark,
-  stopHarnessTextPrompts,
-  stopStreaming,
-  pickTextHarness,
-  type ApprovalDecision,
-  type HarnessEvent,
-  type UserQuestionReply,
-} from "../integrations/harness";
+import { addTerminalToDock, applyDockGridStyle, closeTerminalInDock, createProjectTerminal, findProjectTerminal, focusedDockTerminalId, isVerticalDock, mapProjectTerminal, nextDockTerminalTitle, patchProjectTerminals, reorderDockTerminals, selectDockTerminal, withDockOpen, withDockSide, withDockSize } from "../features/projects/model/projectTerminal";
+import type { DockSide, ProjectTerminalDock as ProjectTerminal } from "../features/projects/model/projectTerminal";
+import { applyGroupedReorder, insertTabBesideActive, removeTabFromGroup, tabGroupProject } from "../features/workspace/model/tabGroups";
+import type { WindowTransferPayload } from "./model/windowTransfer";
+import { confirmCloseTerminal, confirmCloseTerminals } from "../features/terminal/model/terminalClose";
+import { listRunningTerminals, newTerminalCwd } from "../features/terminal/model/terminalTab";
+import type { TerminalMetaPatch } from "../features/terminal/model/terminalTab";
+import { applyHarnessEvent, applyHarnessEvents, appendUser, appendSteerUser, bindHarnessSession, transferHarnessSessionAccount, cancelHarnessTurn, canCompactHarnessContext, canRewindHarnessLastTurn, canSteerHarness, compactHarnessContext, rewindHarnessLastTurn, forgetHarnessSession, generateHarnessTitle, generateHarnessBranchName, migratePulseAgentCodexSession, isLiveHarness, latestTurnNeedsHarnessLogin, probeHarnessAvailability, refreshHarnessCatalogs, registerBuiltinHarnesses, promoteLastAssistantToPlan, respondHarnessApproval, respondHarnessQuestion, keepHarnessQuestionOpen, runHarnessTextPrompt, sendHarnessTurn, steerHarnessTurn, startHarnessBridge, stopHarnessSession, configureHarnessIdlePark, stopHarnessTextPrompts, stopStreaming, pickTextHarness } from "../integrations/harness";
+import type { ApprovalDecision, HarnessEvent, UserQuestionReply } from "../integrations/harness";
 import { setPreferredInlineHarness } from "../features/files/editor/editorAi";
 import { supportsHarnessLogin } from "../integrations/harness/core/authSupport";
-import {
-  appendPreparingHandoff,
-  buildDeterministicHandoff,
-  buildHandoffComposerCard,
-  chooseHandoffBrief,
-  completeHandoff,
-  consumeHandoff,
-  HANDOFF_TITLE,
-  handoffTurnCard,
-  isPreparingHandoff,
-  pendingHandoff,
-  pendingComposerSwitch,
-  planComposerSwitch,
-  sessionChildHarnesses,
-  sessionThroughTurn,
-  shouldAskOutgoingAgent,
-  type HandoffComposerCard,
-  userMessagesAfterHandoff,
-  wrapHandoffPrompt,
-} from "../features/sessions/model/handoff";
+import { appendPreparingHandoff, buildDeterministicHandoff, buildHandoffComposerCard, chooseHandoffBrief, completeHandoff, consumeHandoff, HANDOFF_TITLE, handoffTurnCard, isPreparingHandoff, pendingHandoff, pendingComposerSwitch, planComposerSwitch, sessionChildHarnesses, sessionThroughTurn, shouldAskOutgoingAgent, userMessagesAfterHandoff, wrapHandoffPrompt } from "../features/sessions/model/handoff";
 import { requestOutgoingHandoff } from "../features/sessions/model/handoffTurn";
-import {
-  applyBtwHarnessEvent,
-  btwTurnHarness,
-  buildBtwPrompt,
-  replaceBtwThread,
-  sealBtwResponseBlocks,
-  supportsBtwHarness,
-} from "../features/sessions/model/btw";
-
+import { applyBtwHarnessEvent, btwTurnHarness, buildBtwPrompt, replaceBtwThread, sealBtwResponseBlocks, supportsBtwHarness } from "../features/sessions/model/btw";
 import { isEditTool } from "../integrations/harness/core/preview";
 import { sessionEditPaths } from "../features/sessions/model/checkpointEdits";
 import { useSessionChangeTotals } from "../features/sessions/ui/SessionReview";
-import {
-  createEditedResendAttempt,
-  createEditedResendCoordinator,
-} from "../features/sessions/model/editLastTurn";
-import {
-  beginSessionTurn,
-  finishSessionTurn,
-  applySessionCheckpoint,
-  captureSessionCheckpoint,
-  forgetSessionCheckpoint,
-  flushSessionCheckpoint,
-  keepSessionChanges,
-  notifyReviewChanged,
-  prepareSessionCheckpoint,
-  sessionCheckpointCleanupSafe,
-  sessionCheckpointStatus,
-  undoSessionChanges,
-} from "../features/sessions/model/checkpoint";
-import {
-  notifyDirsChanged,
-  rebaseFileTreeProject,
-} from "../features/files/model/fileTree";
-import {
-  invalidateWatchedFiles,
-  nudgeWatchedFiles,
-} from "../features/files/model/fileWatch";
-import {
-  type EditorNavigationTarget,
-  type OpenFileFn,
-} from "../features/search/model/search";
-import {
-  mergeModelSettings,
-  nativeModelId,
-  preferredModelSettings,
-  resolveModel,
-  saveLastModelSettings,
-  saveRecentModelChoice,
-} from "../features/sessions/model/models";
-
-import {
-  buildPlanPrompt,
-  isProviderFailureText,
-  planTitle,
-  planTurnKey,
-  planTurnPrompt,
-} from "../features/sessions/model/plan";
-import {
-  displayPath,
-  isEqualOrInside,
-  pathKey,
-  projectName,
-  rebasePath,
-  resolveWorkspacePath,
-} from "../shared/lib/paths";
-import {
-  rebaseProjectData,
-  removeProjectData,
-} from "../features/projects/model/projectData";
-import {
-  forgetProjectLocation,
-  rememberProjectLocation,
-  synchronizeProjectLocation,
-} from "../features/projects/model/projectLocation";
-import {
-  archiveProject,
-  forgetProject,
-  lastProjectPath,
-  loadRecents,
-  loadPinnedProjects,
-  isLocalProject,
-  isRemoteProjectPath,
-  looksLikeProject,
-  normalizeProjectPath,
-  projectRailItems,
-  rememberProject,
-  replaceProjectPath,
-  sameProjectPath,
-} from "../features/projects/model/recents";
-import {
-  applyDetachPaneToTab,
-  applyPlaceTabOnPane,
-  applyPlaceSessionOnPane,
-  filterTabsForProject,
-  findOpenSessionTab,
-  planWorkspaceTabClose,
-  switchSessionInTab,
-  workspaceTabCwd,
-  workspaceTabWorktree,
-  focusedWorkspaceTabCwd,
-} from "../features/workspace/model/workspaceTabGroups";
+import { createEditedResendAttempt, createEditedResendCoordinator } from "../features/sessions/model/editLastTurn";
+import { beginSessionTurn, finishSessionTurn, applySessionCheckpoint, forgetSessionCheckpoint, flushSessionCheckpoint, keepSessionChanges, notifyReviewChanged, sessionCheckpointCleanupSafe, sessionCheckpointStatus, undoSessionChanges } from "../features/sessions/model/checkpoint";
+import { notifyDirsChanged, rebaseFileTreeProject } from "../features/files/model/fileTree";
+import { nudgeWatchedFiles } from "../features/files/model/fileWatch";
+import type { EditorNavigationTarget, OpenFileFn } from "../features/search/model/search";
+import { mergeModelSettings, nativeModelId, preferredModelSettings, resolveModel, saveLastModelSettings, saveRecentModelChoice } from "../features/sessions/model/models";
+import { buildPlanPrompt, isProviderFailureText, planTitle, planTurnKey, planTurnPrompt } from "../features/sessions/model/plan";
+import { isEqualOrInside, pathKey, projectName, rebasePath } from "../shared/lib/paths";
+import { rebaseProjectData, removeProjectData } from "../features/projects/model/projectData";
+import { forgetProjectLocation, rememberProjectLocation, synchronizeProjectLocation } from "../features/projects/model/projectLocation";
+import { archiveProject, forgetProject, lastProjectPath, loadRecents, loadPinnedProjects, isLocalProject, isRemoteProjectPath, looksLikeProject, normalizeProjectPath, projectRailItems, rememberProject, replaceProjectPath, sameProjectPath } from "../features/projects/model/recents";
+import { applyDetachPaneToTab, applyPlaceTabOnPane, applyPlaceSessionOnPane, filterTabsForProject, findOpenSessionTab, planWorkspaceTabClose, switchSessionInTab, workspaceTabCwd, workspaceTabWorktree, focusedWorkspaceTabCwd } from "../features/workspace/model/workspaceTabGroups";
 import { applyAddToChatRequest } from "../features/sessions/model/addChatToWorkspace";
 import { newWorkspaceSession } from "./model/newWorkspaceSession";
-import {
-  ADD_ELEMENT_TO_CHAT_EVENT,
-  ADD_TO_CHAT_EVENT,
-  type AddToChatRequest,
-} from "../features/sessions/model/quoteDraft";
-import {
-  formatElementPromptBlock,
-  type UiElementContext,
-} from "../features/preview/model/elementContext";
-import {
-  normalizePreviewUrl,
-  previewCapture,
-} from "../features/preview/model/preview";
-import {
-  abortAutoQaChecksForSession,
-  buildAutoQaFixPrompt,
-  findMatchingAutoQaPreview,
-  MAX_AUTO_QA_RETRIES,
-  nextAutoQaDecision,
-  publishAutoQaRunStatus,
-  requestAbortAutoQaSession,
-  requestAutoQaCheck,
-  shouldTriggerAutoQaTurn,
-  subscribeAutoQaSessionAbort,
-} from "../features/preview/model/autoQa";
-import {
-  buildLspFixPrompt,
-  MAX_LSP_AUTO_FIX_RETRIES,
-  nextLspAutoFixDecision,
-  shouldTriggerLspAutoFixTurn,
-} from "../features/diagnostics/model/lspAutoFix";
-import {
-  normalizeDiagnosticPath,
-  runWorkspaceLspCheck,
-  setAutoFixStatus,
-  useWorkspaceErrorCounts,
-} from "../features/diagnostics/model/lspDiagnosticsStore";
+import { ADD_ELEMENT_TO_CHAT_EVENT, ADD_TO_CHAT_EVENT } from "../features/sessions/model/quoteDraft";
+import type { AddToChatRequest } from "../features/sessions/model/quoteDraft";
+import { formatElementPromptBlock } from "../features/preview/model/elementContext";
+import type { UiElementContext } from "../features/preview/model/elementContext";
+import { normalizePreviewUrl, previewCapture } from "../features/preview/model/preview";
+import { abortAutoQaChecksForSession, buildAutoQaFixPrompt, findMatchingAutoQaPreview, MAX_AUTO_QA_RETRIES, nextAutoQaDecision, publishAutoQaRunStatus, requestAbortAutoQaSession, requestAutoQaCheck, shouldTriggerAutoQaTurn, subscribeAutoQaSessionAbort } from "../features/preview/model/autoQa";
+import { buildLspFixPrompt, MAX_LSP_AUTO_FIX_RETRIES, nextLspAutoFixDecision, shouldTriggerLspAutoFixTurn } from "../features/diagnostics/model/lspAutoFix";
+import { normalizeDiagnosticPath, runWorkspaceLspCheck, setAutoFixStatus, useWorkspaceErrorCounts } from "../features/diagnostics/model/lspDiagnosticsStore";
 import { createSessionRemover } from "../features/sessions/model/sessionRemoval";
 import { shouldGenerateSessionTitle } from "../features/sessions/model/sessionTitle";
-import {
-  DEFAULT_PROVIDER_ACCOUNT_ID,
-  providerAccountExists,
-  sameProviderAccountId,
-  selectedProviderAccountId,
-  supportsProviderAccounts,
-  type ProviderAccountProvider,
-} from "../features/providers/model/providerAccounts";
-import {
-  HARNESSES,
-  HARNESS_LABEL,
-  HARNESS_TITLE,
-  canReplaceSessionTitle,
-  formatSessionTitle,
-  sessionNeedsInput,
-  newDefaultSession,
-  newSession,
-  retargetSessionToProject,
-  removeSessionDraft,
-  sessionDisplayTitle,
-  effectiveRuntimeMode,
-  sessionDraftBlock,
-  sessionWorkCwd,
-  titleFromPrompt,
-  type Attachment,
-  type Block,
-  type BtwThread,
-  type ComposerTurnOptions,
-  type HarnessId,
-  type LinkedWorkItem,
-  type ModelTarget,
-  type PlanBuildTarget,
-  type QueuedMessage,
-  type RuntimeMode,
-  type PlanStatus,
-  type SecondOpinionMeta,
-  type PulseAgentSpawnedSession,
-  type Session,
-  type UsageLimit,
-  type WorkspaceMode,
-} from "../features/sessions/model/session";
-
-import {
-  canDispatchQueuedHead,
-  canSteerQueuedHead,
-  dequeueQueuedMessage,
-  queuedMessageForSubmit,
-} from "../features/sessions/model/messageQueue";
+import { DEFAULT_PROVIDER_ACCOUNT_ID, providerAccountExists, sameProviderAccountId, selectedProviderAccountId, supportsProviderAccounts } from "../features/providers/model/providerAccounts";
+import type { ProviderAccountProvider } from "../features/providers/model/providerAccounts";
+import { HARNESSES, HARNESS_LABEL, HARNESS_TITLE, canReplaceSessionTitle, formatSessionTitle, sessionNeedsInput, newDefaultSession, newSession, retargetSessionToProject, removeSessionDraft, sessionDisplayTitle, effectiveRuntimeMode, sessionDraftBlock, sessionWorkCwd, titleFromPrompt } from "../features/sessions/model/session";
+import type { Attachment, Block, BtwThread, HarnessId, LinkedWorkItem, ModelTarget, PlanBuildTarget, QueuedMessage, RuntimeMode, PulseAgentSpawnedSession, Session, UsageLimit, WorkspaceMode } from "../features/sessions/model/session";
+import { canDispatchQueuedHead, canSteerQueuedHead, dequeueQueuedMessage, queuedMessageForSubmit } from "../features/sessions/model/messageQueue";
 import { deliverQueuedFollowUp } from "../features/sessions/model/queuedFollowUp";
-import {
-  USAGE_LIMIT_RESUME_GRACE_MS,
-  resumeUsageLimitedSession,
-  usageLimitResumeDue,
-  withUsageLimitAccount,
-} from "../features/sessions/model/usageLimit";
-import {
-  fetchClaudeRateLimits,
-  fetchCodexRateLimits,
-} from "../features/providers/model/rateLimitsFetch";
+import { USAGE_LIMIT_RESUME_GRACE_MS, resumeUsageLimitedSession, usageLimitResumeDue, withUsageLimitAccount } from "../features/sessions/model/usageLimit";
+import { fetchClaudeRateLimits, fetchCodexRateLimits } from "../features/providers/model/rateLimitsFetch";
 import { exhaustedWindowResetAt } from "../features/providers/model/rateLimits";
-import { dropContextWindow } from "../features/sessions/model/contextUsage";
-import {
-  discardDraftSessionRecord,
-  deleteSession,
-  getSession,
-  readSession,
-  repairSession,
-  applySessionRepair,
-  listLinkedSessions,
-  listSessionsByProject,
-  persistFingerprint,
-  rebaseProjectSessions,
-  replaceInFlightSessions,
-  saveWorkspaceSnapshot,
-  setSessionArchived,
-  setSessionLinkedWorkItem,
-  setSessionPinned,
-  shouldPersistSession,
-  upsertSession,
-  flushSessionWrites,
-  type SessionSummary,
-} from "../features/sessions/data/sessionStore";
+import { discardDraftSessionRecord, deleteSession, getSession, readSession, repairSession, applySessionRepair, listLinkedSessions, listSessionsByProject, persistFingerprint, rebaseProjectSessions, replaceInFlightSessions, saveWorkspaceSnapshot, setSessionArchived, setSessionLinkedWorkItem, setSessionPinned, shouldPersistSession, upsertSession, flushSessionWrites } from "../features/sessions/data/sessionStore";
+import type { SessionSummary } from "../features/sessions/data/sessionStore";
 import { rememberLoadedSession } from "../features/sessions/data/sessionCache";
-import {
-  TranscriptPool,
-  TranscriptPoolOutlet,
-} from "../features/sessions/ui/TranscriptPool";
+import { TranscriptPool, TranscriptPoolOutlet } from "../features/sessions/ui/TranscriptPool";
 import { syncDockBadge } from "../features/notifications/model/dockBadge";
 import { liveAgentsFromSessions } from "../features/sessions/model/liveAgents";
-import {
-  hiddenApprovalNotices,
-  pendingApprovalForSession,
-} from "../features/notifications/model/approvalToast";
+import { hiddenApprovalNotices, pendingApprovalForSession } from "../features/notifications/model/approvalToast";
 import { useSessionReminders } from "../features/notifications/hooks/useSessionReminders";
 import { ReminderNotices } from "../features/sessions/ui/ReminderNotices";
 import { useUnseenFinishedSessions } from "../features/sessions/hooks/useUnseenFinishedSessions";
 import { useUnseenReplyCounts } from "../features/sessions/hooks/useUnseenReplyCounts";
-import {
-  loadNotificationsEnabled,
-  NOTIFICATION_CLICK_EVENT,
-  announceSessionFinished,
-  probeNotificationPermission,
-  setWindowFocused,
-} from "../features/notifications/model/notifications";
+import { loadNotificationsEnabled, NOTIFICATION_CLICK_EVENT, announceSessionFinished, probeNotificationPermission, setWindowFocused } from "../features/notifications/model/notifications";
 import { useInputNotifications } from "../features/notifications/hooks/useInputNotifications";
 import { dispatchWebhook } from "../features/webhooks/model/webhooks";
-import {
-  attentionTabsById,
-  buildAttentionQueue,
-  type AttentionTarget,
-} from "../features/notifications/model/attentionQueue";
+import { attentionTabsById, buildAttentionQueue } from "../features/notifications/model/attentionQueue";
+import type { AttentionTarget } from "../features/notifications/model/attentionQueue";
 import { AttentionQueueModal } from "../features/notifications/ui/AttentionQueueModal";
-import {
-  getFailedPrChecksSnapshots,
-  subscribeFailedPrChecks,
-} from "../features/inbox/model/githubPrChecks";
+import { getFailedPrChecksSnapshots, subscribeFailedPrChecks } from "../features/inbox/model/githubPrChecks";
 import { archiveFocusedSession } from "../features/sessions/model/archiveShortcut";
-import {
-  adjacentItemId,
-  deferUnhandledEscape,
-  focusedBusyAgentSessionId,
-  shouldHandleListNavigation,
-  shouldStopFocusedTurnOnEscape,
-  tabCommand,
-  tabCommandForKeybinding,
-  tabCommandKeybinding,
-} from "../features/workspace/model/tabKeys";
-import {
-  canTabVisitBack,
-  canTabVisitForward,
-  emptyTabVisitHistory,
-  pruneTabVisitHistory,
-  recordTabVisit,
-  tabVisitBack,
-  tabVisitForward,
-  type TabVisitHistory,
-} from "../features/workspace/model/tabVisitHistory";
+import { adjacentItemId, deferUnhandledEscape, focusedBusyAgentSessionId, shouldHandleListNavigation, shouldStopFocusedTurnOnEscape, tabCommand, tabCommandForKeybinding, tabCommandKeybinding } from "../features/workspace/model/tabKeys";
+import { canTabVisitBack, canTabVisitForward, emptyTabVisitHistory, pruneTabVisitHistory, recordTabVisit, tabVisitBack, tabVisitForward } from "../features/workspace/model/tabVisitHistory";
+import type { TabVisitHistory } from "../features/workspace/model/tabVisitHistory";
 import { preparePrompt } from "../features/sessions/model/promptPreparation";
-import {
-  consumeOperatorCommand,
-  operatorEnabledInThread,
-} from "../features/sessions/model/operatorCommand";
-import {
-  createPulseAgent,
-  findPulseAgent,
-  pulseAgentWorksOn,
-  isPulseAgentSession,
-  listPulseAgents,
-  loadOpenPulseAgent,
-  pulseAgentForSession,
-  pulseAgentLook,
-  pulseAgentsSnapshot,
-  pulseAgentState,
-  removePulseAgent,
-  saveOpenPulseAgent,
-  subscribePulseAgents,
-  type PulseAgentState,
-} from "../features/pulses/model/mono";
-import {
-  loadPulseAgentFiles,
-  PULSE_AGENT_PROMPT_VERSION,
-  planAgentContext,
-  pulseAgentContext,
-  pulseAgentTurn,
-  readAgentFile,
-  recordAgentContext,
-  writeAgentFile,
-} from "../features/pulses/model/monoFiles";
+import { consumeOperatorCommand, operatorEnabledInThread } from "../features/sessions/model/operatorCommand";
+import { createPulseAgent, findPulseAgent, pulseAgentWorksOn, isPulseAgentSession, listPulseAgents, loadOpenPulseAgent, pulseAgentForSession, pulseAgentLook, pulseAgentsSnapshot, pulseAgentState, removePulseAgent, saveOpenPulseAgent, subscribePulseAgents } from "../features/pulses/model/mono";
+import type { PulseAgentState } from "../features/pulses/model/mono";
+import { loadPulseAgentFiles, PULSE_AGENT_PROMPT_VERSION, planAgentContext, pulseAgentContext, pulseAgentTurn, readAgentFile, recordAgentContext, writeAgentFile } from "../features/pulses/model/monoFiles";
 import { usePulseAgentHabits } from "./hooks/useMonoHabits";
 import { useFloatingPulseAgent } from "./hooks/useFloatingMono";
-import {
-  dropRelays,
-  habitPostsContext,
-  habitRunPulseAgent,
-  isHabitRun,
-  noteHabitRunLaunch,
-  relayApproval,
-  takeRelayedApproval,
-  loadHabits,
-  unseenHabitPosts,
-  updateHabits,
-} from "../features/pulses/model/monoHabits";
-import {
-  loadPulseAgentRotation,
-  planRotation,
-  rotationReason,
-  savePulseAgentRotation,
-} from "../features/pulses/model/monoRotation";
-import {
-  detachPulseAgentTabs,
-  ensurePulseAgentSession,
-  resetPulseAgentSession,
-} from "../features/pulses/model/monoWorkspace";
-import {
-  warmNativeSkills,
-  isNativeCommandPrompt,
-} from "../features/skills/model/skills";
+import { dropRelays, habitPostsContext, habitRunPulseAgent, isHabitRun, noteHabitRunLaunch, relayApproval, takeRelayedApproval, loadHabits, unseenHabitPosts, updateHabits } from "../features/pulses/model/monoHabits";
+import { loadPulseAgentRotation, planRotation, rotationReason, savePulseAgentRotation } from "../features/pulses/model/monoRotation";
+import { detachPulseAgentTabs, ensurePulseAgentSession, resetPulseAgentSession } from "../features/pulses/model/monoWorkspace";
+import { warmNativeSkills, isNativeCommandPrompt } from "../features/skills/model/skills";
 import { nativeSkillContextForSession } from "../features/sessions/model/sessionSkills";
-import {
-  loadSessionFolders,
-  placeSessionInFolder,
-  saveSessionFolders,
-  type SessionFolderTarget,
-} from "../features/sessions/model/sessionFolders";
-import {
-  ADD_NOTE_TO_CHAT_EVENT,
-  NOTES_CHANGED_EVENT,
-  composeNoteMessage,
-  loadNotes,
-  noteCardMeta,
-  upsertNote,
-  type NoteComposerCard,
-} from "../features/notes";
-import {
-  getArtifact,
-  saveArtifact,
-  artifactCards,
-  recordArtifactCard,
-  removeArtifactCard,
-  ARTIFACT_DELETED_EVENT,
-} from "../features/artifacts/artifacts";
+import { loadSessionFolders, placeSessionInFolder, saveSessionFolders } from "../features/sessions/model/sessionFolders";
+import type { SessionFolderTarget } from "../features/sessions/model/sessionFolders";
+import { ADD_NOTE_TO_CHAT_EVENT, NOTES_CHANGED_EVENT, composeNoteMessage, loadNotes, upsertNote } from "../features/notes";
+import type { NoteComposerCard } from "../features/notes";
+import { getArtifact, saveArtifact, artifactCards, recordArtifactCard, removeArtifactCard, ARTIFACT_DELETED_EVENT } from "../features/artifacts/artifacts";
 import type { PulseAgentChangesRequest } from "../features/pulses/ui/MonoChangesView";
-import {
-  claimDueAutomations,
-  listAutomations,
-  recoverAutomationRuns,
-  updateAutomationRun,
-  type Automation,
-  type AutomationRun,
-} from "../features/automations/model/automations";
+import { claimDueAutomations, listAutomations, recoverAutomationRuns, updateAutomationRun } from "../features/automations/model/automations";
+import type { Automation, AutomationRun } from "../features/automations/model/automations";
 import { useQuickComposerLaunches } from "../features/quick-composer/hooks/useQuickComposerLaunches";
 import type { QuickLaunch } from "../features/quick-composer/model/quickComposer";
 import { claimInboxAutomationRuns } from "../features/automations/model/automationEvents";
-import {
-  SECOND_OPINION_TITLE,
-  buildSecondOpinionRequest,
-  harnessForTurn,
-  turnEditedFiles,
-  turnUserRequest,
-} from "../features/sessions/model/secondOpinion";
-
+import { SECOND_OPINION_TITLE, buildSecondOpinionRequest, harnessForTurn, turnEditedFiles, turnUserRequest } from "../features/sessions/model/secondOpinion";
 import { PaneTree } from "../features/workspace/ui/PaneTree";
 import { SessionPane } from "../features/sessions/ui/SessionPane";
 import { SessionSurface } from "../features/sessions/ui/SessionSurface";
 import { ProjectTerminalDock } from "../features/terminal/ui/ProjectTerminalDock";
-import { lazySurface } from "../shared/ui/lazySurface";
 import { preloadNavigationWhenIdle } from "./model/preloadNavigation";
 import { requestTranscriptJump } from "../features/sessions/model/transcriptJump";
 import type { SettingsAnchor } from "../features/settings/ui/SettingsView";
-import {
-  OPEN_CONNECTIONS_EVENT,
-  OPEN_REMOTE_PROJECT_EVENT,
-  REMOTE_HISTORY_UPDATED,
-  cachedRemoteSessionSummary,
-  rememberRemotePendingWorktree,
-  rememberRemoteSession,
-  remotePendingWorktree,
-  remoteTabCwd,
-  remoteSessionFor,
-} from "../features/connections/model/connections";
-import {
-  buildRemotePlan,
-  remoteSessionActions,
-} from "../features/connections/model/remoteSessionActions";
+import { OPEN_CONNECTIONS_EVENT, OPEN_REMOTE_PROJECT_EVENT, REMOTE_HISTORY_UPDATED, rememberRemotePendingWorktree, rememberRemoteSession, remotePendingWorktree, remoteTabCwd, remoteSessionFor } from "../features/connections/model/connections";
+import { buildRemotePlan, remoteSessionActions } from "../features/connections/model/remoteSessionActions";
 import { remoteSessionState } from "../features/connections/model/remoteSessionState";
 import { findRemoteSessionTab } from "../features/connections/model/remoteSessionTabs";
-import {
-  remotePath,
-  remoteProjectFor,
-  remoteSessionGitCwd,
-} from "../features/connections/model/remoteProjects";
+import { remotePath, remoteProjectFor, remoteSessionGitCwd } from "../features/connections/model/remoteProjects";
 import type { HostSession } from "../features/connections/model/protocol";
 import { AddRemoteProjectDialog } from "../features/connections/ui/AddRemoteProjectDialog";
 import type { ConnectableInboxSource } from "../features/inbox/model/inboxFilters";
 import type { InboxSessionPortal } from "../features/inbox/ui/InboxDiscussionPanel";
 import { inboxAskKey, inboxAskPrompt } from "../features/inbox/model/inboxAsk";
-import {
-  githubWorkItemThread,
-  inboxComposerCard,
-  type InboxItem,
-} from "../features/inbox/model/githubTasks";
-import {
-  linkedWorkItemFromAutomationEvent,
-  linkedWorkItemFromInboxItem,
-  resolveLinkedWorkItem,
-} from "../features/sessions/model/sessionWorkItem";
-import {
-  completeLinkedWorkItemUpdateCard,
-  failLinkedWorkItemUpdateCard,
-  pendingLinkedWorkItemUpdateCard,
-  type LinkedWorkItemUpdateCard,
-} from "../features/inbox/model/linkedWorkItemActivity";
+import { githubWorkItemThread, inboxComposerCard } from "../features/inbox/model/githubTasks";
+import type { InboxItem } from "../features/inbox/model/githubTasks";
+import { linkedWorkItemFromAutomationEvent, linkedWorkItemFromInboxItem, resolveLinkedWorkItem } from "../features/sessions/model/sessionWorkItem";
+import { completeLinkedWorkItemUpdateCard, failLinkedWorkItemUpdateCard, pendingLinkedWorkItemUpdateCard } from "../features/inbox/model/linkedWorkItemActivity";
+import type { LinkedWorkItemUpdateCard } from "../features/inbox/model/linkedWorkItemActivity";
 import type { LinkedSessionUpdate } from "../features/inbox/model/linkedSessionUpdates";
 import { markLinkedSessionUpdateSeen } from "../features/inbox/model/linkedSessionSeen";
 import { inboxTrackerDescription } from "../features/inbox/model/inboxContext";
-import {
-  gitlabWorkItemDetails,
-  peekGitlabWorkItemDetails,
-} from "../features/inbox/model/gitlab";
-import {
-  azureDevOpsWorkItemDetails,
-  peekAzureDevOpsWorkItemDetails,
-} from "../features/inbox/model/azureDevOps";
-import {
-  loadCloseToTray,
-  loadAutosave,
-  loadCollapsedProjectRailMode,
-  loadFileTabMode,
-  loadLiveAgentsEnabled,
-  loadNotesEnabled,
-  loadPulseAgentsEnabled,
-  subscribePulseAgentsEnabled,
-  loadDiffViewer,
-  loadFollowUpBehavior,
-  loadIdleAgentLimit,
-  loadKeybindingOverrides,
-  loadLspAutoFix,
-  loadSettingsSection,
-  keybindingPressed,
-  matchCustomKeybinding,
-  saveSettingsSection,
-  saveAutosave,
-  subscribeLiveAgentsEnabled,
-  subscribeNotesEnabled,
-  type CollapsedProjectRailMode,
-  type SettingsSectionId,
-  type FollowUpBehavior,
-} from "../features/settings/model/settings";
-import {
-  handleEditorFindKey,
-  openFindInActiveEditor,
-} from "../features/files/editor/editorSearch";
-
-import {
-  mergeHistorySummary,
-  mergeProjectHistorySummary,
-  replaceProjectHistory,
-  historyWithLiveSessions,
-  sameSessionSummaries,
-  summaryFromSession,
-} from "../features/sessions/data/sessionHistory";
-import {
-  CONTINUE_PROMPT,
-  canAutoContinue,
-  inFlightRefs,
-  inFlightSnapshotKey,
-  shouldWriteInFlightSnapshot,
-} from "../features/sessions/model/inFlight";
-import {
-  isBlankSession,
-  reconcileProjectReturn,
-  type ProjectReturnMemory,
-} from "../features/projects/model/projectReturn";
-import {
-  planProjectOpenRun,
-  type ProjectOpenStep,
-} from "../features/projects/model/projectOpenRun";
-import {
-  collectWorkspaceSnapshot,
-  workspaceSnapshotKey,
-} from "../features/workspace/model/workspaceSnapshot";
+import { gitlabWorkItemDetails, peekGitlabWorkItemDetails } from "../features/inbox/model/gitlab";
+import { azureDevOpsWorkItemDetails, peekAzureDevOpsWorkItemDetails } from "../features/inbox/model/azureDevOps";
+import { loadCloseToTray, loadAutosave, loadCollapsedProjectRailMode, loadFileTabMode, loadLiveAgentsEnabled, loadNotesEnabled, loadPulseAgentsEnabled, subscribePulseAgentsEnabled, loadDiffViewer, loadFollowUpBehavior, loadIdleAgentLimit, loadKeybindingOverrides, loadLspAutoFix, loadSettingsSection, keybindingPressed, matchCustomKeybinding, saveSettingsSection, saveAutosave, subscribeLiveAgentsEnabled, subscribeNotesEnabled } from "../features/settings/model/settings";
+import type { CollapsedProjectRailMode, SettingsSectionId } from "../features/settings/model/settings";
+import { handleEditorFindKey, openFindInActiveEditor } from "../features/files/editor/editorSearch";
+import { mergeHistorySummary, mergeProjectHistorySummary, replaceProjectHistory, historyWithLiveSessions, sameSessionSummaries, summaryFromSession } from "../features/sessions/data/sessionHistory";
+import { CONTINUE_PROMPT, canAutoContinue, inFlightRefs, inFlightSnapshotKey, shouldWriteInFlightSnapshot } from "../features/sessions/model/inFlight";
+import { isBlankSession, reconcileProjectReturn } from "../features/projects/model/projectReturn";
+import type { ProjectReturnMemory } from "../features/projects/model/projectReturn";
+import { planProjectOpenRun } from "../features/projects/model/projectOpenRun";
+import type { ProjectOpenStep } from "../features/projects/model/projectOpenRun";
+import { collectWorkspaceSnapshot, workspaceSnapshotKey } from "../features/workspace/model/workspaceSnapshot";
 import type { InstalledUpdate } from "./model/updateNotice";
-import {
-  abortQuit,
-  bindResumedSessions,
-  closeBusyWindow,
-  closeCurrentWindow,
-  confirmReload,
-  hasInFlightSessions,
-  hideCurrentWindow,
-  isAppQuitting,
-  persistLiveTranscripts,
-  persistQuitState,
-  prepareWorkspaceForUpdateInstall,
-  reapWindowRuntime,
-  setQuitWorkspace,
-  type ResumedWorkspace,
-} from "./model/appLifecycle";
-
-const SearchView = lazySurface(
-  async () => {
-    const module = await import("../features/search/ui/SearchView");
-    return { default: module.SearchView };
-  },
-  { suspense: false },
-);
-const SettingsView = lazySurface(
-  async () => {
-    const module = await import("../features/settings/ui/SettingsView");
-    return { default: module.SettingsView };
-  },
-  { suspense: false },
-);
-const InboxView = lazySurface(
-  async () => {
-    const module = await import("../features/inbox/ui/InboxView");
-    return { default: module.InboxView };
-  },
-  { suspense: false },
-);
-const LinkedWorkItemPanel = lazySurface(async () => {
-  const module = await import("../features/inbox/ui/InboxView");
-  return { default: module.LinkedWorkItemPanel };
-});
-const NotesView = lazySurface(
-  async () => {
-    const module = await import("../features/notes/ui/NotesView");
-    return { default: module.NotesView };
-  },
-  { suspense: false },
-);
-const AutomationsView = lazySurface(
-  async () => {
-    const module = await import("../features/automations/ui/AutomationsView");
-    return { default: module.AutomationsView };
-  },
-  { suspense: false },
-);
-
-type LinkedWorkItemPanelState = {
-  item: LinkedWorkItem;
-  sessionId: string;
-  cwd: string;
-};
-
-type SubmitOptions = ComposerTurnOptions & {
-  ciRepair?: CiRepairRequest;
-  /** Saved alongside the user turn; does not replace the submitted prompt. */
-  ciContext?: string;
-  secondOpinion?: SecondOpinionMeta;
-  followUpBehavior?: FollowUpBehavior;
-  noteCard?: NoteComposerCard;
-  handoffCard?: HandoffComposerCard;
-  queuedMessageId?: string;
-  planBlockId?: string;
-  buildTarget?: PlanBuildTarget;
-  managed?: boolean;
-  orchestrationRetry?: OrchestrationProposal;
-  appRequestId?: string;
-  /** An app request that may arrive mid-turn, steering or queuing as one typed here would. */
-  followsUp?: boolean;
-  monoSessionCompletion?: Block["monoSessionCompletion"];
-  onSettled?: (outcome: ControlOutcome) => void;
-  /** Generate a fresh title even when this is not the session's first turn. */
-  refreshTitle?: boolean;
-  /** Internal guard for the retry after resolving a renamed project. */
-  projectLocationReady?: boolean;
-  /** Automatic post-turn preview verification round (1..MAX_AUTO_QA_RETRIES). */
-  autoQaAttempt?: number;
-  /** Automatic post-turn LSP/compiler fix round (1..MAX_LSP_AUTO_FIX_RETRIES). */
-  lspAutoFixAttempt?: number;
-  /** Preserves editedFiles flag across intermediate LSP fix turns before Auto-QA. */
-  lspCarriedEditedFiles?: boolean;
-};
-
-type Submit = (
-  sessionId: string,
-  text: string,
-  attachments?: Attachment[],
-  options?: SubmitOptions,
-) => SubmissionAcceptance;
-
-function withPlanStatus(
-  session: Session,
-  blockId: string,
-  status: PlanStatus,
-): Session {
-  return {
-    ...session,
-    blocks: session.blocks.map((block) =>
-      block.id === blockId && block.role === "plan"
-        ? {
-            ...block,
-            plan: { ...(block.plan ?? { status: "ready" }), status },
-          }
-        : block,
-    ),
-  };
-}
-
-function lastAssistantTextInTurn(session: Session): string {
-  for (let index = session.blocks.length - 1; index >= 0; index -= 1) {
-    const block = session.blocks[index];
-    if (session.queuedMessages?.some((message) => message.blockId === block.id))
-      continue;
-    if (block.role === "user") return "";
-    if (block.role === "assistant" && block.text.trim()) return block.text;
-  }
-  return "";
-}
-
-function setsEqual<T>(a: Set<T>, b: Set<T>): boolean {
-  if (a.size !== b.size) return false;
-  for (const value of a) {
-    if (!b.has(value)) return false;
-  }
-  return true;
-}
-
-function userTurnCards(
-  noteCard: NoteComposerCard | undefined,
-  secondOpinion?: SecondOpinionMeta,
-) {
-  if (!noteCard && !secondOpinion) return undefined;
-  return {
-    ...(secondOpinion ? { secondOpinion } : {}),
-    ...(noteCard ? { noteCard: noteCardMeta(noteCard) } : {}),
-  };
-}
-
-function withHarnessChoice(
-  session: Session,
-  harness: HarnessId,
-  model: string,
-  modelSettings: Record<string, string>,
-): Session {
-  return {
-    ...session,
-    harness,
-    model,
-    modelSettings,
-    title:
-      session.blocks.length === 0
-        ? HARNESS_LABEL[harness]
-        : formatSessionTitle(
-            harness,
-            sessionDisplayTitle(session.title, session.harness),
-          ),
-    ...(session.model === model
-      ? {}
-      : { context: dropContextWindow(session.context) }),
-    ...(session.harness === harness
-      ? {}
-      : { providerSessionId: undefined, providerAccountId: undefined }),
-  };
-}
-
-function withPlanBuildTarget(
-  session: Session,
-  target: PlanBuildTarget,
-): Session {
-  const resolved = resolveModel(target.harness, target.model);
-  const modelSettings = mergeModelSettings(resolved, target.modelSettings);
-  const plan = planComposerSwitch(session, target.harness);
-  const next = withHarnessChoice(
-    session,
-    target.harness,
-    resolved.id,
-    modelSettings,
-  );
-
-  if (plan.kind === "arm") {
-    return { ...next, pendingSwitch: plan.pending };
-  }
-  if (plan.kind === "revert") {
-    return {
-      ...next,
-      pendingSwitch: undefined,
-      ...(plan.restoreProviderSessionId
-        ? { providerSessionId: plan.restoreProviderSessionId }
-        : { providerSessionId: undefined }),
-      ...(plan.restoreProviderAccountId
-        ? { providerAccountId: plan.restoreProviderAccountId }
-        : { providerAccountId: undefined }),
-    };
-  }
-  if (plan.kind === "empty") {
-    return { ...next, pendingSwitch: undefined };
-  }
-  return next;
-}
-
-function openSessionIds(tabs: WorkspaceTab[]): Set<string> {
-  const ids = new Set<string>();
-  for (const tab of tabs) {
-    for (const id of leafIds(tab.layout)) ids.add(id);
-  }
-  return ids;
-}
-
-function filesInWorkspaceTabs(tabs: readonly WorkspaceTab[]): FilePaneTab[] {
-  return tabs.flatMap((tab) => [
-    ...tab.editorPanes.flatMap((pane) => pane.files),
-    ...(tab.terminalPanes ?? []).flatMap((pane) => pane.files),
-  ]);
-}
-
-/** Stable empty tab list for the title bar while a Mono is in full view. */
-const NO_TITLE_TABS: [] = [];
-
-/**
- * The toast column clears the Windows chrome: the 28px menu bar plus the 40px
- * title bar that holds the window controls, then the 12px window inset.
- */
-const TOAST_BASE_TOP = IS_MAC ? 12 : 80;
-
-/** Native sheet. `window.confirm` is swallowed when a macOS menu accelerator fires. */
-function confirmDiscardUnsaved(message: string): Promise<boolean> {
-  return ask(message, { title: "PulseCode", kind: "warning" });
-}
-
-function titleTabsEqual(a: TitleTab[], b: TitleTab[]): boolean {
-  if (a.length !== b.length) return false;
-  return a.every((tab, index) => {
-    const other = b[index];
-    return (
-      other != null &&
-      tab.id === other.id &&
-      tab.appView === other.appView &&
-      tab.pulseAgent?.mascot === other.pulseAgent?.mascot &&
-      tab.pulseAgent?.color === other.pulseAgent?.color &&
-      tab.pulseAgent?.status === other.pulseAgent?.status &&
-      tab.project === other.project &&
-      tab.title === other.title &&
-      tab.sessionCount === other.sessionCount &&
-      tab.dirty === other.dirty &&
-      tab.more.join("\u0000") === other.more.join("\u0000") &&
-      tab.harnesses.join("\u0000") === other.harnesses.join("\u0000") &&
-      tab.busyHarnesses.join("\u0000") === other.busyHarnesses.join("\u0000") &&
-      (tab.doneHarnesses ?? []).join("\u0000") ===
-        (other.doneHarnesses ?? []).join("\u0000") &&
-      tab.attention === other.attention &&
-      tab.files.join("\u0000") === other.files.join("\u0000") &&
-      tab.multiPane === other.multiPane &&
-      tab.fileFocused === other.fileFocused &&
-      tab.blank === other.blank &&
-      tab.terminal === other.terminal &&
-      tab.previewFileId === other.previewFileId &&
-      tab.groupId === other.groupId
-    );
-  });
-}
+import { abortQuit, bindResumedSessions, closeBusyWindow, closeCurrentWindow, confirmReload, hasInFlightSessions, hideCurrentWindow, isAppQuitting, persistLiveTranscripts, persistQuitState, prepareWorkspaceForUpdateInstall, reapWindowRuntime, setQuitWorkspace } from "./model/appLifecycle";
+import type { ResumedWorkspace } from "./model/appLifecycle";
+import { NO_TITLE_TABS, TOAST_BASE_TOP, confirmDiscardUnsaved, currentWorkspace, dropOpenFiles, filesInWorkspaceTabs, isBlankWorkspaceTab, lastAssistantTextInTurn, lastUserBlockId, nudgeOpenEditors, nudgeWorkspace, openSessionIds, providerSignInRequestKey, sameSettings, selectedChangeKind, selectedChangePath, selectedCommitSha, setsEqual, titleTabsEqual, toTitleTab, trackSessionEdits, userTurnCards, withHarnessChoice, withPlanBuildTarget, withPlanStatus } from "./workspaceHelpers";
+import type { LinkedWorkItemPanelState, Submit, SubmitOptions } from "./workspaceHelpers";
+import { AutomationsView, InboxView, LinkedWorkItemPanel, NotesView, SearchView, SettingsView } from "./surfaces";
 
 // Register capabilities before composer hooks choose their discovery strategy.
 registerBuiltinHarnesses();
@@ -1256,11 +268,6 @@ type AppProps = {
   history?: SessionSummary[];
   historyCwd?: string | null;
 };
-
-/** The worktree a project's workspace currently shows. */
-function currentWorkspace(project: string): string {
-  return worktreeFocus(project)?.path ?? project;
-}
 
 class SettingsErrorBoundary extends Component<
   { onClose: () => void; children: ReactNode },
@@ -17027,298 +16034,4 @@ function Workspace({
     </OrchestrationActions.Provider>
     </SessionStateContext.Provider>
   );
-}
-function conversationTitle(session: Session): string {
-  const hostId = isRemoteProjectPath(session.cwd)
-    ? remoteSessionFor(session.id)
-    : undefined;
-  const remote = hostId
-    ? cachedRemoteSessionSummary(session.cwd, hostId)
-    : undefined;
-  const title = sessionDisplayTitle(
-    remote?.title ?? session.title,
-    remote?.harness ?? session.harness,
-  );
-  return title === "New session" ? "" : title;
-}
-
-function lastUserBlockId(session: Session): string | undefined {
-  for (let i = session.blocks.length - 1; i >= 0; i--) {
-    if (session.blocks[i]?.role === "user") return session.blocks[i]?.id;
-  }
-  return undefined;
-}
-
-function providerSignInRequestKey(session: Session): string {
-  const lastBlockId = session.blocks[session.blocks.length - 1]?.id;
-  return `${session.id}:${lastUserBlockId(session) ?? lastBlockId ?? "auth"}`;
-}
-
-function selectedChangePath(
-  tab: WorkspaceTab,
-  gitCwd?: string,
-): string | undefined {
-  const file = focusedFileTab(tab);
-  if (!file || !isFilesystemTab(file) || !file.review) return undefined;
-  return displayPath(file.path, gitCwd || file.cwd);
-}
-
-function selectedChangeKind(tab: WorkspaceTab): GitFileDiffKind | undefined {
-  const file = focusedFileTab(tab);
-  return file?.review ? file.changeKind : undefined;
-}
-
-function selectedCommitSha(tab: WorkspaceTab): string | undefined {
-  const focused = focusedFileTab(tab);
-  if (focused && isCommitTab(focused)) return focused.commit.sha;
-  for (const pane of tab.editorPanes) {
-    const file = pane.files.find((entry) => entry.id === pane.activeFileId);
-    if (file && isCommitTab(file)) return file.commit.sha;
-  }
-}
-
-function isBlankWorkspaceTab(tab: WorkspaceTab, sessions: Session[]): boolean {
-  if (tab.editorPanes.some((pane) => pane.files.length > 0)) return false;
-  if ((tab.terminalPanes ?? []).some((pane) => pane.files.length > 0))
-    return false;
-  const ids = leafIds(tab.layout);
-  if (ids.length !== 1) return false;
-  if (remoteSessionFor(ids[0]) || remotePendingWorktree(ids[0])) return false;
-  return isBlankSession(sessions.find((entry) => entry.id === ids[0]));
-}
-
-function toTitleTab(
-  tab: WorkspaceTab,
-  sessions: Session[],
-  dirtyFiles: Set<string>,
-  unseenFinishedIds: ReadonlySet<string>,
-): TitleTab {
-  const paneIds = leafIds(tab.layout);
-  const multiPane = paneIds.length > 1;
-  const tabSessions = paneIds
-    .map((id) => sessions.find((session) => session.id === id))
-    .filter((session): session is Session => session != null);
-  const sessionFocused = tabSessions.some(
-    (session) => session.id === tab.focusedId,
-  );
-  const fileFocused =
-    !sessionFocused &&
-    (tab.editorPanes.some((pane) => pane.id === tab.focusedId) ||
-      (tab.terminalPanes ?? []).some((pane) => pane.id === tab.focusedId));
-  const focused =
-    sessions.find((session) => session.id === tab.focusedId) ?? tabSessions[0];
-
-  const seen = new Set<HarnessId>();
-  const harnesses: HarnessId[] = [];
-  const busySeen = new Set<HarnessId>();
-  const busyHarnesses: HarnessId[] = [];
-  const doneSeen = new Set<HarnessId>();
-  const doneHarnesses: HarnessId[] = [];
-  const ordered = focused
-    ? [focused, ...tabSessions.filter((session) => session.id !== focused.id)]
-    : tabSessions;
-  for (const session of ordered) {
-    if (
-      session.busy &&
-      !sessionNeedsInput(session) &&
-      !busySeen.has(session.harness)
-    ) {
-      busySeen.add(session.harness);
-      busyHarnesses.push(session.harness);
-    }
-    if (unseenFinishedIds.has(session.id) && !doneSeen.has(session.harness)) {
-      doneSeen.add(session.harness);
-      doneHarnesses.push(session.harness);
-    }
-    if (seen.has(session.harness)) continue;
-    seen.add(session.harness);
-    harnesses.push(session.harness);
-  }
-
-  const files: string[] = [];
-  const seenKeys = new Set<string>();
-  const pushFile = (file: FilePaneTab) => {
-    const key = file.terminal
-      ? `terminal:${file.id}`
-      : file.plan
-        ? `plan:${file.plan.blockId}`
-        : file.releaseNotes
-          ? `release-notes:${file.releaseNotes.version}`
-          : file.path;
-    if (seenKeys.has(key)) return;
-    seenKeys.add(key);
-    files.push(
-      file.plan?.title?.trim() ||
-        (file.releaseNotes
-          ? releaseNotesTitle(file.releaseNotes.version)
-          : file.terminal
-            ? terminalTabLabel(file)
-            : basename(file.path)),
-    );
-  };
-  const focusedPane =
-    tab.editorPanes.find((pane) => pane.id === tab.focusedId) ??
-    (tab.terminalPanes ?? []).find((pane) => pane.id === tab.focusedId);
-  const otherPanes = [
-    ...tab.editorPanes.filter((pane) => pane.id !== focusedPane?.id),
-    ...(tab.terminalPanes ?? []).filter((pane) => pane.id !== focusedPane?.id),
-  ];
-  const panes = focusedPane ? [focusedPane, ...otherPanes] : otherPanes;
-  for (const pane of panes) {
-    const active = pane.files.find((file) => file.id === pane.activeFileId);
-    if (active) pushFile(active);
-  }
-  for (const pane of panes) {
-    for (const file of pane.files) pushFile(file);
-  }
-
-  const more = tabSessions
-    .filter((session) => session.id !== focused?.id)
-    .map(conversationTitle)
-    .filter(Boolean);
-
-  const hasTerminal = (tab.terminalPanes ?? []).some((pane) =>
-    pane.files.some(isTerminalTab),
-  );
-  const focusedFile = focusedFileTab(tab);
-
-  return {
-    id: tab.id,
-    project: focused
-      ? projectName(focused.cwd)
-      : focusedFile
-        ? projectName(focusedFile.projectCwd ?? focusedFile.cwd)
-        : "~",
-    title: focused ? conversationTitle(focused) : "",
-    more,
-    sessionCount: tabSessions.length,
-    harnesses,
-    busyHarnesses,
-    doneHarnesses,
-    files,
-    multiPane,
-    fileFocused,
-    blank: isBlankWorkspaceTab(tab, sessions),
-    dirty: tab.editorPanes.some((pane) =>
-      pane.files.some(
-        (file) => isFilesystemTab(file) && dirtyFiles.has(file.id),
-      ),
-    ),
-    terminal: hasTerminal && harnesses.length === 0,
-    previewFileId: previewWorkspaceFile(tab)?.id,
-    groupId: tab.groupId,
-  };
-}
-
-function dropOpenFiles(
-  tab: WorkspaceTab,
-  shouldDrop: (path: string) => boolean,
-): WorkspaceTab {
-  let layout = tab.layout;
-  let focusedId = tab.focusedId;
-  const editorPanes: EditorPane[] = [];
-  for (const pane of tab.editorPanes) {
-    const files = pane.files.filter(
-      (file) => !isFilesystemTab(file) || !shouldDrop(file.path),
-    );
-    if (files.length === 0) {
-      const sibling = siblingLeafId(layout, pane.id);
-      const withoutPane = removePane(layout, pane.id);
-      if (withoutPane) {
-        layout = withoutPane;
-        if (focusedId === pane.id)
-          focusedId = sibling ?? firstLeafId(withoutPane);
-      }
-      continue;
-    }
-    editorPanes.push({
-      ...pane,
-      files,
-      activeFileId: files.some((file) => file.id === pane.activeFileId)
-        ? pane.activeFileId
-        : files[0].id,
-    });
-  }
-  return { ...tab, layout, focusedId, editorPanes };
-}
-
-function trackSessionEdits(
-  sessionId: string,
-  cwd: string,
-  event: HarnessEvent,
-) {
-  if (event.type !== "tool.started" && event.type !== "tool.updated") return;
-  if (!isEditTool(event.kind, event.title, event.preview)) return;
-  const paths = [
-    ...(event.paths ?? []),
-    ...(event.preview?.path ? [event.preview.path] : []),
-  ].filter((path, index, all) => all.indexOf(path) === index);
-  if (paths.length === 0 || cwd === "~") return;
-  const completed =
-    event.type === "tool.updated" &&
-    (event.status === "completed" || event.status === "success");
-  if (!completed) {
-    void prepareSessionCheckpoint(sessionId, cwd, paths).catch(() => undefined);
-    return;
-  }
-  void captureSessionCheckpoint(sessionId, cwd, paths)
-    .catch(() => undefined)
-    .then(() => notifyReviewChanged(sessionId));
-}
-
-function nudgeWorkspace(cwd?: string) {
-  invalidateProjectFiles(cwd);
-  notifyDirsChanged(cwd);
-}
-
-function nudgeOpenEditors(event: HarnessEvent, cwd: string) {
-  if (event.type !== "tool.updated") return;
-  const completed = event.status === "completed" || event.status === "success";
-
-  const kind = event.kind?.trim().toLowerCase();
-  if (kind === "execute" || event.preview?.kind === "shell") {
-    if (!completed) return;
-    nudgeWatchedFiles();
-    window.setTimeout(() => nudgeWatchedFiles(), 150);
-    notifyGitChanged({ cwd });
-    nudgeWorkspace(cwd);
-    window.setTimeout(() => nudgeWorkspace(cwd), 150);
-    return;
-  }
-
-  if (!isEditTool(event.kind, event.title, event.preview)) return;
-  const resolved = [
-    ...(event.paths ?? []),
-    ...(event.preview?.path ? [event.preview.path] : []),
-  ]
-    .map((path) => resolveWorkspacePath(path, cwd) ?? path)
-    .filter((path, index, paths) => paths.indexOf(path) === index);
-  if (completed) {
-    // A successful edit is authoritative. Reload it even if a startup race or
-    // coarse filesystem timestamp makes the mtime appear unchanged.
-    invalidateWatchedFiles(resolved.length > 0 ? resolved : undefined);
-  } else if (resolved.length > 0) {
-    nudgeWatchedFiles(resolved);
-  }
-  if (completed) {
-    window.setTimeout(
-      () => nudgeWatchedFiles(resolved.length > 0 ? resolved : undefined),
-      150,
-    );
-    notifyGitChanged({ cwd });
-    nudgeWorkspace(cwd);
-  }
-}
-
-function sameSettings(
-  a: Record<string, string> | undefined,
-  b: Record<string, string> | undefined,
-): boolean {
-  const left = a ?? {};
-  const right = b ?? {};
-  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
-  for (const key of keys) {
-    if (left[key] !== right[key]) return false;
-  }
-  return true;
 }
