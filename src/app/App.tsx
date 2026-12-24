@@ -174,7 +174,7 @@ import { rememberLoadedSession } from "../features/sessions/data/sessionCache";
 import { TranscriptPool, TranscriptPoolOutlet } from "../features/sessions/ui/TranscriptPool";
 import { syncDockBadge } from "../features/notifications/model/dockBadge";
 import { liveAgentsFromSessions } from "../features/sessions/model/liveAgents";
-import { hiddenApprovalNotices, pendingApprovalForSession } from "../features/notifications/model/approvalToast";
+import { hiddenApprovalNotices, pendingApprovalNoticesForSession } from "../features/notifications/model/approvalToast";
 import { useSessionReminders } from "../features/notifications/hooks/useSessionReminders";
 import { ReminderNotices } from "../features/sessions/ui/ReminderNotices";
 import { useUnseenFinishedSessions } from "../features/sessions/hooks/useUnseenFinishedSessions";
@@ -4806,12 +4806,16 @@ function Workspace({
         payload.model,
         active.runtimeMode,
       );
+      const nextWorktreeCwd = payload.worktreeCwd?.trim() || undefined;
+      const sameWorktree = nextWorktreeCwd === active.worktreeCwd;
       const session: Session = {
         ...base,
-        worktreeCwd: payload.worktreeCwd || active.worktreeCwd,
-        branch: payload.worktreeCwd ? undefined : active.branch,
+        worktreeCwd: nextWorktreeCwd,
+        branch: sameWorktree ? active.branch : undefined,
       };
-      const next = [...sessionsRef.current, session];
+      const prevSessions = sessionsRef.current;
+      const prevActiveTabId = activeTabIdRef.current;
+      const next = [...prevSessions, session];
       sessionsRef.current = next;
       setSessions(next);
       const now = Date.now();
@@ -4835,6 +4839,13 @@ function Workspace({
       appendTab(tab, session.cwd);
       setActiveTabId(tab.id);
       if (!submitSessionRef.current(session.id, payload.prompt, [])) {
+        sessionsRef.current = prevSessions;
+        setSessions(prevSessions);
+        setHistory((current) =>
+          current.filter((entry) => entry.id !== session.id),
+        );
+        setTabs((current) => current.filter((entry) => entry.id !== tab.id));
+        setActiveTabId(prevActiveTabId);
         throw new Error("Could not start the handoff session");
       }
       await upsertSession(
@@ -9541,8 +9552,12 @@ function Workspace({
         // a remote session answers through its open tab as the question does.
         const live = sessionsRef.current.find((current) => current.id === session.id);
         if (!live || live.worktreeRemoved) throw new Error("Session is no longer available");
-        const pending = pendingApprovalForSession(live);
-        if (pending?.kind !== "approval" || pending.requestId !== Number(params.requestId))
+        const pending = pendingApprovalNoticesForSession(live).find(
+          (entry) =>
+            entry.kind === "approval" &&
+            entry.requestId === Number(params.requestId),
+        );
+        if (!pending)
           throw new Error("This approval was already answered");
         if (remoteProjectFor(live.cwd) && !remoteSessionActions(live.id))
           throw new Error("Open this session on the desktop to answer it");
@@ -14173,9 +14188,10 @@ function Workspace({
         if (
           shortcut === "App: Search" &&
           e.target instanceof Element &&
-          e.target.closest(".monocode-terminal") &&
-          e.ctrlKey &&
-          !e.metaKey
+          ((e.target.closest(".monocode-terminal") &&
+            e.ctrlKey &&
+            !e.metaKey) ||
+            e.target.closest(".cm-editor"))
         ) {
           return;
         }
@@ -15862,6 +15878,7 @@ function Workspace({
               cwd={filesCwd}
               openPaths={openFilePaths}
               initialQuery={filePickerInitialQuery}
+              hasActiveSession={Boolean(active)}
               onOpenFile={onOpenFile}
               onRunAction={(id) => {
                 if (id === "reload") actions.current.onReload();

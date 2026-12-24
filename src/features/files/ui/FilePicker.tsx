@@ -58,6 +58,7 @@ type Props = {
   cwd: string;
   openPaths?: string[];
   initialQuery?: string;
+  hasActiveSession?: boolean;
   onOpenFile: OpenFileFn;
   onRunAction: (id: string) => void;
   onClose: () => void;
@@ -68,6 +69,7 @@ export function FilePicker({
   cwd,
   openPaths = [],
   initialQuery = "",
+  hasActiveSession = true,
   onOpenFile,
   onRunAction,
   onClose,
@@ -102,18 +104,21 @@ export function FilePicker({
   );
   const actionResults = useMemo((): RankedAction[] => {
     if (!paletteMode) return [];
+    const available = hasActiveSession
+      ? ACTIONS
+      : ACTIONS.filter((action) => action.id !== "handoff-session");
     if (!actionQuery) {
-      return ACTIONS.map((action) => ({
+      return available.map((action) => ({
         ...action,
         score: 0,
         positions: [],
       }));
     }
-    return ACTIONS.flatMap((action) => {
+    return available.flatMap((action) => {
       const hit = fuzzyMatch(actionQuery, action.label);
       return hit ? [{ ...action, ...hit }] : [];
     }).sort((a, b) => b.score - a.score);
-  }, [actionQuery, paletteMode]);
+  }, [actionQuery, hasActiveSession, paletteMode]);
   const optionCount = paletteMode ? actionResults.length : results.length;
 
   useEffect(() => {

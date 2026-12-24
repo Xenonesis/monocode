@@ -60,6 +60,7 @@ export function MobileSettings() {
   const [removing, setRemoving] = useState<string>();
   /** Device ids already paired when the visible code was made. */
   const known = useRef<Set<string> | null>(null);
+  const pollFailedRef = useRef(false);
 
   useEffect(() => {
     let disposed = false;
@@ -80,10 +81,16 @@ export function MobileSettings() {
           }
           initial = false;
           setStatus(normalized);
-          setError("");
+          if (pollFailedRef.current) {
+            pollFailedRef.current = false;
+            setError("");
+          }
         }
       } catch (reason) {
-        if (!disposed) setError(String(reason));
+        if (!disposed) {
+          pollFailedRef.current = true;
+          setError(String(reason));
+        }
       }
     };
     void load();
@@ -203,7 +210,10 @@ export function MobileSettings() {
   const stopListening = () => configure(false, status?.openRouter ?? false);
   const pair = () =>
     act(async () => {
-      if (!status?.enabled || !status.listening)
+      const hasRelayBridge = Boolean(
+        status?.relayEnabled && status?.relayRoomId,
+      );
+      if (!hasRelayBridge && (!status?.enabled || !status.listening))
         await configure(true, status?.openRouter ?? false);
       known.current = new Set(status?.devices.map((device) => device.id));
       setInvite(await invoke<Invite>("mobile_invite"));
