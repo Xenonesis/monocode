@@ -17,13 +17,16 @@ export type Invitation = {
 };
 
 const ALLOWED_SCHEMES = new Set(["pulsecode:", "monocode:"]);
+const PAIRING_PATH_RE = /^\/+(pair|relay)(?:\/|[?#]|$)/i;
 
 function invitationKind(url: URL): "pair" | "relay" | null {
   if (!ALLOWED_SCHEMES.has(url.protocol)) return null;
-  if (url.hostname === "pair" || url.hostname === "relay") return url.hostname;
-  if (url.hostname === "") {
-    if (url.pathname === "/pair") return "pair";
-    if (url.pathname === "/relay") return "relay";
+  const host = url.hostname.toLowerCase();
+  if (host === "pair" || host === "relay") return host;
+  if (host === "") {
+    const normalized = url.pathname.replace(/\/+/g, "/").replace(/\/$/, "").toLowerCase();
+    if (normalized === "/pair") return "pair";
+    if (normalized === "/relay") return "relay";
   }
   return null;
 }
@@ -34,6 +37,15 @@ export function isPairingUrl(text: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function isPairingPath(path: string): boolean {
+  const trimmed = path.trim();
+  if (!trimmed) return false;
+  if (isPairingUrl(trimmed)) return true;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return false;
+  const withLeadingSlash = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  return PAIRING_PATH_RE.test(withLeadingSlash);
 }
 
 function validateAddresses(addresses: unknown): addresses is Address[] {
