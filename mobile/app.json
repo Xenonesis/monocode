@@ -2,7 +2,7 @@
   "expo": {
     "name": "PulseCode",
     "slug": "monocode-mobile",
-    "version": "0.2.9",
+    "version": "0.2.10",
     "runtimeVersion": {
       "policy": "fingerprint"
     },
@@ -21,7 +21,7 @@
     },
     "android": {
       "package": "com.pulsecode.mobile",
-      "versionCode": 19,
+      "versionCode": 20,
       "adaptiveIcon": {
         "backgroundColor": "#111827",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

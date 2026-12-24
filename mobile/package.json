@@ -1,7 +1,7 @@
 {
   "name": "pulsecode-mobile",
   "main": "expo-router/entry",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "dependencies": {
     "@config-plugins/react-native-webrtc": "^15.0.2",
     "@expo/ui": "~58.2.0",

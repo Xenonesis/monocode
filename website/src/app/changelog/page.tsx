@@ -19,8 +19,29 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
-    version: "v0.2.9 — Chunked Mobile Attachments & Relay Diagnostics",
+    version: "v0.2.10 — Direct P2P Mobile Transport (WebRTC DataChannel)",
     tag: "Latest",
+    date: "2026-12-24",
+    highlights: [
+      "Connect mobile and desktop directly over an ordered, reliable WebRTC DataChannel with DTLS certificate fingerprint binding verified inside authenticated E2EE relay signaling.",
+      "Automatic transport priority picks LAN QUIC first, then direct P2P WebRTC with an 8-second fallback to the E2EE relay, plus ICE restart support on network changes.",
+      "Direct P2P frames use 16 KiB chunked fragmentation/reassembly with backpressure handling so large messages and attachments move without touching relay bandwidth.",
+      "Resolves React Native 0.88 ref typing and swipeable prop compatibility errors in the mobile app.",
+    ],
+    links: [
+      {
+        label: "Windows Installer",
+        href: "/api/download?platform=windows&version=0.2.10",
+      },
+      {
+        label: "Android Companion",
+        href: "/api/download?platform=android&version=0.2.10",
+      },
+    ],
+  },
+  {
+    version: "v0.2.9 — Chunked Mobile Attachments & Relay Diagnostics",
+    tag: "Release",
     date: "2026-12-20",
     highlights: [
       "Send large mobile attachments over E2EE relay and QUIC with streaming chunked uploads, capability negotiation, progress reporting, cancel support, retry/resume, and optional SHA-256 verification.",

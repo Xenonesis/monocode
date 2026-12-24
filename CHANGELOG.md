@@ -7,9 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.10] - 2026-12-24
+
 ### Added
 
 - **Direct P2P Mobile Transport (WebRTC DataChannel)**: Added optional peer-to-peer WebRTC DataChannel transport between desktop and mobile (`p2p.webrtc.v1` capability), signaled over the existing E2EE relay (`p2p.offer`, `p2p.answer`, `p2p.ice`) with DTLS SHA-256 fingerprint binding and constant-time verification. Includes 16 KiB binary framing with reassembly, `bufferedAmount` backpressure, 8-second non-blocking fallback to relay, automatic transport priority (`LAN QUIC` → `WebRTC` → `E2EE Relay`), and automatic suspension on app backgrounding. Requires an Expo dev build on mobile (not Expo Go).
+
+### Fixed
+
+- **Mobile TypeScript Compatibility**: Updated mobile ref and swipeable gesture types to match React Native 0.88 and `react-native-gesture-handler` exports.
 
 ## [0.2.9] - 2026-12-20
 
