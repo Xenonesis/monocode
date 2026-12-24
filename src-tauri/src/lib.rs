@@ -1,6 +1,7 @@
 use tauri::Manager;
 
 mod account_identity;
+mod agent_island;
 mod artifacts;
 mod audit;
 mod automations;
@@ -348,6 +349,7 @@ pub fn run() {
             reminders::init(app.handle());
             checkpoint::init(app.handle())?;
             menu::install(app.handle())?;
+            agent_island::init(app.handle());
             #[cfg(target_os = "windows")]
             tray::install(app.handle())?;
             #[cfg(target_os = "macos")]
@@ -792,6 +794,22 @@ pub fn run() {
             preview::preview_set_inspect,
             preview::preview_capture,
             preview::preview_close,
+            agent_island::agent_island_sync_workspace,
+            agent_island::agent_island_get_state,
+            agent_island::agent_island_get_delivery_state,
+            agent_island::agent_island_dispatch,
+            agent_island::agent_island_ack_action,
+            agent_island::agent_island_resize,
+            agent_island::agent_island_set_focusable,
+            agent_island::agent_island_set_ignore_cursor,
+            agent_island::agent_island_is_cursor_over,
+            agent_island::agent_island_list_displays,
+            agent_island::agent_island_set_enabled,
+            agent_island::agent_island_set_mode,
+            agent_island::agent_island_set_display_target,
+            agent_island::agent_island_set_silenced,
+            agent_island::agent_island_esc,
+            agent_island::agent_island_cursor_enter,
         ])
         .build(context)
         .expect("error while building PulseCode");
@@ -830,6 +848,7 @@ pub fn run() {
                 .any(|window| window.label() != label);
             control::window_closed(handle, &label);
             preview::window_closed(handle, &label);
+            agent_island::window_closed(handle, &label);
             #[cfg(target_os = "macos")]
             pulse_agent_chat::window_closed(handle, &label);
             if !other_window {

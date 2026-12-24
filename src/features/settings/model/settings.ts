@@ -320,6 +320,42 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     keywords: "live running sessions rail card",
   },
   {
+    id: "agent-island",
+    section: "general",
+    label: "Agent Dynamic Island",
+    keywords: "island notch overlay floating pill approval status hud",
+  },
+  {
+    id: "agent-island-mode",
+    section: "general",
+    label: "Visibility mode",
+    keywords: "island persistent quiet mode",
+  },
+  {
+    id: "agent-island-display",
+    section: "general",
+    label: "Display",
+    keywords: "island monitor screen primary cursor auto",
+  },
+  {
+    id: "agent-island-smart-suppress",
+    section: "general",
+    label: "Smart suppression",
+    keywords: "island focus suppress auto expand spam",
+  },
+  {
+    id: "agent-island-quota",
+    section: "general",
+    label: "Show quota in pill",
+    keywords: "island usage rate limit percentage",
+  },
+  {
+    id: "agent-island-animation",
+    section: "general",
+    label: "Animation tier",
+    keywords: "island motion reduced gpu performance",
+  },
+  {
     id: "file-tabs",
     section: "general",
     label: "File tabs",

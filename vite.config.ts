@@ -38,6 +38,7 @@ export default defineConfig(async ({ mode }) => {
           main: "index.html",
           quickComposer: "quick-composer.html",
           monoChat: "mono-chat.html",
+          agentIsland: "agent-island.html",
           ...(mode.startsWith("benchmark")
             ? { workspaceBenchmark: "tests/browser/workspace-performance.html" }
             : {}),

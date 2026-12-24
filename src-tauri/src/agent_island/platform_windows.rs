@@ -1,0 +1,197 @@
+use std::time::Duration;
+
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tokio::sync::mpsc;
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GetAncestor, GetCursorPos, GetWindow, GetWindowLongPtrW, GetWindowRect, IsWindowVisible,
+    SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, WindowFromPoint, GA_ROOT, GWL_EXSTYLE,
+    GW_HWNDPREV, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_NCDESTROY, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+};
+
+const DISPLAY_SUBCLASS_ID: usize = 0x5043_4953; // "PCIS"
+
+pub fn is_wayland() -> bool {
+    false
+}
+
+pub fn cursor_position() -> Option<(i32, i32)> {
+    let mut point = POINT { x: 0, y: 0 };
+    if unsafe { GetCursorPos(&mut point) } != 0 {
+        Some((point.x, point.y))
+    } else {
+        None
+    }
+}
+
+pub fn apply_non_activating(window: &WebviewWindow) {
+    let Ok(hwnd) = window.hwnd() else {
+        return;
+    };
+    let hwnd = hwnd.0 as HWND;
+    unsafe {
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as usize;
+        let next = ex_style | WS_EX_NOACTIVATE as usize | WS_EX_TOOLWINDOW as usize;
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next as isize);
+        let _ = SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+    }
+}
+
+pub fn set_focusable(window: &WebviewWindow, focusable: bool) {
+    let Ok(hwnd) = window.hwnd() else {
+        return;
+    };
+    let hwnd = hwnd.0 as HWND;
+    unsafe {
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as usize;
+        let next = if focusable {
+            (ex_style & !(WS_EX_NOACTIVATE as usize)) | WS_EX_TOOLWINDOW as usize
+        } else {
+            ex_style | WS_EX_NOACTIVATE as usize | WS_EX_TOOLWINDOW as usize
+        };
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next as isize);
+        let _ = SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+        if focusable {
+            let _ = SetForegroundWindow(hwnd);
+        }
+    }
+    if focusable {
+        let _ = window.set_focus();
+    }
+}
+
+pub fn is_cursor_over_island(window: &WebviewWindow, margin_px: i32) -> Result<bool, String> {
+    let hwnd = window.hwnd().map_err(|err| err.to_string())?.0 as HWND;
+    if unsafe { IsWindowVisible(hwnd) } == 0 {
+        return Ok(false);
+    }
+    let Some((x, y)) = cursor_position() else {
+        return Ok(false);
+    };
+    let mut rect = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    if unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
+        return Ok(false);
+    }
+    let margin = margin_px.clamp(0, 64);
+    let inside = x >= rect.left.saturating_sub(margin)
+        && x <= rect.right.saturating_add(margin)
+        && y >= rect.top.saturating_sub(margin)
+        && y <= rect.bottom.saturating_add(margin);
+    if !inside {
+        return Ok(false);
+    }
+
+    // Walk up the Z-order above the Island (bounded to 256 windows). A hit on
+    // a window below is fine because the Island runs click-through when idle.
+    let hit = unsafe { GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) };
+    if hit.is_null() || hit == hwnd {
+        return Ok(true);
+    }
+    let mut above = hwnd;
+    for _ in 0..256 {
+        above = unsafe { GetWindow(above, GW_HWNDPREV) };
+        if above.is_null() {
+            return Ok(true);
+        }
+        if above == hit {
+            return Ok(false);
+        }
+    }
+    Ok(false)
+}
+
+pub fn watch_display_changes(window: &WebviewWindow) -> Result<(), String> {
+    let hwnd = window.hwnd().map_err(|err| err.to_string())?.0 as HWND;
+    let (sender, mut changes) = mpsc::channel::<()>(1);
+    let sender = Box::into_raw(Box::new(sender));
+    if unsafe {
+        SetWindowSubclass(
+            hwnd,
+            Some(display_event),
+            DISPLAY_SUBCLASS_ID,
+            sender as usize,
+        )
+    } == 0
+    {
+        unsafe { drop(Box::from_raw(sender)) };
+        return Err("Could not subscribe to Windows display changes".to_string());
+    }
+
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn(async move {
+        while changes.recv().await.is_some() {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            let _ = changes.try_recv();
+            let _ = app.emit(super::EVENT_DISPLAY_CHANGED, ());
+        }
+    });
+    Ok(())
+}
+
+unsafe extern "system" fn display_event(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    id: usize,
+    sender: usize,
+) -> LRESULT {
+    let sender = sender as *mut mpsc::Sender<()>;
+    match message {
+        WM_DISPLAYCHANGE | WM_DPICHANGED => {
+            if !sender.is_null() {
+                let _ = unsafe { &*sender }.try_send(());
+            }
+        }
+        WM_NCDESTROY => unsafe {
+            RemoveWindowSubclass(hwnd, Some(display_event), id);
+            if !sender.is_null() {
+                drop(Box::from_raw(sender));
+            }
+        },
+        _ => {}
+    }
+    unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
+}
+
+pub fn sync_bounds_and_notify(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+) -> Result<(), String> {
+    let handle = window.clone();
+    let _ = app.run_on_main_thread(move || {
+        let _ = handle.set_position(PhysicalPosition::new(x, y));
+        let _ = handle.set_size(PhysicalSize::new(width, height));
+        let _ = handle.with_webview(|webview| unsafe {
+            let _ = webview.controller().NotifyParentWindowPositionChanged();
+        });
+    });
+    Ok(())
+}

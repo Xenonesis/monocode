@@ -13,6 +13,7 @@ import {
 import { pulseAgentReplyText } from "../../pulses/model/monoReaction";
 import { knownNotificationProject } from "./notificationProjects";
 import { dispatchWebhook } from "../../webhooks/model/webhooks";
+import { isIslandHandlingNotifications } from "../../island/model/delivery";
 
 const KEY = "pulsecode.notifications";
 
@@ -307,6 +308,7 @@ async function notifyProjectSession(
   subject: NotificationSubject,
 ): Promise<boolean> {
   if (!allowsProjectNotification(subject)) return false;
+  if (isIslandHandlingNotifications()) return false;
   const decision = shouldNotify({
     enabled: loadNotificationsEnabled(),
     permission,

@@ -9,12 +9,17 @@ import {
 } from "./notifications";
 import { updateNotificationPreferences } from "./notificationPreferences";
 import { newSession } from "../../sessions/model/session";
+import {
+  resetIslandDeliveryStateForTest,
+  setIslandDeliveryActive,
+} from "../../island/model/delivery";
 
 const { invoke, play } = vi.hoisted(() => ({ invoke: vi.fn(), play: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("cuelume", () => ({ play, setEnabled: vi.fn(), setVolume: vi.fn() }));
 beforeEach(() => {
   localStorage.clear();
+  resetIslandDeliveryStateForTest();
   invoke.mockReset();
   play.mockClear();
   invoke.mockResolvedValue(undefined);
@@ -99,4 +104,30 @@ it("plays the input cue only when the question banner is not sent", async () => 
   updateNotificationPreferences(["local:/work"], { mutedUntil: null });
   await announceSessionInput(session, event, false);
   expect(play).toHaveBeenCalledTimes(1);
+});
+
+it("suppresses duplicate native OS toasts when Agent Island is active and unsilenced", async () => {
+  const session = newSession("claude", "/work");
+  setIslandDeliveryActive(true);
+  const suppressed = await notifySession(
+    session,
+    { kind: "approval", requestId: 1 },
+    false,
+  );
+  expect(suppressed).toBe(false);
+  expect(
+    invoke.mock.calls.filter(([command]) => command === "show_notification"),
+  ).toEqual([]);
+
+  // Fall back automatically once Island is disabled or silenced.
+  setIslandDeliveryActive(false);
+  const delivered = await notifySession(
+    session,
+    { kind: "approval", requestId: 1 },
+    false,
+  );
+  expect(delivered).toBe(true);
+  expect(
+    invoke.mock.calls.filter(([command]) => command === "show_notification"),
+  ).toHaveLength(1);
 });

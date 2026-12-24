@@ -9,12 +9,17 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::AppHandle;
 
 const SHOW: &str = "tray_show";
+const TOGGLE_ISLAND: &str = "tray_toggle_island";
 const QUIT: &str = "tray_quit";
 
 pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let show = MenuItemBuilder::with_id(SHOW, "Show PulseCode").build(app)?;
+    let toggle_island =
+        MenuItemBuilder::with_id(TOGGLE_ISLAND, "Show/Hide Agent Island").build(app)?;
     let quit = MenuItemBuilder::with_id(QUIT, "Quit PulseCode").build(app)?;
-    let menu = MenuBuilder::new(app).items(&[&show, &quit]).build()?;
+    let menu = MenuBuilder::new(app)
+        .items(&[&show, &toggle_island, &quit])
+        .build()?;
 
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip("PulseCode")
@@ -25,6 +30,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
             SHOW => {
                 let _ = crate::window::show_hidden_or_open_new(app);
             }
+            TOGGLE_ISLAND => crate::agent_island::toggle_visible_from_tray(app),
             QUIT => crate::window::request_quit(app),
             _ => {}
         })

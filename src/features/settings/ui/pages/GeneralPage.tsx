@@ -11,6 +11,7 @@ import { cachedNotificationPermission, loadNotificationsEnabled, probeNotificati
 import type { NotificationPermission } from "../../../notifications/model/notifications";
 import { loadAutoDownloadUpdates, packageManagedInstall, packageManagerHint, readAppVersion, requestOpenUpdateDialog, runUpdateFlow, saveAutoDownloadUpdates, stagePendingUpdate, useUpdaterSnapshot } from "../../../../app/model/updater";
 import { Group, NotificationsBlocked, Row, Segmented, Toggle } from "../SettingsPrimitives";
+import { AgentIslandSettingsGroup } from "../../../island/ui/AgentIslandSettingsGroup";
 
 export function GeneralPage({
   onOpenWhatsNew,
@@ -217,6 +218,8 @@ export function GeneralPage({
           </Row>
         )}
       </Group>
+
+      <AgentIslandSettingsGroup />
 
       <Group title="About">
         <UpdateRow onOpenWhatsNew={onOpenWhatsNew} />

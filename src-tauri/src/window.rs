@@ -19,6 +19,7 @@ static WINDOW_COUNTER: AtomicU32 = AtomicU32::new(1);
 pub const QUICK_COMPOSER_LABEL: &str = "quick-composer";
 pub const QUICK_COMPOSER_GIT_LABEL: &str = "quick-composer-git";
 pub const PULSE_AGENT_CHAT_PREFIX: &str = "mono-chat-";
+pub const AGENT_ISLAND_LABEL: &str = "agent-island";
 static ALLOW_EXIT: AtomicBool = AtomicBool::new(false);
 
 const QUIT_POLL: &str = "quit_poll";
@@ -215,6 +216,7 @@ pub fn destroy_window(window: WebviewWindow) -> Result<(), String> {
 pub fn is_workspace_window(label: &str) -> bool {
     label != QUICK_COMPOSER_LABEL
         && label != QUICK_COMPOSER_GIT_LABEL
+        && label != AGENT_ISLAND_LABEL
         && label != "mono-chat"
         && !label.starts_with(PULSE_AGENT_CHAT_PREFIX)
 }
@@ -637,6 +639,7 @@ mod tests {
         assert!(!is_workspace_window("mono-chat-second"));
         assert!(!is_workspace_window(QUICK_COMPOSER_LABEL));
         assert!(!is_workspace_window(QUICK_COMPOSER_GIT_LABEL));
+        assert!(!is_workspace_window(AGENT_ISLAND_LABEL));
     }
 
     #[test]

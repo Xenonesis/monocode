@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" class="agent-island">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PulseCode Agent Island</title>
+    <style>
+      html.agent-island,
+      html.agent-island body,
+      html.agent-island #root {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: transparent !important;
+        overflow: clip;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/features/island/main.tsx"></script>
+  </body>
+</html>

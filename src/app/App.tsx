@@ -182,6 +182,7 @@ import { useUnseenFinishedSessions } from "../features/sessions/hooks/useUnseenF
 import { useUnseenReplyCounts } from "../features/sessions/hooks/useUnseenReplyCounts";
 import { loadNotificationsEnabled, NOTIFICATION_CLICK_EVENT, announceSessionFinished, probeNotificationPermission, setWindowFocused } from "../features/notifications/model/notifications";
 import { useInputNotifications } from "../features/notifications/hooks/useInputNotifications";
+import { useAgentIslandWorkspace } from "../features/island/hooks/useAgentIslandWorkspace";
 import { dispatchWebhook } from "../features/webhooks/model/webhooks";
 import { attentionTabsById, buildAttentionQueue } from "../features/notifications/model/attentionQueue";
 import type { AttentionTarget } from "../features/notifications/model/attentionQueue";
@@ -13305,6 +13306,37 @@ function Workspace({
     },
     [onOpenApprovalSession, onOpenInbox],
   );
+
+  useAgentIslandWorkspace({
+    sessions: promptableSessions,
+    sessionsRef,
+    tabs,
+    unseenFinishedIds,
+    failedPrChecks,
+    activeTabId,
+    activeSessionId,
+    composerFocused,
+    recents,
+    onApproval,
+    onDenyFeedback: (sessionId, feedback) => {
+      submitSessionRef.current(sessionId, feedback, [], { followsUp: true });
+    },
+    onQuestionReply,
+    onFocusSession: (sessionId) => {
+      setFilePickerOpen(false);
+      setSettingsOpen(false);
+      setSearchViewOpen(false);
+      setInboxViewOpen(false);
+      setNotesViewOpen(false);
+      setAutomationsViewOpen(false);
+      onOpenApprovalSession(sessionId);
+    },
+    onFocusCiPr: () => {
+      setFilePickerOpen(false);
+      setSettingsOpen(false);
+      onOpenInbox();
+    },
+  });
 
   const onOpenLinkedWorkItem = useCallback(
     (item: LinkedWorkItem, sessionId: string) => {
