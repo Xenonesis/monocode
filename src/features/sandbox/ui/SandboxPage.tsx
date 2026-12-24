@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_SANDBOX_CONFIG,
   RECOMMENDED_SANDBOX_IMAGES,
@@ -70,13 +70,26 @@ export function SandboxPage() {
     void refreshStatus();
   }, [refreshStatus]);
 
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    };
+  }, []);
+
   const updateConfig = useCallback((patch: Partial<SandboxConfig>) => {
     setConfig((prev) => {
-      const next = saveSandboxConfig({ ...prev, ...patch });
+      const next = { ...prev, ...patch };
+      saveSandboxConfig(next);
       return next;
     });
     setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 1800);
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = setTimeout(() => {
+      savedTimerRef.current = null;
+      setSavedNotice(false);
+    }, 1800);
   }, []);
 
   const handleExtraEnvBlur = () => {
@@ -111,6 +124,11 @@ export function SandboxPage() {
     try {
       await killSandboxContainer(containerId);
       await refreshStatus();
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        message: err instanceof Error ? err.message : String(err),
+      });
     } finally {
       setKillingId(null);
     }

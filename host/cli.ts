@@ -54,7 +54,11 @@ const statePath = join(directory, "running.json");
 type Running = { pid: number; port: number; secret: string };
 const readRunning = (): Running | undefined => {
   if (!existsSync(statePath)) return;
-  return JSON.parse(readFileSync(statePath, "utf8")) as Running;
+  try {
+    return JSON.parse(readFileSync(statePath, "utf8")) as Running;
+  } catch {
+    return undefined;
+  }
 };
 const lifecycle = async (state: Running, action: "status" | "stop") => {
   const response = await fetch(`http://127.0.0.1:${state.port}/lifecycle`, {

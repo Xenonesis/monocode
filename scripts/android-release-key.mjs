@@ -39,7 +39,13 @@ function keytool(env = process.env) {
 /** True when `path` would land somewhere inside the repository working tree. */
 export function insideRepo(path, root = ROOT) {
   const rel = relative(root, path);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  return (
+    rel === "" ||
+    (!isAbsolute(rel) &&
+      rel !== ".." &&
+      !rel.startsWith("../") &&
+      !rel.startsWith("..\\"))
+  );
 }
 
 const shellQuote = (value) => `'${value.replace(/'/g, `'\\''`)}'`;

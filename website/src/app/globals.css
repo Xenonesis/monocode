@@ -346,6 +346,9 @@ body {
   .pulsecode-logo--loader .pulsecode-prism-stem,
   .pulsecode-logo--loader .pulsecode-prism-sheen,
   .pulsecode-logo--loader .pulsecode-spark-spin,
+  .pulsecode-logo--mark .pulsecode-prism-stem,
+  .pulsecode-logo--mark .pulsecode-prism-sheen,
+  .pulsecode-logo--mark .pulsecode-spark-core,
   .pulsecode-hairline {
     animation: none;
   }

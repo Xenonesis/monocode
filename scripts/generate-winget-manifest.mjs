@@ -5,7 +5,8 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const WINGET_PACKAGE_IDENTIFIER = "PulseCode.PulseCode";
 export const WINGET_MANIFEST_VERSION = "1.6.0";
@@ -158,7 +159,16 @@ function parseArgs(argv) {
   return args;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+function isMainEntry() {
+  if (!process.argv[1]) return false;
+  const self = resolve(fileURLToPath(import.meta.url));
+  const invoked = resolve(process.argv[1]);
+  return process.platform === "win32"
+    ? self.toLowerCase() === invoked.toLowerCase()
+    : self === invoked;
+}
+
+if (isMainEntry()) {
   try {
     const args = parseArgs(process.argv.slice(2));
     const version =

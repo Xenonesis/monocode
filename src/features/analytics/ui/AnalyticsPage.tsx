@@ -155,7 +155,8 @@ export function AnalyticsPage({ cwd, recents = [] }: Props) {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    // Delay revoke so WebView2 / browsers finish reading the blob asynchronously.
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
 
   const maxDailyCost = useMemo(() => {

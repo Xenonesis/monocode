@@ -35,24 +35,32 @@ function sanitizedReleaseNotes(v) {
 const notes = sanitizedReleaseNotes(version);
 
 const p = artifactPaths(version);
+const wingetPreview = {
+  version,
+  sha256: existsSync(p.exe) ? sha256File(p.exe) : "",
+};
+if (existsSync(p.exe)) {
+  writeSbom(p.dir, version, ROOT);
+  const wingetPaths = writeWingetManifests(p.dir, wingetPreview);
+  const checksumTargets = [p.exe, p.sig, p.apk, p.latest, p.sbom, ...Object.values(wingetPaths)];
+  if (existsSync(p.portable)) checksumTargets.push(p.portable);
+  if (existsSync(p.cli)) checksumTargets.push(p.cli);
+  writeChecksums(
+    p.dir,
+    checksumTargets.map((file) => basename(file)),
+  );
+}
+
 const errors = verifyRelease(version, { requireClean: false });
 if (errors.length) {
   console.error("publish-release: BLOCKED\n" + errors.map((e) => `  - ${e}`).join("\n"));
   process.exit(1);
 }
 
-writeSbom(p.dir, version, ROOT);
 const wingetPaths = writeWingetManifests(p.dir, {
   version,
   sha256: sha256File(p.exe),
 });
-const checksumTargets = [p.exe, p.sig, p.apk, p.latest, p.sbom, ...Object.values(wingetPaths)];
-if (existsSync(p.portable)) checksumTargets.push(p.portable);
-if (existsSync(p.cli)) checksumTargets.push(p.cli);
-writeChecksums(
-  p.dir,
-  checksumTargets.map((file) => basename(file)),
-);
 
 const files = [p.exe, p.sig, p.apk, p.latest, p.checksums, p.sbom, ...Object.values(wingetPaths)];
 if (existsSync(p.portable)) files.push(p.portable);
@@ -117,13 +125,22 @@ gh(["release", "edit", tag, "--repo", REPO, "--draft=false", "--latest"]);
 const feedRes = await fetch(`https://github.com/${REPO}/releases/latest/download/latest.json`, {
   headers: { Accept: "application/json", "User-Agent": "PulseCode-Release" },
 });
-if (!feedRes.ok) {
+if (feedRes.ok) {
+  const feedJson = JSON.parse((await feedRes.text()).replace(/^\uFEFF/, ""));
+  if (feedJson.version !== version) {
+    console.error(`publish-release: post-publish latest.json version '${feedJson.version}' != '${version}'`);
+    process.exit(1);
+  }
+} else if (feedRes.status === 404) {
+  // Private repos return 404 for unauthenticated release downloads; verify via authenticated gh API.
+  const dl = gh(["release", "download", tag, "--repo", REPO, "--pattern", "latest.json", "--output", "-"]);
+  const feedJson = JSON.parse(dl.stdout.replace(/^\uFEFF/, ""));
+  if (feedJson.version !== version) {
+    console.error(`publish-release: post-publish latest.json version '${feedJson.version}' != '${version}'`);
+    process.exit(1);
+  }
+} else {
   console.error(`publish-release: post-publish feed returned HTTP ${feedRes.status}`);
-  process.exit(1);
-}
-const feedJson = JSON.parse((await feedRes.text()).replace(/^\uFEFF/, ""));
-if (feedJson.version !== version) {
-  console.error(`publish-release: post-publish latest.json version '${feedJson.version}' != '${version}'`);
   process.exit(1);
 }
 console.error(`publish-release: ${tag} published`);

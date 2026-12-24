@@ -2,7 +2,8 @@
 // Generates a CycloneDX 1.5 SBOM from the npm and Cargo lockfiles.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const SBOM_TOOL_VERSION = "1.0.0";
 
@@ -87,7 +88,16 @@ export function writeSbom(dir, version, root = process.cwd()) {
   return path;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+function isMainEntry() {
+  if (!process.argv[1]) return false;
+  const self = resolve(fileURLToPath(import.meta.url));
+  const invoked = resolve(process.argv[1]);
+  return process.platform === "win32"
+    ? self.toLowerCase() === invoked.toLowerCase()
+    : self === invoked;
+}
+
+if (isMainEntry()) {
   const dir = process.argv[2] ?? join(process.cwd(), "target", "release", "bundle", "nsis");
   const version = process.argv[3] ?? readJson(join(process.cwd(), "package.json")).version;
   try {

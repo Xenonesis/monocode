@@ -297,10 +297,10 @@ export async function installService(
     const folder = join(homedir(), ".config/systemd/user");
     await mkdir(folder, { recursive: true });
     const file = join(folder, "monocode-host.service");
-    try {
-      await readFile(file);
-    } catch {
-      await writeFile(file, systemdUnit(options, path), { mode: 0o600 });
+    const desired = systemdUnit(options, path);
+    const existing = await readFile(file, "utf8").catch(() => null);
+    if (existing !== desired) {
+      await writeFile(file, desired, { mode: 0o600 });
     }
     await run("systemctl", ["--user", "daemon-reload"], env);
     await run(

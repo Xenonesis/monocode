@@ -3,7 +3,8 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const CHECKSUM_FILE = "SHA256SUMS";
 
@@ -42,7 +43,16 @@ export function writeChecksums(dir, names) {
   return text;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+function isMainEntry() {
+  if (!process.argv[1]) return false;
+  const self = resolve(fileURLToPath(import.meta.url));
+  const invoked = resolve(process.argv[1]);
+  return process.platform === "win32"
+    ? self.toLowerCase() === invoked.toLowerCase()
+    : self === invoked;
+}
+
+if (isMainEntry()) {
   const dir = process.argv[2] ?? join(process.cwd(), "target", "release", "bundle", "nsis");
   try {
     const text = writeChecksums(dir);

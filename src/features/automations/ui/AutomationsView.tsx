@@ -109,7 +109,7 @@ function AutomationsContent({
   const [loading, setLoading] = useState(() => peekAutomations() === null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<AutomationDraft | null>(null);
-  const [pickerOpen, setPickerOpen] = useState(true);
+  const [pickerOpen, setPickerOpen] = useState(() => rememberedAutomationId === null);
   const [saving, setSaving] = useState(false);
   const [running, setRunning] = useState<string | null>(null);
   const logos = useTabGroupLogos();

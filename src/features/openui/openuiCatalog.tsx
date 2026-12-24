@@ -816,7 +816,7 @@ function LinkView({ node }: { node: OpenUiElementNode }) {
   return (
     <button
       type="button"
-      disabled={!file && !external}
+      disabled={!(file && onOpenFile) && !external}
       onClick={() => {
         if (file && onOpenFile) {
           onOpenFile(file.path, file.navigation);
@@ -870,7 +870,10 @@ function resolveActionPrompt(rawAction: OpenUiValue | undefined, fallbackLabel: 
 
 function ButtonView({ node }: { node: OpenUiElementNode }) {
   const label = pickString(node, "label", 0) ?? pickString(node, "text", 0) ?? "Run";
-  const rawAction = pickProp(node, "action", 1) ?? pickProp(node, "prompt", 1);
+  const rawAction =
+    pickProp(node, "action", 1) ??
+    pickProp(node, "actionPrompt", 1) ??
+    pickProp(node, "prompt", 1);
   const tone = normalizeTone(pickString(node, "tone", 2) ?? pickString(node, "variant", 2), "accent");
   const { onAction } = useOpenUiHost();
   const [feedback, setFeedback] = useState<string | null>(null);

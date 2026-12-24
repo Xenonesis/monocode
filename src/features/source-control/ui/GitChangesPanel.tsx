@@ -101,6 +101,7 @@ let changesView: ChangesView = loadChangesView();
 const collapsedDirs = new Set<string>();
 const indexByCwd = new Map<string, GitDiffIndex>();
 const prByCwd = new Map<string, GitPr | null>();
+const prKey = (cwd: string, branch: string) => `${cwd}\0${branch}`;
 
 type AmendTarget = { branch: string | null; head: string | null };
 
@@ -964,17 +965,18 @@ export function usePrStatus(
       setPr(null);
       return;
     }
+    setPr(cachedPr(cwd, branch));
     let cancelled = false;
     const load = () => {
       void gitPrStatus(cwd)
         .then((next) => {
           if (cancelled) return;
-          prByCwd.set(cwd, next);
+          prByCwd.set(prKey(cwd, branch), next);
           setPr(next);
         })
         .catch(() => {
           if (cancelled) return;
-          prByCwd.set(cwd, null);
+          prByCwd.set(prKey(cwd, branch), null);
           setPr(null);
         });
     };
@@ -995,7 +997,7 @@ function cachedPr(
   branch: string | null | undefined,
 ): GitPr | null {
   if (!cwd || cwd === "~" || !branch) return null;
-  return prByCwd.get(cwd) ?? null;
+  return prByCwd.get(prKey(cwd, branch)) ?? null;
 }
 
 function syncStatusLabel(index: GitDiffIndex): string {

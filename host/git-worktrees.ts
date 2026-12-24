@@ -193,6 +193,7 @@ export async function createHostWorktree(
       ["worktree", "add", "--no-track", "-b", branch, "--", path, commit],
       options(cwd),
     );
+  worktreesSingleflight.invalidate(cwd);
   const created = (await hostWorktrees(cwd)).worktrees.find(
     (tree) => tree.path === path,
   );
@@ -233,6 +234,7 @@ export async function renameHostWorktreeBranch(
     ["branch", "-m", expectedBranch, branch],
     options(tree.path),
   );
+  worktreesSingleflight.invalidate(cwd);
   const renamed = (await hostWorktrees(cwd)).worktrees.find(
     (entry) => entry.path === path,
   );

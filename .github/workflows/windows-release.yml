@@ -235,7 +235,7 @@ jobs:
 
   publish-release:
     needs: [build-windows, build-android, build-host]
-    if: needs.build-windows.result == 'success' && needs.build-android.result == 'success'
+    if: needs.build-windows.result == 'success' && needs.build-android.result == 'success' && needs.build-host.result == 'success'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -335,7 +335,7 @@ jobs:
             }
             $manifest["android"] = [ordered]@{
               version = $androidVersion
-              url = $apkAsset.url
+              url = "https://github.com/$repo/releases/download/$tag/$($apkAsset.name)"
             }
           }
 

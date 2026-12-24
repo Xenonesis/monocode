@@ -88,6 +88,8 @@ export function RulesPage({ cwd }: Props) {
       });
       setMemoryEntries(memory);
       setAutoInject(isProjectMemoryAutoInject(cwd));
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : String(error));
     } finally {
       setLoading(false);
     }
@@ -160,16 +162,26 @@ export function RulesPage({ cwd }: Props) {
   const handleAddMemory = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!newFact.trim() || !cwd.trim()) return;
-    const updated = await addProjectMemoryEntry(cwd, newFact, newTopic);
-    setMemoryEntries(updated);
-    setNewFact("");
-    setNewTopic("");
+    try {
+      const updated = await addProjectMemoryEntry(cwd, newFact, newTopic);
+      setMemoryEntries(updated);
+      setNewFact("");
+      setNewTopic("");
+      setFeedback(null);
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : String(error));
+    }
   };
 
   const handleRemoveMemory = async (id: string) => {
     if (!cwd.trim()) return;
-    const updated = await removeProjectMemoryEntry(cwd, id);
-    setMemoryEntries(updated);
+    try {
+      const updated = await removeProjectMemoryEntry(cwd, id);
+      setMemoryEntries(updated);
+      setFeedback(null);
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : String(error));
+    }
   };
 
   if (!cwd.trim()) {

@@ -72,6 +72,11 @@ export async function GET(request: NextRequest) {
         headers.set("Cache-Control", "no-store");
         return new NextResponse(upstream.body, { status: 200, headers });
       }
+      if (upstream.body) await upstream.body.cancel().catch(() => undefined);
+      return NextResponse.json(
+        { error: "Download temporarily unavailable; please try again shortly." },
+        { status: 503, headers: { "Cache-Control": "no-store" } },
+      );
     } catch {
       return NextResponse.json(
         { error: "Download temporarily unavailable; please try again shortly." },

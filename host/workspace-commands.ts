@@ -346,9 +346,15 @@ export class WorkspaceCommands {
     const path = workspacePath(root, rel);
     if (await stat(path).then((info) => info.isDirectory(), () => false))
       throw new Error("Cannot save text to a directory.");
-    // Replace atomically, as the local command does.
-    const temporary = `${path}.monocode-${process.pid}-${Date.now()}`;
-    await writeFile(temporary, content, "utf8");
+    // Replace atomically while preserving existing file mode (e.g. +x scripts).
+    const existingMode = await stat(path)
+      .then((info) => info.mode & 0o777)
+      .catch(() => null);
+    const temporary = `${path}.monocode-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    await writeFile(temporary, content, {
+      encoding: "utf8",
+      ...(existingMode !== null ? { mode: existingMode } : {}),
+    });
     await rename(temporary, path).catch(async (reason) => {
       await rm(temporary, { force: true });
       throw reason;
@@ -402,8 +408,10 @@ export class WorkspaceCommands {
     if (to === from) return input as string;
     if (await lstat(to).then(() => true, () => false))
       throw new Error(alreadyExists(name));
-    if (!relative(from, to).startsWith(".."))
+    const relToFrom = relative(from, to);
+    if (relToFrom === "" || (!isAbsolute(relToFrom) && !relToFrom.startsWith("..") || (relToFrom.startsWith("..") && relToFrom !== ".." && !relToFrom.startsWith("..\\") && !relToFrom.startsWith("../")))) {
       throw new Error("Cannot move a folder into itself.");
+    }
     await mkdir(dirname(to), { recursive: true });
     await rename(from, to);
     return target;
@@ -419,9 +427,13 @@ export class WorkspaceCommands {
     const parent = await this.existing(destParent, true);
     if (!(await stat(parent.path)).isDirectory())
       throw new Error(`${String(destParent)} is not a folder`);
+    const relToParent = relative(source.path, parent.path);
     if (
       (await stat(source.path)).isDirectory() &&
-      !relative(source.path, parent.path).startsWith("..")
+      !isAbsolute(relToParent) &&
+      relToParent !== ".." &&
+      !relToParent.startsWith("../") &&
+      !relToParent.startsWith("..\\")
     )
       throw new Error("Cannot paste a folder into itself.");
     return { source: source.path, parent: parent.path };

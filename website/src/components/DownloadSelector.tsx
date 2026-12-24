@@ -13,6 +13,7 @@ interface PlatformRelease {
   primaryUrl: string;
   secondaryLabel: string;
   secondaryUrl: string;
+  secondaryAvailable?: boolean;
   steps: string;
   notes: string;
 }
@@ -26,6 +27,7 @@ const releasesFor = (labels: DownloadLabels): Record<PlatformKey, PlatformReleas
     primaryUrl: "/api/download?platform=windows",
     secondaryLabel: "Android APK",
     secondaryUrl: "/api/download?platform=android",
+    secondaryAvailable: labels.available.android,
     steps: "1. Run the downloaded installer\n2. Open PulseCode\n3. Settings → Connections → Your phones to pair",
     notes:
       "Windows 10 / 11 x86_64 · NSIS installer with signed updater metadata and in-app auto-updater · Portable ZIP in Docs",
@@ -149,12 +151,21 @@ export function DownloadSelector({ labels }: { labels: DownloadLabels }) {
               </span>
             )}
 
-            <a
-              href={active.secondaryUrl}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-primary)] px-4 py-2.5 text-sm font-medium text-[var(--color-foreground)] transition-colors duration-200 hover:border-[var(--color-muted-foreground)] hover:bg-[var(--color-secondary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)]"
-            >
-              <span>{active.secondaryLabel}</span>
-            </a>
+            {active.secondaryAvailable === false ? (
+              <span
+                aria-disabled="true"
+                className="inline-flex min-h-[44px] cursor-not-allowed items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-primary)]/60 px-4 py-2.5 text-sm font-medium text-[var(--color-muted-foreground)]"
+              >
+                <span>{active.secondaryLabel}</span>
+              </span>
+            ) : (
+              <a
+                href={active.secondaryUrl}
+                className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-primary)] px-4 py-2.5 text-sm font-medium text-[var(--color-foreground)] transition-colors duration-200 hover:border-[var(--color-muted-foreground)] hover:bg-[var(--color-secondary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-ring)]"
+              >
+                <span>{active.secondaryLabel}</span>
+              </a>
+            )}
           </div>
         </div>
 

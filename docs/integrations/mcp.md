@@ -19,8 +19,15 @@ on disk, and the server never opens a network port.
 | Tool | Daemon method | Purpose |
 | --- | --- | --- |
 | `pulsecode_status` | `system.health` | Daemon health and version |
+| `pulsecode_models_list` | `models.list` | Available providers and models |
 | `pulsecode_sessions_list` | `sessions.list` | Sessions with IDs and busy state |
+| `pulsecode_sessions_read` | `conversation.read` | Read a session transcript |
+| `pulsecode_sessions_start` | `session.start` | Start a new harness session |
 | `pulsecode_sessions_send` | `conversation.send` | Send a follow-up to an idle session |
+| `pulsecode_sessions_wait` | `sessions.get` + `conversation.read` | Wait until a session stops or blocks |
+| `pulsecode_sessions_stop` | `session.cancel` | Cancel an active session turn |
+| `pulsecode_sessions_archive` | `session.archive` | Archive a session |
+| `pulsecode_sessions_handoff` | `conversation.read` + `session.start` | Hand off context to another harness |
 | `pulsecode_worktrees_list` | `worktrees.list` | List Git working copies |
 | `pulsecode_worktrees_create` | `worktrees.create` | Create a named worktree |
 | `pulsecode_approvals_list` | `pulses.list` | Pulse tasks, including blocked approvals |

@@ -4,7 +4,7 @@
 // directory so a portable copy and an installed copy share sessions.
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { writeZip } from "./zip.mjs";
 
 export function portableFileName(version) {
@@ -126,7 +126,16 @@ function parseArgs(argv) {
   return args;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+function isMainEntry() {
+  if (!process.argv[1]) return false;
+  const self = resolve(fileURLToPath(import.meta.url));
+  const invoked = resolve(process.argv[1]);
+  return process.platform === "win32"
+    ? self.toLowerCase() === invoked.toLowerCase()
+    : self === invoked;
+}
+
+if (isMainEntry()) {
   try {
     const args = parseArgs(process.argv.slice(2));
     const version =
