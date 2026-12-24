@@ -320,8 +320,15 @@ impl HarnessHost {
             self.stop_sse(session_id);
         }
         let pids: Vec<u32> = children.iter().map(|(_, child)| child.pid).collect();
+        let containers: Vec<String> = children
+            .iter()
+            .filter_map(|(_, child)| child.sandbox_container.clone())
+            .collect();
         drop(children);
         terminate_all(&pids);
+        for container in containers {
+            crate::sandbox::force_remove_container(&container);
+        }
     }
 
     pub(crate) fn kill_all(&self) {
@@ -332,9 +339,16 @@ impl HarnessHost {
         };
         self.stop_all_sse();
         let pids: Vec<u32> = kids.iter().map(|live| live.pid).collect();
+        let containers: Vec<String> = kids
+            .iter()
+            .filter_map(|live| live.sandbox_container.clone())
+            .collect();
         // Drop stdin before signaling so ACP CLIs that watch the pipe can exit.
         drop(kids);
         terminate_all(&pids);
+        for container in containers {
+            crate::sandbox::force_remove_container(&container);
+        }
     }
 
     fn insert_sse(&self, session_id: String, live: Arc<LiveSse>) -> Option<Arc<LiveSse>> {

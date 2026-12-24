@@ -239,6 +239,10 @@ async fn handle_relay_conn(stream: TcpStream, rooms: Arc<Mutex<RelayRooms>>) -> 
                                 }
                                 let guard = rooms.lock().await;
                                 if let Some(peers) = guard.rooms.get(room_id) {
+                                    // Drop envelopes from evicted/stale connections.
+                                    if !peers.iter().any(|p| p.conn_id == conn_id) {
+                                        continue;
+                                    }
                                     for peer in peers {
                                         if peer.conn_id != conn_id {
                                             let _ = peer.tx.send(text.to_string());
@@ -282,15 +286,18 @@ fn remove_peer(
 ) {
     let mut empty = false;
     if let Some(peers) = guard.rooms.get_mut(room_id) {
+        let before = peers.len();
         peers.retain(|p| p.conn_id != conn_id);
-        let notice = serde_json::to_string(&RelayWireMessage::PeerLeft {
-            room_id: room_id.to_string(),
-            role,
-            device_id: device_id.to_string(),
-        })
-        .unwrap_or_default();
-        for peer in peers.iter() {
-            let _ = peer.tx.send(notice.clone());
+        if peers.len() < before {
+            let notice = serde_json::to_string(&RelayWireMessage::PeerLeft {
+                room_id: room_id.to_string(),
+                role,
+                device_id: device_id.to_string(),
+            })
+            .unwrap_or_default();
+            for peer in peers.iter() {
+                let _ = peer.tx.send(notice.clone());
+            }
         }
         empty = peers.is_empty();
     }

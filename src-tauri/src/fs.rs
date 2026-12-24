@@ -5886,10 +5886,12 @@ pub(crate) fn stage_attachment_from_file_sync(
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
+    let nonce = uuid::Uuid::new_v4().simple();
     let path = dir.join(format!(
-        "{}-{}-{}",
+        "{}-{}-{}-{}",
         std::process::id(),
         stamp,
+        nonce,
         safe_attachment_name(name)
     ));
     let mut options = std::fs::OpenOptions::new();
@@ -5925,10 +5927,12 @@ pub(crate) fn write_attachment_bytes_sync(name: &str, bytes: &[u8]) -> Result<St
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
+    let nonce = uuid::Uuid::new_v4().simple();
     let path = dir.join(format!(
-        "{}-{}-{}",
+        "{}-{}-{}-{}",
         std::process::id(),
         stamp,
+        nonce,
         safe_attachment_name(name)
     ));
     // A pasted screenshot can be a picture of whatever was on screen, so keep
@@ -6107,6 +6111,9 @@ fn inside_root(root: &str, relative: &str) -> Result<PathBuf, String> {
         .map_err(|_| "No such file or folder".to_string())?;
     if !path.starts_with(&root) {
         return Err("That is outside the project".into());
+    }
+    if path.components().any(|c| c.as_os_str() == ".git") {
+        return Err("Git metadata is not accessible from mobile".into());
     }
     Ok(path)
 }

@@ -971,10 +971,15 @@ fn run_check_for(cwd: &Path, command: &str) -> Result<RaceCheckResult, String> {
         let mut buf = Vec::new();
         if let Some(ref mut r) = stdout {
             let mut tmp = [0u8; 4096];
-            while buf.len() < MAX_CHECK_OUTPUT_BYTES {
+            loop {
                 match r.read(&mut tmp) {
                     Ok(0) | Err(_) => break,
-                    Ok(n) => buf.extend_from_slice(&tmp[..n]),
+                    Ok(n) => {
+                        if buf.len() < MAX_CHECK_OUTPUT_BYTES {
+                            let take = n.min(MAX_CHECK_OUTPUT_BYTES - buf.len());
+                            buf.extend_from_slice(&tmp[..take]);
+                        }
+                    }
                 }
             }
         }
@@ -984,10 +989,15 @@ fn run_check_for(cwd: &Path, command: &str) -> Result<RaceCheckResult, String> {
         let mut buf = Vec::new();
         if let Some(ref mut r) = stderr {
             let mut tmp = [0u8; 4096];
-            while buf.len() < MAX_CHECK_OUTPUT_BYTES {
+            loop {
                 match r.read(&mut tmp) {
                     Ok(0) | Err(_) => break,
-                    Ok(n) => buf.extend_from_slice(&tmp[..n]),
+                    Ok(n) => {
+                        if buf.len() < MAX_CHECK_OUTPUT_BYTES {
+                            let take = n.min(MAX_CHECK_OUTPUT_BYTES - buf.len());
+                            buf.extend_from_slice(&tmp[..take]);
+                        }
+                    }
                 }
             }
         }
@@ -1009,8 +1019,16 @@ fn run_check_for(cwd: &Path, command: &str) -> Result<RaceCheckResult, String> {
         }
     };
 
-    let mut combined = out_handle.join().unwrap_or_default();
-    let err_bytes = err_handle.join().unwrap_or_default();
+    let mut combined = if timed_out {
+        Vec::new()
+    } else {
+        out_handle.join().unwrap_or_default()
+    };
+    let err_bytes = if timed_out {
+        Vec::new()
+    } else {
+        err_handle.join().unwrap_or_default()
+    };
     if !err_bytes.is_empty() {
         if !combined.is_empty() && !combined.ends_with(b"\n") {
             combined.push(b'\n');

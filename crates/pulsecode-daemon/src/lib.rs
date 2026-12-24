@@ -227,6 +227,36 @@ pub fn default_data_dir() -> PathBuf {
             return PathBuf::from(local_app_data).join("PulseCode");
         }
     }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            let tauri_dir = PathBuf::from(&home)
+                .join("Library")
+                .join("Application Support")
+                .join("com.pulsecode.desktop");
+            if daemon_lock_path(&tauri_dir).is_file() || tauri_dir.join("pulsecode.db").is_file() {
+                return tauri_dir;
+            }
+        }
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let xdg_base = std::env::var("XDG_DATA_HOME")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var("HOME")
+                    .ok()
+                    .map(|h| PathBuf::from(h).join(".local").join("share"))
+            });
+        if let Some(base) = xdg_base {
+            let tauri_dir = base.join("com.pulsecode.desktop");
+            if daemon_lock_path(&tauri_dir).is_file() || tauri_dir.join("pulsecode.db").is_file() {
+                return tauri_dir;
+            }
+        }
+    }
     if let Ok(home) = std::env::var("HOME") {
         return PathBuf::from(home).join(".pulsecode");
     }
@@ -639,6 +669,9 @@ async fn handle_connection(stream: TcpStream, state: Arc<DaemonState>) -> Result
             notif = events_rx.recv() => {
                 match notif {
                     Ok(event) => {
+                        if matches!(scope, AuthScope::Pulse(_)) && event.method.starts_with("pty.") {
+                            continue;
+                        }
                         let payload = serde_json::to_string(&json!({
                             "jsonrpc": "2.0",
                             "method": event.method,

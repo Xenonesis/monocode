@@ -370,15 +370,19 @@ impl UploadManager {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        {
+        let alloc_result = {
             let file = options.open(&temp_path).map_err(|e| {
                 AttachmentError::new("INTERNAL", format!("Cannot create upload file: {e}"))
             })?;
-            file.set_len(total_bytes).map_err(|e| {
-                let _ = fs::remove_file(&temp_path);
-                AttachmentError::new("INTERNAL", format!("Cannot allocate upload file: {e}"))
-            })?;
-            // Handle dropped here before returning.
+            file.set_len(total_bytes)
+            // Handle dropped here before any cleanup removal on Windows.
+        };
+        if let Err(e) = alloc_result {
+            let _ = fs::remove_file(&temp_path);
+            return Err(AttachmentError::new(
+                "INTERNAL",
+                format!("Cannot allocate upload file: {e}"),
+            ));
         }
 
         self.active.insert(

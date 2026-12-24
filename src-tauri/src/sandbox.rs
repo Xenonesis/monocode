@@ -96,8 +96,8 @@ pub fn validate_sandbox_config(config: &SandboxConfig) -> Result<(), String> {
     if image.is_empty() {
         return Err("Sandbox image must not be empty".to_string());
     }
-    if image.chars().any(char::is_whitespace) {
-        return Err("Sandbox image must not contain whitespace".to_string());
+    if image.chars().any(char::is_whitespace) || image.starts_with('-') {
+        return Err("Invalid sandbox image name".to_string());
     }
     match config.network_mode.as_str() {
         "bridge" | "none" | "host" => {}
@@ -264,7 +264,7 @@ pub fn build_docker_command(
         &forwarded_keys,
     )?;
 
-    let mut cmd = pulsecode_core::process::command_for_binary(Path::new("docker"));
+    let mut cmd = docker_command();
     cmd.args(&docker_args)
         .current_dir(workdir)
         .stdin(Stdio::piped())
@@ -279,7 +279,10 @@ pub fn build_docker_command(
 }
 
 fn docker_command() -> Command {
-    pulsecode_core::process::command_for_binary(Path::new("docker"))
+    let mut cmd = pulsecode_core::process::command_for_binary(Path::new("docker"));
+    crate::hide_window_console(&mut cmd);
+    crate::harness::apply_gui_env(&mut cmd);
+    cmd
 }
 
 pub fn check_docker_daemon() -> Result<String, String> {
@@ -397,7 +400,7 @@ pub async fn sandbox_status() -> Result<DockerStatus, String> {
 #[tauri::command]
 pub async fn sandbox_test_image(image: String) -> Result<String, String> {
     let trimmed = image.trim().to_string();
-    if trimmed.is_empty() || trimmed.chars().any(char::is_whitespace) {
+    if trimmed.is_empty() || trimmed.starts_with('-') || trimmed.chars().any(char::is_whitespace) {
         return Err("Invalid Docker image name".to_string());
     }
     tauri::async_runtime::spawn_blocking(move || {
@@ -434,10 +437,16 @@ pub fn force_remove_container(container_name: &str) {
 #[tauri::command]
 pub async fn sandbox_kill_container(container_id: String) -> Result<(), String> {
     let trimmed = container_id.trim().to_string();
-    if trimmed.is_empty() || trimmed.chars().any(char::is_whitespace) {
+    if trimmed.is_empty() || trimmed.starts_with('-') || trimmed.chars().any(char::is_whitespace) {
         return Err("Invalid container ID".to_string());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        let known = list_sandbox_containers();
+        let allowed = trimmed.starts_with("pulsecode-sbx-")
+            || known.iter().any(|c| c.id == trimmed || c.name == trimmed);
+        if !allowed {
+            return Err("Refusing to stop a container not managed by PulseCode".to_string());
+        }
         let output = docker_command()
             .args(["rm", "-f", &trimmed])
             .stdin(Stdio::null())

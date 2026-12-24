@@ -1016,28 +1016,68 @@ pub fn merge_diagnostics(
 }
 
 fn run_command_bounded(mut cmd: Command, timeout: Duration) -> Option<String> {
+    const MAX_CAPTURE_BYTES: usize = 8 * 1024 * 1024;
     crate::hide_window_console(&mut cmd);
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = cmd.spawn().ok()?;
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let drain_stream = |stream: Option<std::process::ChildStdout>| {
+        std::thread::spawn(move || -> Vec<u8> {
+            let mut captured = Vec::new();
+            if let Some(mut reader) = stream {
+                let mut buf = [0u8; 8192];
+                loop {
+                    match reader.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => {
+                            if captured.len() < MAX_CAPTURE_BYTES {
+                                let take = n.min(MAX_CAPTURE_BYTES - captured.len());
+                                captured.extend_from_slice(&buf[..take]);
+                            }
+                        }
+                    }
+                }
+            }
+            captured
+        })
+    };
+    let drain_err = |stream: Option<std::process::ChildStderr>| {
+        std::thread::spawn(move || -> Vec<u8> {
+            let mut captured = Vec::new();
+            if let Some(mut reader) = stream {
+                let mut buf = [0u8; 8192];
+                loop {
+                    match reader.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => {
+                            if captured.len() < MAX_CAPTURE_BYTES {
+                                let take = n.min(MAX_CAPTURE_BYTES - captured.len());
+                                captured.extend_from_slice(&buf[..take]);
+                            }
+                        }
+                    }
+                }
+            }
+            captured
+        })
+    };
+    let out_handle = drain_stream(stdout);
+    let err_handle = drain_err(stderr);
     let start = Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(_)) => {
-                let mut combined = String::new();
-                if let Some(mut out) = child.stdout.take() {
-                    let _ = out.read_to_string(&mut combined);
-                }
-                if let Some(mut err) = child.stderr.take() {
-                    let mut err_str = String::new();
-                    let _ = err.read_to_string(&mut err_str);
-                    if !err_str.is_empty() {
-                        if !combined.is_empty() {
-                            combined.push('\n');
-                        }
-                        combined.push_str(&err_str);
+                let mut combined =
+                    String::from_utf8_lossy(&out_handle.join().unwrap_or_default()).into_owned();
+                let err_bytes = err_handle.join().unwrap_or_default();
+                if !err_bytes.is_empty() {
+                    if !combined.is_empty() {
+                        combined.push('\n');
                     }
+                    combined.push_str(&String::from_utf8_lossy(&err_bytes));
                 }
                 return Some(combined);
             }

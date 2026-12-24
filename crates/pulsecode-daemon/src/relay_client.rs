@@ -373,6 +373,9 @@ impl DaemonRelayHost {
                         notif = events_rx.recv() => {
                             match notif {
                                 Ok(event) => {
+                                    if event.method.starts_with("pty.") {
+                                        continue;
+                                    }
                                     let Ok(notif_bytes) = serde_json::to_vec(&json!({
                                         "jsonrpc": "2.0",
                                         "method": event.method,

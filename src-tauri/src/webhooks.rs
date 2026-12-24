@@ -449,23 +449,29 @@ pub fn webhooks_log(state: State<'_, WebhookState>) -> Vec<Delivery> {
 }
 
 #[tauri::command]
-pub fn webhooks_test(state: State<'_, WebhookState>) -> Result<Delivery, String> {
-    let config = state.lock().config.clone();
+pub async fn webhooks_test(state: State<'_, WebhookState>) -> Result<Delivery, String> {
+    let (config, audit_path) = {
+        let guard = state.lock();
+        (guard.config.clone(), guard.audit_path.clone())
+    };
     if config.url.trim().is_empty() {
         return Err("Enter a webhook URL first".into());
     }
     if config.secret.is_empty() {
         return Err("Generate a webhook secret first".into());
     }
-    let delivery = deliver(
-        &config,
-        &WebhookEvent::new(
-            "webhook.test",
-            json!({ "message": "PulseCode webhook test" }),
-        ),
-    )
+    let delivery = tauri::async_runtime::spawn_blocking(move || {
+        deliver(
+            &config,
+            &WebhookEvent::new(
+                "webhook.test",
+                json!({ "message": "PulseCode webhook test" }),
+            ),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
     .ok_or_else(|| "Webhook is not configured".to_string())?;
-    let audit_path = state.lock().audit_path.clone();
     audit_delivery(audit_path.as_ref(), &delivery);
     state.record(delivery.clone());
     Ok(delivery)
