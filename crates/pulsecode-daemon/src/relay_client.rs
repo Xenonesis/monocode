@@ -447,11 +447,24 @@ impl DaemonRelayHost {
                 },
             );
 
+        let expires = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+            + 86_400;
+        let host_name = std::env::var("COMPUTERNAME")
+            .or_else(|_| std::env::var("HOSTNAME"))
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "PulseCode Desktop".to_string());
         let pairing_uri = format!(
-            "pulsecode://relay?url={}&room={}&secret={}",
+            "pulsecode://relay?url={}&room={}&secret={}&expires={}&name={}",
             url_encode_component(&relay_url),
             url_encode_component(&room_id),
             url_encode_component(&secret_b64),
+            expires,
+            url_encode_component(&host_name),
         );
 
         Ok(RelayConnectResult {

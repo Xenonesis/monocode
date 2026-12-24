@@ -34,6 +34,7 @@
     },
     "resources": {
       "../target/release/pulsecode-cli.exe": "bin/pulsecode-cli.exe",
+      "../target/release/pulsecode-daemon.exe": "pulsecode-daemon.exe",
       "../packaging/windows/nsis-cli-path.ps1": "bin/nsis-cli-path.ps1"
     }
   }

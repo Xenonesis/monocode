@@ -3,12 +3,14 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch, Mutex};
+use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::relay_e2ee::EncryptedEnvelope;
@@ -65,6 +67,7 @@ struct RoomPeer {
     conn_id: u64,
     device_id: String,
     tx: mpsc::UnboundedSender<String>,
+    close_tx: watch::Sender<bool>,
 }
 
 #[derive(Default)]
@@ -131,6 +134,8 @@ pub async fn start_relay_server(bind_addr: &str) -> Result<RunningRelay, String>
 const MAX_RELAY_FRAME_BYTES: usize = 2 * 1024 * 1024;
 const MAX_RELAY_ROOMS: usize = 256;
 const MAX_PEERS_PER_ROOM: usize = 32;
+const RELAY_IDLE_TIMEOUT: Duration = Duration::from_secs(180);
+const MAX_MESSAGES_PER_SEC: u32 = 120;
 
 async fn handle_relay_conn(stream: TcpStream, rooms: Arc<Mutex<RelayRooms>>) -> Result<(), String> {
     let ws = tokio_tungstenite::accept_async(stream)
@@ -138,6 +143,7 @@ async fn handle_relay_conn(stream: TcpStream, rooms: Arc<Mutex<RelayRooms>>) -> 
         .map_err(|e| e.to_string())?;
     let (mut sink, mut source) = ws.split();
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+    let (close_tx, mut close_rx) = watch::channel(false);
 
     let conn_id = {
         let mut guard = rooms.lock().await;
@@ -146,21 +152,46 @@ async fn handle_relay_conn(stream: TcpStream, rooms: Arc<Mutex<RelayRooms>>) -> 
     };
 
     let mut joined: Option<(String, RelayRole, String)> = None;
+    let idle = tokio::time::sleep(RELAY_IDLE_TIMEOUT);
+    tokio::pin!(idle);
+    let mut rate_window_start = Instant::now();
+    let mut rate_count: u32 = 0;
 
     loop {
         tokio::select! {
             biased;
+            _ = close_rx.changed() => {
+                if *close_rx.borrow() {
+                    let _ = sink.send(Message::Close(None)).await;
+                    break;
+                }
+            }
             outgoing = rx.recv() => {
                 let Some(text) = outgoing else { break };
                 sink.send(Message::Text(text.into()))
                     .await
                     .map_err(|e| e.to_string())?;
             }
+            _ = &mut idle => {
+                let _ = sink.send(Message::Close(None)).await;
+                break;
+            }
             incoming = source.next() => {
                 let Some(msg) = incoming else { break };
                 let msg = msg.map_err(|e| e.to_string())?;
+                idle.as_mut().reset(Instant::now() + RELAY_IDLE_TIMEOUT);
                 match msg {
                     Message::Text(text) => {
+                        let now = Instant::now();
+                        if now.duration_since(rate_window_start) >= Duration::from_secs(1) {
+                            rate_window_start = now;
+                            rate_count = 0;
+                        }
+                        rate_count = rate_count.saturating_add(1);
+                        if rate_count > MAX_MESSAGES_PER_SEC {
+                            let _ = tx.send(json!({ "type": "error", "message": "Relay rate limit exceeded" }).to_string());
+                            continue;
+                        }
                         if text.len() > MAX_RELAY_FRAME_BYTES {
                             let _ = tx.send(json!({ "type": "error", "message": "Relay frame exceeds size limit" }).to_string());
                             continue;
@@ -189,9 +220,17 @@ async fn handle_relay_conn(stream: TcpStream, rooms: Arc<Mutex<RelayRooms>>) -> 
                                 let peers = guard.rooms.entry(room_id.clone()).or_default();
                                 // Evict any stale socket sharing the same device_id so reconnects
                                 // cleanly reset host replay guards without clobbering the new peer.
-                                let had_duplicate = peers.iter().any(|p| p.device_id == device_id);
-                                if had_duplicate {
-                                    peers.retain(|p| p.device_id != device_id);
+                                let mut evicted = false;
+                                peers.retain(|p| {
+                                    if p.device_id == device_id {
+                                        let _ = p.close_tx.send(true);
+                                        evicted = true;
+                                        false
+                                    } else {
+                                        true
+                                    }
+                                });
+                                if evicted {
                                     let left_notice = serde_json::to_string(&RelayWireMessage::PeerLeft {
                                         room_id: room_id.clone(),
                                         role,
@@ -215,6 +254,7 @@ async fn handle_relay_conn(stream: TcpStream, rooms: Arc<Mutex<RelayRooms>>) -> 
                                     conn_id,
                                     device_id: device_id.clone(),
                                     tx: tx.clone(),
+                                    close_tx: close_tx.clone(),
                                 });
                                 joined = Some((room_id.clone(), role, device_id));
                                 let ack = serde_json::to_string(&RelayWireMessage::Registered {

@@ -86,6 +86,45 @@ const PAIRING = "monocode.mobile.pairing";
 const IDENTITY = "monocode.mobile.identity";
 const key = (fingerprint: string, kind: string) =>
   `monocode.mobile.${fingerprint}.${kind}`;
+const relaySecretKey = (fingerprint: string) =>
+  `monocode.mobile.relaySecret.${fingerprint}`;
+
+async function savePairingDesktop(desktop: Desktop): Promise<void> {
+  if (desktop.relay?.secret) {
+    await SecureStorage.setItemAsync(
+      relaySecretKey(desktop.fingerprint),
+      desktop.relay.secret,
+    );
+    const persisted: Desktop = {
+      ...desktop,
+      relay: { ...desktop.relay, secret: "" },
+    };
+    await Storage.setItem(PAIRING, JSON.stringify(persisted));
+    return;
+  }
+  await Storage.setItem(PAIRING, JSON.stringify(desktop));
+}
+
+async function restorePairingDesktop(raw: string): Promise<Desktop> {
+  const desktop = JSON.parse(raw) as Desktop;
+  if (!desktop.relay) return desktop;
+  const secretKey = relaySecretKey(desktop.fingerprint);
+  const storedSecret = await SecureStorage.getItemAsync(secretKey);
+  if (storedSecret) {
+    desktop.relay = { ...desktop.relay, secret: storedSecret };
+    return desktop;
+  }
+  // Transparently migrate legacy plaintext relay secret from SQLite to SecureStorage.
+  if (desktop.relay.secret) {
+    await SecureStorage.setItemAsync(secretKey, desktop.relay.secret);
+    const sanitized: Desktop = {
+      ...desktop,
+      relay: { ...desktop.relay, secret: "" },
+    };
+    await Storage.setItem(PAIRING, JSON.stringify(sanitized));
+  }
+  return desktop;
+}
 type Connection = {
   restoring: boolean;
   pairing: Pairing | null;
@@ -134,7 +173,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         ]);
         if (disposed || !desktop || !identity) return;
         const value: Pairing = {
-          desktop: JSON.parse(desktop),
+          desktop: await restorePairingDesktop(desktop),
           identity: JSON.parse(identity),
         };
         const [chosen, saved] = await Promise.all([
@@ -177,7 +216,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       const catalog: Catalog = { ...rest, monos: catalogAgents(next) };
       if (next.addresses?.length) {
         value.desktop.addresses = next.addresses;
-        await Storage.setItem(PAIRING, JSON.stringify(value.desktop));
+        await savePairingDesktop(value.desktop);
       }
       // The poll repeats every few seconds; only a changed workspace is saved
       // and re-rendered.
@@ -337,8 +376,11 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       if (previous && previous.desktop.fingerprint !== desktop.fingerprint) {
         closeAllRelaySessions();
         void request(previous, "device.leave").catch(() => {});
+        await SecureStorage.deleteItemAsync(
+          relaySecretKey(previous.desktop.fingerprint),
+        ).catch(() => {});
       }
-      await Storage.setItem(PAIRING, JSON.stringify(desktop));
+      await savePairingDesktop(desktop);
       const chosen = await Storage.getItem(
         key(desktop.fingerprint, "selection"),
       );
@@ -385,6 +427,9 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     if (value) {
       void request(value, "device.leave").catch(() => {});
       await Storage.removeItem(key(value.desktop.fingerprint, "catalog"));
+      await SecureStorage.deleteItemAsync(
+        relaySecretKey(value.desktop.fingerprint),
+      ).catch(() => {});
     }
     // Keep this installation's identity, so a new invitation can recover cleanly.
   }, []);

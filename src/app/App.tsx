@@ -6,6 +6,7 @@ import { appAccessContext } from "../features/agent-app/model/appAccessContext";
 import { useMobileWorkspace } from "../features/mobile/hooks/useMobileWorkspace";
 import { handleMobilePulseAgentCreate, handleMobilePulseAgentDocument, handleMobilePulseAgentFile, handleMobilePulseAgentProfile, handleMobilePulseAgentSaveFile, handleMobilePulseAgentUpdate } from "../features/mobile/model/mobileMono";
 import { hasMobileAttachments, mobileAttachments } from "../features/mobile/model/mobileAttachments";
+import { mobileAccountChoice } from "../features/mobile/model/mobileProviderAccounts";
 import { applyMobileChoice, mobileWorkspaceChoice, mobileChoice, mobileNewSession, mobileProjectId, mobileQuestionReply } from "../features/mobile/model/mobileWorkspace";
 import { readPulseAgentConversation } from "../features/pulses/model/monoConversation";
 import { resumePulseAgentUsageLimit, switchPulseAgentUsageLimitAccount } from "../features/pulses/model/monoUsageLimit";
@@ -9517,13 +9518,43 @@ function Workspace({
         // The phone's model sheet, through the same paths as the composer's
         // pickers, so a provider switch hands off on the next send as here.
         const choice = mobileChoice(params);
+        const nextHarness = choice.harness ?? session.harness;
+        const nextAccountId =
+          params.providerAccountId !== undefined
+            ? mobileAccountChoice(nextHarness, session.cwd, params)
+            : undefined;
         if (choice.harness && choice.model && (choice.harness !== session.harness || choice.model !== session.model))
           onModelChange(session.id, choice.harness, choice.model);
         if (choice.modelSettings) {
-          const resolved = resolveModel(choice.harness ?? session.harness, choice.model ?? session.model);
+          const resolved = resolveModel(nextHarness, choice.model ?? session.model);
           onModelSettingsChange(session.id, mergeModelSettings(resolved, choice.modelSettings));
         }
         if (choice.runtimeMode) onRuntimeModeChange(session.id, choice.runtimeMode);
+        if (nextAccountId) {
+          const live = sessionsRef.current.find((current) => current.id === session.id);
+          const currentAccountId = live?.providerAccountId ?? session.providerAccountId;
+          if (nextAccountId !== currentAccountId) {
+            if (live?.busy)
+              throw new Error("Wait for the current turn to finish before switching accounts");
+            if (live?.usageLimit) {
+              await usageLimitAccountChangeRef.current?.(session.id, nextAccountId);
+            } else {
+              updateSessionState(sessionsRef, setSessions, (sessions) =>
+                sessions.map((entry) =>
+                  entry.id === session.id
+                    ? {
+                        ...entry,
+                        providerAccountId: nextAccountId,
+                        ...(entry.blocks.length > 0 && nextHarness === entry.harness
+                          ? { providerSessionId: undefined }
+                          : {}),
+                      }
+                    : entry,
+                ),
+              );
+            }
+          }
+        }
         return { sessionId: session.id };
       }
       if (method === "session.answerQuestion" || method === "session.keepQuestionOpen") {

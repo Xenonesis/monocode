@@ -43,15 +43,17 @@ const set = (scope: string, next: Partial<Picked>) => {
   listeners.forEach((listener) => listener());
 };
 
-type ConfigureFn = (
-  sessionId: string,
-  patch: Partial<ModelPick> & { runtimeMode?: RuntimeMode },
-) => Promise<void>;
+type ConfigurePatch = Partial<ModelPick> & {
+  runtimeMode?: RuntimeMode;
+  providerAccountId?: string;
+};
+
+type ConfigureFn = (sessionId: string, patch: ConfigurePatch) => Promise<void>;
 
 type SessionSyncState = {
   scope: string;
   timer: ReturnType<typeof setTimeout> | null;
-  pendingPatch: (Partial<ModelPick> & { runtimeMode?: RuntimeMode }) | null;
+  pendingPatch: ConfigurePatch | null;
   configure: ConfigureFn | null;
   inFlight: Promise<boolean>;
   generation: number;
@@ -165,10 +167,7 @@ export function useSessionChoice(
       : (defaultAccess ?? project?.defaultRuntimeMode)) ??
     DEFAULT_ACCESS;
 
-  const scheduleConfigure = (
-    patch: Partial<ModelPick> & { runtimeMode?: RuntimeMode },
-    debounceMs: number,
-  ) => {
+  const scheduleConfigure = (patch: ConfigurePatch, debounceMs: number) => {
     if (!sessionId) return;
     const state = getSyncState(sessionId, scope);
     state.generation += 1;
@@ -200,7 +199,7 @@ export function useSessionChoice(
   const pickAccount = (pick: ModelPick, name: string, accountId: string) => {
     // Account-owned provider threads stay with their original chat. For project
     // sessions prepare a new draft with the same model and permissions; for
-    // Pulses (no project) update the active scope directly.
+    // Pulses (no project) update the active scope and configure on desktop.
     const target = sessionId && project ? choiceScope(desktop, project.id) : scope;
     set(target, {
       model: {
@@ -217,6 +216,9 @@ export function useSessionChoice(
         [pick.harness]: accountId,
       },
     });
+    if (sessionId && !project) {
+      scheduleConfigure({ ...pick, providerAccountId: accountId }, 0);
+    }
   };
 
   return {

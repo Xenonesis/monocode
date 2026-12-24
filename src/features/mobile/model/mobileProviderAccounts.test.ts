@@ -11,6 +11,7 @@ import {
   mobileProviderAccounts,
   mobileSessionAccountId,
 } from "./mobileProviderAccounts";
+import { mobileChoice } from "./mobileWorkspace";
 
 beforeEach(() => {
   localStorage.clear();
@@ -112,5 +113,13 @@ describe("mobile provider accounts", () => {
     expect(
       mobileSessionAccountId({ ...session, harness: "pi" }),
     ).toBeUndefined();
+  });
+
+  it("keeps well-formed providerAccountId values in mobileChoice", () => {
+    expect(mobileChoice({ providerAccountId: "account-work" })).toEqual({
+      providerAccountId: "account-work",
+    });
+    expect(mobileChoice({ providerAccountId: "" })).toEqual({});
+    expect(mobileChoice({ providerAccountId: "x".repeat(129) })).toEqual({});
   });
 });

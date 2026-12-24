@@ -40,10 +40,10 @@ jobs:
           npx --prefix mobile expo export --platform web --output-dir ../src-tauri/companion-dist
           node -e "require('fs').writeFileSync('src-tauri/tauri.companion.conf.json', JSON.stringify({ bundle: { resources: { 'companion-dist/': 'companion-dist/' } } }))"
 
-      - name: Build public CLI
+      - name: Build public CLI & daemon
         env:
           RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-msvc
-        run: cargo build -p pulsecode-cli --release
+        run: cargo build -p pulsecode-cli -p pulsecode-daemon --release
 
       - name: Build & sign Windows NSIS installer
         env:

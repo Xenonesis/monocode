@@ -452,6 +452,7 @@ export function mobileChoice(params: Record<string, unknown>): {
   model?: string;
   modelSettings?: Record<string, string>;
   runtimeMode?: RuntimeMode;
+  providerAccountId?: string;
 } {
   const validHarnesses: readonly HarnessId[] = [...HARNESSES, "custom"];
   const harness = validHarnesses.find((id) => id === params.harness);
@@ -470,10 +471,17 @@ export function mobileChoice(params: Record<string, unknown>): {
         )
       : undefined;
   const runtimeMode = RUNTIME_MODES.find((mode) => mode === params.runtimeMode);
+  const providerAccountId =
+    typeof params.providerAccountId === "string" &&
+    params.providerAccountId.length > 0 &&
+    params.providerAccountId.length <= 128
+      ? params.providerAccountId
+      : undefined;
   return {
     ...(harness && model ? { harness, model } : {}),
     ...(modelSettings ? { modelSettings } : {}),
     ...(runtimeMode ? { runtimeMode } : {}),
+    ...(providerAccountId ? { providerAccountId } : {}),
   };
 }
 
