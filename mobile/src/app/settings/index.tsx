@@ -159,7 +159,9 @@ export default function SettingsScreen() {
             {connection.connected
               ? connection.transport === "relay"
                 ? `Connected via E2EE Relay (${connection.relayPeers} peer${connection.relayPeers === 1 ? "" : "s"})`
-                : "Connected to desktop (LAN QUIC)"
+                : connection.transport === "webrtc"
+                  ? "Connected via direct P2P (WebRTC)"
+                  : "Connected to desktop (LAN QUIC)"
               : connection.transport === "relay"
                 ? `Relay status: ${connection.relayState}. Your saved workspace stays here.`
                 : "Desktop unavailable. Your saved workspace stays here."}

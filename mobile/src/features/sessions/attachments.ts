@@ -7,7 +7,7 @@ import {
 import { File, Paths } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { launchImageLibraryAsync, type ImagePickerAsset } from "expo-image-picker";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import {
   PRODUCT_MAX_ATTACHMENTS,
   PRODUCT_MAX_FILE_BYTES,
@@ -90,8 +90,11 @@ export async function pickPhotos(room: number): Promise<Attachment[]> {
 
 /** Any files, from Files and its providers. */
 export async function pickFiles(room: number): Promise<Attachment[]> {
+  if (Platform.OS === "web") {
+    return pickFilesWeb(room);
+  }
   const picked = await File.pickFileAsync({ multipleFiles: true });
-  if (picked.canceled) return [];
+  if (!picked || picked.canceled) return [];
   const files = picked.result.slice(0, room);
   const tooLarge = files.find((file) => file.size > MAX_FILE_BYTES);
   if (tooLarge) throw new Error(`${tooLarge.name} is over the 10 MB limit.`);
@@ -103,6 +106,47 @@ export async function pickFiles(room: number): Promise<Attachment[]> {
       size: file.size,
       uri: file.uri,
       data: await file.base64(),
+    })),
+  );
+}
+
+function arrayBufferToBase64Web(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+async function pickFilesWeb(room: number): Promise<Attachment[]> {
+  if (typeof document === "undefined" || room <= 0) return [];
+  const picked = await new Promise<globalThis.File[]>((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = true;
+    input.style.display = "none";
+    const finish = (files: globalThis.File[]) => {
+      input.remove();
+      resolve(files);
+    };
+    input.onchange = () => finish(Array.from(input.files ?? []));
+    input.oncancel = () => finish([]);
+    document.body.appendChild(input);
+    input.click();
+  });
+  const files = picked.slice(0, room);
+  const tooLarge = files.find((file) => file.size > MAX_FILE_BYTES);
+  if (tooLarge) throw new Error(`${tooLarge.name} is over the 10 MB limit.`);
+  return Promise.all(
+    files.map(async (file) => ({
+      id: makeId(),
+      name: file.name,
+      mimeType: mimeFor(file.name, file.type),
+      size: file.size,
+      uri: URL.createObjectURL(file),
+      data: arrayBufferToBase64Web(await file.arrayBuffer()),
     })),
   );
 }
@@ -290,6 +334,18 @@ type PhotoSource = Pick<ImagePickerAsset, "uri" | "width" | "height"> &
 async function fromPhoto(asset: PhotoSource): Promise<Attachment> {
   const mimeType = asset.mimeType ?? mimeFor(asset.fileName ?? "", null);
   if (heldAsIs(mimeType, asset.fileSize ?? Infinity, asset.width, asset.height)) {
+    if (Platform.OS === "web") {
+      const response = await fetch(asset.uri);
+      const buffer = await response.arrayBuffer();
+      return {
+        id: makeId(),
+        name: asset.fileName ?? `photo.${mimeType.split("/")[1]}`,
+        mimeType,
+        size: buffer.byteLength,
+        uri: asset.uri,
+        data: arrayBufferToBase64Web(buffer),
+      };
+    }
     const file = new File(asset.uri);
     return {
       id: makeId(),

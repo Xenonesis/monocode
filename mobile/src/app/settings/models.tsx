@@ -29,8 +29,12 @@ export default function ModelsScreen() {
   const colors = useColors();
   const styles = useStyles();
   const { projectId, harness } = useLocalSearchParams<{ projectId?: string; harness: Harness }>();
-  const { projects } = useWorkspace();
-  const project = projectForRoute(projects, projectId) ?? projects[0];
+  const { projects, allProjects } = useWorkspace();
+  const project =
+    projectForRoute(projects, projectId) ??
+    projects[0] ??
+    projectForRoute(allProjects, projectId) ??
+    allProjects[0];
   const { catalog, error } = useModelCatalog(project?.id);
   const { defaults, setModel } = useDefaultModels();
   const [query, setQuery] = useState("");
@@ -154,6 +158,10 @@ export default function ModelsScreen() {
           </Text>
         ) : error ? (
           <Text style={styles.error}>{error}</Text>
+        ) : !project ? (
+          <Text style={styles.empty}>
+            Add or select a project on desktop to load models.
+          </Text>
         ) : (
           <ActivityIndicator style={styles.loading} color={colors.muted} />
         )}

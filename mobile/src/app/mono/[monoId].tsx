@@ -76,7 +76,9 @@ function MonoScreen({ monoOnly }: { monoOnly: boolean }) {
   const conversationId = mono ? monoConversationId(mono.id) : null;
   const conversation = useConversation(conversationId);
   // Where the app opens next time.
-  const { command, refresh } = useConnection();
+  const { command, refresh, pairing } = useConnection();
+  const canUseNativeTranscript =
+    hasNativeTranscript && Boolean(pairing?.desktop.addresses.length);
   // The older desktop app has no profile, reset or delete for a Mono.
   const tools = useMonoTools();
   const desktop = useConnection().pairing?.desktop.fingerprint;
@@ -180,7 +182,7 @@ function MonoScreen({ monoOnly }: { monoOnly: boolean }) {
     <AccentOverride value={chatAccent}>
       <MonoChoose value={choose}>
         <MonoMessageActions value={messageActions}>
-          {hasNativeTranscript
+          {canUseNativeTranscript
             ? <NativeTranscript key={mono.id} conversationId={conversationId} agent={agent} />
             : <MonoTranscript key={mono.id} conversationId={conversationId} agent={agent} />}
         </MonoMessageActions>

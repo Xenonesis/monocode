@@ -26,8 +26,49 @@ export interface SpeechRecognitionLike {
   abort(): void;
 }
 
-export function canDictate(): boolean {
-  return getSpeechRecognitionCtor() !== null;
+export function canWebRecordAudio(): boolean {
+  return (
+    typeof navigator !== "undefined" &&
+    typeof navigator.mediaDevices?.getUserMedia === "function" &&
+    typeof MediaRecorder !== "undefined"
+  );
+}
+
+export function isAppleDictationAvailable(): boolean {
+  return false;
+}
+
+export function androidSpeechNative(): null {
+  return null;
+}
+
+export function androidSpeechEmitter(): null {
+  return null;
+}
+
+export async function isAndroidSpeechAvailable(): Promise<boolean> {
+  return false;
+}
+
+export function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return typeof btoa === "function" ? btoa(binary) : "";
+}
+
+export type DictationCapabilityOptions = {
+  whisperConfigured?: boolean;
+};
+
+export function canDictate(options?: DictationCapabilityOptions): boolean {
+  return (
+    getSpeechRecognitionCtor() !== null ||
+    (Boolean(options?.whisperConfigured) && canWebRecordAudio())
+  );
 }
 
 export function createWebSpeechRecognizer(): SpeechRecognitionLike | null {

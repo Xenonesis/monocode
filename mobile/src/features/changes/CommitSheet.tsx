@@ -160,6 +160,7 @@ export function CommitSheet({
 
   const sync = async () => {
     if (busy || !(canPublish || canSync)) return;
+    if (!(await confirmDefault("push"))) return;
     setBusy("sync");
     try {
       await run({ action: "sync" });

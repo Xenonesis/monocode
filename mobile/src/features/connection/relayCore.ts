@@ -530,7 +530,7 @@ export class RelaySession {
         Array.isArray((snap as { turns?: unknown }).turns)
           ? {
               ...(snap as Record<string, unknown>),
-              order: ((snap as { turns: Array<{ id?: unknown }> }).turns)
+              order: (snap as { turns: { id?: unknown }[] }).turns
                 .map((turn) => (typeof turn?.id === "string" ? turn.id : ""))
                 .filter(Boolean),
             }

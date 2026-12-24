@@ -26,9 +26,13 @@ export default function ProvidersScreen() {
   const colors = useColors();
   const styles = useStyles();
   const { projectId } = useLocalSearchParams<{ projectId?: string }>();
-  const { projects } = useWorkspace();
+  const { projects, allProjects } = useWorkspace();
   // The desktop lists models for a project: the open one, or the first.
-  const project = projectForRoute(projects, projectId) ?? projects[0];
+  const project =
+    projectForRoute(projects, projectId) ??
+    projects[0] ??
+    projectForRoute(allProjects, projectId) ??
+    allProjects[0];
   const { catalog, error } = useModelCatalog(project?.id);
   const { defaults, setProvider } = useDefaultModels();
 
@@ -82,7 +86,13 @@ export default function ProvidersScreen() {
           );
         })}
         {!catalog && !error ? (
-          <ActivityIndicator style={styles.loading} color={colors.muted} />
+          project ? (
+            <ActivityIndicator style={styles.loading} color={colors.muted} />
+          ) : (
+            <Text style={styles.note}>
+              Add or select a project on desktop to load provider models.
+            </Text>
+          )
         ) : null}
       </View>
 

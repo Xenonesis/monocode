@@ -454,10 +454,12 @@ export function SessionNotifications() {
       data?.conversationId &&
       data?.requestId !== undefined
     ) {
+      const numericId = Number(data.requestId);
+      if (!Number.isFinite(numericId)) return;
       pendingAction.current = {
         notificationId,
         conversationId: data.conversationId,
-        requestId: data.requestId,
+        requestId: numericId,
         decision: "deny",
         target: data,
         expiresAt: parseExpiresAt(data.expiresAt) ?? Date.now() + ACTION_TTL_MS,

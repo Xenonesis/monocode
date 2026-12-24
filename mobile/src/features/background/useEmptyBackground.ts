@@ -2,7 +2,9 @@ import { File } from "expo-file-system";
 import { launchImageLibraryAsync } from "expo-image-picker";
 import { Storage } from "@/platform/storage";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
 import type { ImageSourcePropType } from "react-native";
+import { showAlert } from "@/ui/alert";
 
 import { backgrounds, forgetRenders, prepareImage, renderDither } from "./render";
 
@@ -112,18 +114,33 @@ export function useEmptyBackground(projectId: string) {
 
   /** Lets the user pick a photo, then uses it. False if they cancelled. */
   const pickImage = useCallback(async () => {
-    const result = await launchImageLibraryAsync({ mediaTypes: "images", quality: 1 });
-    const picked = result.assets?.[0];
-    if (result.canceled || !picked) return false;
-    setPicking(true);
+    if (Platform.OS === "web") {
+      showAlert(
+        "Not supported on web",
+        "Custom empty-state background images are available in the mobile app.",
+      );
+      return false;
+    }
     try {
-      const name = `${encodeURIComponent(projectId)}-${Date.now()}.jpg`;
-      await prepareImage(picked.uri, new File(backgrounds(), name));
-      removeImageFile(projectId, image);
-      update({ image: name });
-      return true;
-    } finally {
-      setPicking(false);
+      const result = await launchImageLibraryAsync({ mediaTypes: "images", quality: 1 });
+      const picked = result.assets?.[0];
+      if (result.canceled || !picked) return false;
+      setPicking(true);
+      try {
+        const name = `${encodeURIComponent(projectId)}-${Date.now()}.jpg`;
+        await prepareImage(picked.uri, new File(backgrounds(), name));
+        removeImageFile(projectId, image);
+        update({ image: name });
+        return true;
+      } finally {
+        setPicking(false);
+      }
+    } catch (reason) {
+      showAlert(
+        "Couldn't load image",
+        reason instanceof Error ? reason.message : String(reason),
+      );
+      return false;
     }
   }, [projectId, image, update]);
 

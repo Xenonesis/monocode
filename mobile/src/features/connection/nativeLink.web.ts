@@ -5,8 +5,10 @@ import {
   closeRelayWatch,
   getOrCreateRelaySession,
   isRelayWatchHandle,
+  isWebRtcConnected,
   nextRelayUpdates,
   openRelayWatch,
+  requestViaWebRtc,
   setActiveTransport,
 } from "./relayRouter";
 
@@ -61,7 +63,20 @@ export async function request<T>(
   id = makeCommandId(),
 ): Promise<T> {
   const relay = requireRelay(pairing);
-  const session = getOrCreateRelaySession(relay, pairing.desktop.deviceId || "web-companion");
+  const deviceId = pairing.desktop.deviceId || "web-companion";
+  if (
+    !method.startsWith("p2p.") &&
+    isWebRtcConnected(relay, deviceId)
+  ) {
+    try {
+      const result = await requestViaWebRtc<T>(relay, deviceId, method, params, id);
+      setActiveTransport("webrtc");
+      return result;
+    } catch {
+      // Fall back to E2EE relay if the direct DataChannel drops.
+    }
+  }
+  const session = getOrCreateRelaySession(relay, deviceId);
   setActiveTransport("relay");
   return session.request<T>(method, params, id);
 }

@@ -5,6 +5,7 @@ import {
   ReconnectingStatus,
   useOffline,
 } from "@/features/connection/ConnectionNotice";
+import { useConnection } from "@/features/connection/ConnectionProvider";
 import { hasNativeTranscript } from "@/features/connection/nativeLink";
 import { useProjectChanges } from "@/features/connection/useProjectChanges";
 import { useProjectWorktrees } from "@/features/connection/useProjectWorktrees";
@@ -636,11 +637,14 @@ function SessionTranscript({
       }),
     [projectId, worktreePath],
   );
+  const { pairing } = useConnection();
+  const canUseNativeTranscript =
+    hasNativeTranscript && Boolean(pairing?.desktop.addresses.length);
   // Mounted with the screen, ahead of the spinner over it, so its scroll
   // view is the one iOS finds to blur under the native header.
   return (
     <FileOpener value={openFile}>
-      {hasNativeTranscript ? <NativeTranscript key={sessionId} conversationId={sessionId} pushed /> : <Transcript
+      {canUseNativeTranscript ? <NativeTranscript key={sessionId} conversationId={sessionId} pushed /> : <Transcript
         key={sessionId}
         pushed
         busy={busy}
@@ -648,7 +652,7 @@ function SessionTranscript({
         hasOlder={hasOlder}
         loadOlder={loadOlder}
       />}
-      {!hasNativeTranscript && turns.length === 0 && !failed ? (
+      {!canUseNativeTranscript && turns.length === 0 && !failed ? (
         <TranscriptLoading key={`loading:${sessionId}`} />
       ) : null}
     </FileOpener>

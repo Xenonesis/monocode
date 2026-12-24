@@ -140,7 +140,18 @@ export const webCryptoBackend: RelayCryptoBackend = {
     );
     const rawPub = new Uint8Array(await subtle.exportKey("raw", pair.publicKey));
     const handleId = `web-ecdh-${nextHandleId++}`;
+    if (ecdhHandles.size >= 64) {
+      const oldest = ecdhHandles.keys().next().value;
+      if (oldest !== undefined) ecdhHandles.delete(oldest);
+    }
     ecdhHandles.set(handleId, pair);
+    // Reclaim abandoned handles if the ECDH handshake never completes.
+    const expiry = setTimeout(() => {
+      ecdhHandles.delete(handleId);
+    }, 60_000);
+    if (typeof (expiry as { unref?: () => void }).unref === "function") {
+      (expiry as { unref: () => void }).unref();
+    }
     return {
       handleId,
       publicKeyBase64: encodeBase64(rawPub),

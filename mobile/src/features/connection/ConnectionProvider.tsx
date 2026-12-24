@@ -212,6 +212,13 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") {
         void refresh();
+        const relay = pairing.desktop.relay;
+        const supportsP2p = Boolean(
+          catalog.capabilities?.includes("p2p.webrtc.v1"),
+        );
+        if (relay && supportsP2p) {
+          ensureWebRtcPeer(relay, pairing.desktop.deviceId || "mobile-companion");
+        }
       } else if (state === "background" || state === "inactive") {
         suspendWebRtc();
       }
@@ -221,7 +228,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       clearTimeout(timer);
       subscription.remove();
     };
-  }, [pairing, refresh]);
+  }, [pairing, refresh, catalog.capabilities]);
   const pair = useCallback(async (text: string) => {
     if (pairingNow.current) return;
     pairingNow.current = true;
@@ -293,13 +300,26 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
             : `companion-${invitation.relay.room.slice(0, 12)}`;
         } else {
           const storageKey = "monocode.mobile.webClientId";
-          let clientId = await Storage.getItem(storageKey);
+          let clientId: string | null = null;
+          try {
+            if (typeof globalThis.sessionStorage !== "undefined") {
+              clientId = globalThis.sessionStorage.getItem(storageKey);
+            }
+          } catch {
+            // Ignore blocked sessionStorage access.
+          }
           if (!clientId) {
             clientId =
               typeof globalThis.crypto?.randomUUID === "function"
                 ? globalThis.crypto.randomUUID()
                 : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-            await Storage.setItem(storageKey, clientId);
+            try {
+              if (typeof globalThis.sessionStorage !== "undefined") {
+                globalThis.sessionStorage.setItem(storageKey, clientId);
+              }
+            } catch {
+              // Ephemeral tab id remains valid in memory.
+            }
           }
           relayDeviceId = `web-${clientId}`;
         }
@@ -400,6 +420,30 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     let disposed = false;
     const handleUrl = (url: string | null) => {
       if (disposed || !url || !isPairingUrl(url)) return;
+      const current = active.current;
+      if (current) {
+        let nextFingerprint: string | undefined;
+        try {
+          const parsed = parseInvitation(url);
+          nextFingerprint =
+            parsed.fingerprint ||
+            (parsed.relay ? `relay:${parsed.relay.room}` : undefined);
+        } catch {
+          void pair(url);
+          return;
+        }
+        if (nextFingerprint && nextFingerprint !== current.desktop.fingerprint) {
+          showAlert(
+            "Switch desktop?",
+            `You are currently paired with ${current.desktop.name}. Replace this pairing?`,
+            [
+              { text: "Cancel", style: "cancel" },
+              { text: "Replace", style: "destructive", onPress: () => void pair(url) },
+            ],
+          );
+          return;
+        }
+      }
       void pair(url);
     };
     if (!initialDeepLinkHandled.current) {
