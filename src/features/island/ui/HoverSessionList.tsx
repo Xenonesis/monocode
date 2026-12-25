@@ -7,6 +7,7 @@ type Props = {
   attentionCount: number;
   onDispatch: (action: IslandAction) => Promise<void>;
   onOpenBlocking: () => void;
+  onOpenQuickPrompt: () => void;
   onCollapse: () => void;
   onFocusableChange: (focusable: boolean) => void;
 };
@@ -34,6 +35,7 @@ export function HoverSessionList({
   attentionCount,
   onDispatch,
   onOpenBlocking,
+  onOpenQuickPrompt,
   onCollapse,
   onFocusableChange,
 }: Props) {
@@ -64,7 +66,7 @@ export function HoverSessionList({
 
   return (
     <div
-      className="flex w-full max-w-[464px] flex-col gap-2 rounded-b-2xl border-x border-b border-white/14 bg-[#0e0e12]/96 p-3 text-white shadow-[0_18px_48px_rgba(0,0,0,0.62)] backdrop-blur-2xl"
+      className="flex w-full max-w-[464px] flex-col gap-2 rounded-b-2xl border-x border-b border-white/14 bg-[#0e0e12]/96 p-3 text-white shadow-[0_6px_18px_rgba(0,0,0,0.45)] backdrop-blur-2xl"
       onKeyDown={(e) => {
         if (e.key === "/" && document.activeElement !== inputRef.current) {
           e.preventDefault();
@@ -96,6 +98,14 @@ export function HoverSessionList({
           }`}
         >
           Needs you
+        </button>
+        <button
+          type="button"
+          onClick={onOpenQuickPrompt}
+          className="rounded-md bg-white/8 px-2 py-0.5 text-[10px] font-medium text-white/80 hover:bg-white/15 hover:text-white"
+          title="Quick Prompt"
+        >
+          + Prompt
         </button>
         <button
           type="button"

@@ -135,6 +135,13 @@ export type IslandDisplayInfo = {
   isPrimary: boolean;
 };
 
+export type IslandDropFile = {
+  path: string;
+  name: string;
+  size: number;
+  isDir: boolean;
+};
+
 export type IslandAction =
   | {
       kind: "respondApproval";
@@ -169,6 +176,23 @@ export type IslandAction =
       kind: "dismissAttention";
       windowLabel?: string;
       id: string;
+    }
+  | {
+      kind: "attachFiles";
+      windowLabel?: string;
+      sessionId: string;
+      paths: string[];
+    }
+  | {
+      kind: "quickLaunch";
+      windowLabel?: string;
+      prompt: string;
+      cwd: string;
+      harness: string;
+      model?: string;
+      draft: boolean;
+      attachmentPaths: string[];
+      reveal: boolean;
     };
 
 export type IslandActionEnvelope = {

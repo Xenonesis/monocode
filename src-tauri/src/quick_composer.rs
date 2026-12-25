@@ -13,7 +13,6 @@ pub mod git_popup;
 pub mod screenshots;
 
 use std::collections::HashMap;
-use std::str::FromStr;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Mutex, OnceLock,
@@ -32,9 +31,7 @@ use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, State, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
 };
-use tauri_plugin_global_shortcut::{
-    GlobalShortcutExt, Modifiers, Shortcut, ShortcutEvent, ShortcutState,
-};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
 use crate::window::{workspace_windows, QUICK_COMPOSER_LABEL};
 
@@ -55,14 +52,21 @@ const SHOWN: &str = "quick_composer_shown";
 const DEFAULT_SHORTCUT: &str = "Command+Shift+Space";
 
 fn parse_shortcut(value: &str) -> Result<Shortcut, String> {
-    let shortcut = Shortcut::from_str(value).map_err(|err| err.to_string())?;
-    if !shortcut
-        .mods
-        .intersects(Modifiers::SUPER | Modifiers::CONTROL)
-    {
-        return Err("Use Command or Control with another key.".into());
-    }
-    Ok(shortcut)
+    crate::global_shortcut::parse_shortcut(value)
+}
+
+pub fn active_shortcut(app: &AppHandle) -> Option<Shortcut> {
+    let state = app.try_state::<QuickComposerState>()?;
+    let guard = state.shortcut.lock().ok()?;
+    *guard
+}
+
+pub fn matches_shortcut(app: &AppHandle, shortcut: &Shortcut) -> bool {
+    active_shortcut(app).as_ref() == Some(shortcut)
+}
+
+pub fn on_shortcut_pressed(app: &AppHandle) {
+    toggle(app);
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -120,20 +124,6 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     app.manage(git_popup::PopupState::default());
     app.manage(screenshots::Captures::default());
     std::thread::spawn(screenshots::cleanup_abandoned);
-    app.plugin(
-        tauri_plugin_global_shortcut::Builder::new()
-            .with_handler(|app, _shortcut, event: ShortcutEvent| {
-                if event.state == ShortcutState::Pressed {
-                    // The handler runs inside a Carbon event callback, where
-                    // `run_on_main_thread` would run inline and any panic
-                    // aborts on the C frame. Hop off the thread so the work is
-                    // queued onto the event loop like any other task.
-                    let app = app.clone();
-                    std::thread::spawn(move || toggle(&app));
-                }
-            })
-            .build(),
-    )?;
     Ok(())
 }
 
@@ -201,6 +191,11 @@ pub fn quick_composer_set_enabled(
     if enabled {
         if *current == Some(next) {
             return Ok(());
+        }
+        if crate::agent_island::active_shortcut(&app).as_ref() == Some(&next) {
+            return Err(format!(
+                "{next} is already assigned to Agent Island Quick Prompt. Change one shortcut in Settings."
+            ));
         }
         // Claim the replacement first. If the OS rejects it, keep the old
         // shortcut active so a failed edit cannot strand the composer.

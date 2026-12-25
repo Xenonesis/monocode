@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { stageShelfFiles } from "../model/dropShelf";
 import {
   getIslandEnergyMode,
   islandHoverPollMs,
@@ -16,10 +18,16 @@ import {
   loadIslandPreferences,
   type IslandPreferences,
 } from "../model/preferences";
-import type { IslandAction, IslandSnapshot } from "../model/types";
+import type {
+  IslandAction,
+  IslandDropFile,
+  IslandSnapshot,
+} from "../model/types";
 import { BlockingOverlay } from "./BlockingOverlay";
 import { CollapsedPill } from "./CollapsedPill";
+import { FileDropShelf } from "./FileDropShelf";
 import { HoverSessionList } from "./HoverSessionList";
+import { QuickPromptPanel } from "./QuickPromptPanel";
 
 const EMPTY_SNAPSHOT: IslandSnapshot = {
   sessions: [],
@@ -44,10 +52,19 @@ export function AgentIslandApp() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [wakeSilenced, setWakeSilenced] = useState(false);
+  const [shelfFiles, setShelfFiles] = useState<IslandDropFile[]>([]);
+  const [shelfTargetSessionId, setShelfTargetSessionId] = useState<string | undefined>(undefined);
+  const [shelfStatus, setShelfStatus] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [quickPromptFocusNonce, setQuickPromptFocusNonce] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const lastTickRef = useRef(Date.now());
   const wakeTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const shelfTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const ignoreCursorRef = useRef<boolean | null>(null);
+  const outerStateRef = useRef<string>("micro");
+  const shelfFilesRef = useRef<IslandDropFile[]>([]);
+  shelfFilesRef.current = shelfFiles;
 
   const setIgnoreCursor = useCallback((ignore: boolean) => {
     if (ignoreCursorRef.current === ignore) return;
@@ -75,6 +92,64 @@ export function AgentIslandApp() {
       if (disposed) unlisten();
       else unlisteners.push(unlisten);
     });
+
+    void listen("agent_island_quick_prompt", () => {
+      if (disposed) return;
+      setError(null);
+      setShelfStatus(null);
+      setIgnoreCursor(false);
+      setPanelMode("quickPrompt");
+      setQuickPromptFocusNonce((n) => n + 1);
+    }).then((unlisten) => {
+      if (disposed) unlisten();
+      else unlisteners.push(unlisten);
+    });
+
+    // Visible-Island file drop shelf only: never wake from Quiet/hidden mode.
+    void getCurrentWebview()
+      .onDragDropEvent((event) => {
+        if (disposed || outerStateRef.current === "hidden") return;
+        const type = event.payload.type;
+        if (type === "leave") {
+          setDragOver(false);
+          if (shelfFilesRef.current.length === 0) {
+            setPanelMode((current) => (current === "drop" ? "collapsed" : current));
+          }
+          return;
+        }
+        if (type === "enter" || type === "over") {
+          setIgnoreCursor(false);
+          setDragOver(true);
+          setShelfStatus(null);
+          setPanelMode("drop");
+          return;
+        }
+        if (type !== "drop") return;
+        setDragOver(false);
+        const paths = event.payload.paths ?? [];
+        if (paths.length === 0) {
+          setError("This drag did not provide a local file path.");
+          return;
+        }
+        void invoke<IslandDropFile[]>("agent_island_inspect_files", { paths })
+          .then((infos) => {
+            if (disposed) return;
+            const result = stageShelfFiles(shelfFilesRef.current, infos);
+            setShelfFiles(result.files);
+            setError(result.error);
+            setPanelMode("drop");
+          })
+          .catch((err) => {
+            if (!disposed) {
+              setError(err instanceof Error ? err.message : String(err));
+            }
+          });
+      })
+      .then((unlisten) => {
+        if (disposed) unlisten();
+        else unlisteners.push(unlisten);
+      })
+      .catch(() => undefined);
 
     const syncPrefs = () => setPrefs(loadIslandPreferences(true));
     window.addEventListener("storage", syncPrefs);
@@ -109,6 +184,22 @@ export function AgentIslandApp() {
       wakeSilenced,
     ],
   );
+  outerStateRef.current = derived.outerState;
+
+  useEffect(() => {
+    if (!shelfTargetSessionId) {
+      setShelfTargetSessionId(
+        snapshot.activeSessionId ?? snapshot.sessions[0]?.id,
+      );
+    } else if (
+      snapshot.sessions.length > 0 &&
+      !snapshot.sessions.some((s) => s.id === shelfTargetSessionId)
+    ) {
+      setShelfTargetSessionId(
+        snapshot.activeSessionId ?? snapshot.sessions[0]?.id,
+      );
+    }
+  }, [shelfTargetSessionId, snapshot.activeSessionId, snapshot.sessions]);
 
   // Sync mode/display target into Rust hub when preferences change.
   useEffect(() => {
@@ -217,8 +308,89 @@ export function AgentIslandApp() {
   useEffect(
     () => () => {
       if (wakeTimerRef.current) clearTimeout(wakeTimerRef.current);
+      if (shelfTimerRef.current) clearTimeout(shelfTimerRef.current);
     },
     [],
+  );
+
+  const openQuickPrompt = useCallback(() => {
+    setError(null);
+    setShelfStatus(null);
+    setIgnoreCursor(false);
+    setPanelMode("quickPrompt");
+    setQuickPromptFocusNonce((n) => n + 1);
+  }, [setIgnoreCursor]);
+
+  const handleAttachShelf = useCallback(async () => {
+    const target =
+      snapshot.sessions.find((s) => s.id === shelfTargetSessionId) ??
+      snapshot.sessions[0];
+    if (!target || shelfFiles.length === 0) return;
+    setBusy(true);
+    setError(null);
+    setShelfStatus(null);
+    try {
+      await invoke("agent_island_dispatch", {
+        action: {
+          kind: "attachFiles",
+          windowLabel: target.windowLabel,
+          sessionId: target.id,
+          paths: shelfFiles.map((f) => f.path),
+        } satisfies IslandAction,
+      });
+      const count = shelfFiles.length;
+      setShelfFiles([]);
+      setShelfStatus(
+        `Attached ${count} ${count === 1 ? "file" : "files"} silently to ${target.title}.`,
+      );
+      if (shelfTimerRef.current) clearTimeout(shelfTimerRef.current);
+      shelfTimerRef.current = setTimeout(() => {
+        setShelfStatus(null);
+        setPanelMode((current) => (current === "drop" ? "collapsed" : current));
+      }, 1100);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }, [shelfFiles, shelfTargetSessionId, snapshot.sessions]);
+
+  const handleQuickLaunchSubmit = useCallback(
+    async (payload: {
+      prompt: string;
+      cwd: string;
+      harness: string;
+      model?: string;
+      draft: boolean;
+      reveal: boolean;
+    }) => {
+      setBusy(true);
+      setError(null);
+      try {
+        await invoke("agent_island_dispatch", {
+          action: {
+            kind: "quickLaunch",
+            prompt: payload.prompt,
+            cwd: payload.cwd,
+            harness: payload.harness,
+            model: payload.model,
+            draft: payload.draft,
+            attachmentPaths: shelfFiles.map((f) => f.path),
+            reveal: payload.reveal,
+          } satisfies IslandAction,
+        });
+        setShelfFiles([]);
+        setFocusable(false);
+        setPanelMode("collapsed");
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        setError(message);
+        throw err;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [setFocusable, shelfFiles],
   );
 
   // Measure rendered content and resize the native frameless window tightly.
@@ -231,14 +403,16 @@ export function AgentIslandApp() {
         derived.outerState === "hidden"
           ? 160
           : derived.outerState === "micro"
-            ? Math.max(168, Math.ceil(rect.width) + 8)
+            ? Math.max(180, Math.ceil(rect.width) + 28)
             : derived.outerState === "compact"
-              ? Math.max(260, Math.min(432, Math.ceil(rect.width) + 8))
-              : Math.max(360, Math.min(520, Math.ceil(rect.width) + 8));
+              ? Math.max(276, Math.min(468, Math.ceil(rect.width) + 32))
+              : Math.max(380, Math.min(560, Math.ceil(rect.width) + 40));
       const targetHeight =
         derived.outerState === "hidden"
           ? 28
-          : Math.max(32, Math.min(520, Math.ceil(rect.height) + 6));
+          : derived.outerState === "micro" || derived.outerState === "compact"
+            ? Math.max(42, Math.min(560, Math.ceil(rect.height) + 16))
+            : Math.max(48, Math.min(560, Math.ceil(rect.height) + 28));
       void invoke("agent_island_resize", {
         width: targetWidth,
         height: targetHeight,
@@ -262,11 +436,16 @@ export function AgentIslandApp() {
     [snapshot.sessions],
   );
 
+  const showDrop = panelMode === "drop";
+  const showQuickPrompt = panelMode === "quickPrompt";
   const showBlocking =
     panelMode === "blocking" ||
     (panelMode === "collapsed" && derived.hasBlockingAlert);
   const showSessions = panelMode === "sessions";
   const reducedMotion = prefs.animationTier === "reduced";
+  const activeSession =
+    snapshot.sessions.find((s) => s.id === snapshot.activeSessionId) ??
+    derived.primarySession;
 
   return (
     <div
@@ -283,7 +462,58 @@ export function AgentIslandApp() {
         } ${reducedMotion ? "" : "transition-opacity duration-150"}`}
         onMouseEnter={() => setIgnoreCursor(false)}
       >
-        {showBlocking && overlayItems.length > 0 ? (
+        {showQuickPrompt ? (
+          <QuickPromptPanel
+            recentProjects={snapshot.recentProjects}
+            defaultCwd={activeSession?.cwd}
+            defaultHarness={activeSession?.harness}
+            attachedFiles={shelfFiles}
+            focusOnLaunch={prefs.quickPromptFocusOnLaunch}
+            busy={busy}
+            error={error}
+            focusNonce={quickPromptFocusNonce}
+            onFocusOnLaunchChange={(value) =>
+              setPrefs((prev) => ({ ...prev, quickPromptFocusOnLaunch: value }))
+            }
+            onRemoveFile={(path) =>
+              setShelfFiles((prev) => prev.filter((f) => f.path !== path))
+            }
+            onSubmit={handleQuickLaunchSubmit}
+            onFocusableChange={setFocusable}
+            onCollapse={() => {
+              setFocusable(false);
+              setError(null);
+              setPanelMode("collapsed");
+            }}
+          />
+        ) : showDrop ? (
+          <FileDropShelf
+            files={shelfFiles}
+            sessions={snapshot.sessions}
+            targetSessionId={shelfTargetSessionId}
+            dragOver={dragOver}
+            busy={busy}
+            error={error}
+            statusMessage={shelfStatus}
+            onTargetChange={setShelfTargetSessionId}
+            onRemoveFile={(path) =>
+              setShelfFiles((prev) => prev.filter((f) => f.path !== path))
+            }
+            onClear={() => {
+              setShelfFiles([]);
+              setError(null);
+              setShelfStatus(null);
+            }}
+            onAttach={() => void handleAttachShelf()}
+            onAttachAndQuickPrompt={openQuickPrompt}
+            onCollapse={() => {
+              setDragOver(false);
+              setError(null);
+              setShelfStatus(null);
+              setPanelMode("collapsed");
+            }}
+          />
+        ) : showBlocking && overlayItems.length > 0 ? (
           <BlockingOverlay
             items={overlayItems}
             index={overlayIndex}
@@ -304,6 +534,7 @@ export function AgentIslandApp() {
             attentionCount={derived.visibleAttention.length}
             onDispatch={handleDispatch}
             onOpenBlocking={() => setPanelMode("blocking")}
+            onOpenQuickPrompt={openQuickPrompt}
             onCollapse={() => {
               setFocusable(false);
               setPanelMode("collapsed");
@@ -325,6 +556,7 @@ export function AgentIslandApp() {
                 derived.hasBlockingAlert ? "blocking" : "sessions",
               )
             }
+            onOpenQuickPrompt={openQuickPrompt}
           />
         )}
       </div>

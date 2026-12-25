@@ -1,17 +1,34 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import {
+  isGlobalShortcut,
+  quickComposerShortcutLabel,
+  shortcutFromKeyEvent,
+} from "../../quick-composer/model/quickComposerShortcut";
+import {
+  loadQuickComposerEnabled,
+  loadQuickComposerShortcut,
+} from "../../settings/model/settings";
 import { Group, Row, Segmented, Toggle } from "../../settings/ui/SettingsPrimitives";
 import {
+  defaultIslandQuickPromptShortcut,
+  detectQuickPromptShortcutConflict,
   loadIslandAnimationTier,
   loadIslandDisplayTarget,
   loadIslandEnabled,
   loadIslandMode,
+  loadIslandQuickPromptEnabled,
+  loadIslandQuickPromptFocusOnLaunch,
+  loadIslandQuickPromptShortcut,
   loadIslandShowQuota,
   loadIslandSmartSuppress,
   saveIslandAnimationTier,
   saveIslandDisplayTarget,
   saveIslandEnabled,
   saveIslandMode,
+  saveIslandQuickPromptEnabled,
+  saveIslandQuickPromptFocusOnLaunch,
+  saveIslandQuickPromptShortcut,
   saveIslandShowQuota,
   saveIslandSmartSuppress,
 } from "../model/preferences";
@@ -31,8 +48,27 @@ export function AgentIslandSettingsGroup() {
   const [animationTier, setAnimationTier] = useState<IslandAnimationTier>(
     loadIslandAnimationTier,
   );
+  const [quickPromptEnabled, setQuickPromptEnabled] = useState(
+    loadIslandQuickPromptEnabled,
+  );
+  const [quickPromptShortcut, setQuickPromptShortcut] = useState(
+    loadIslandQuickPromptShortcut,
+  );
+  const [quickPromptFocusOnLaunch, setQuickPromptFocusOnLaunch] = useState(
+    loadIslandQuickPromptFocusOnLaunch,
+  );
+  const [recordingShortcut, setRecordingShortcut] = useState(false);
+  const [shortcutError, setShortcutError] = useState<string | null>(null);
   const [displays, setDisplays] = useState<IslandDisplayInfo[]>([]);
   const [isWayland, setIsWayland] = useState(false);
+
+  const shortcutConflict = quickPromptEnabled
+    ? detectQuickPromptShortcutConflict({
+        islandShortcut: quickPromptShortcut,
+        quickComposerEnabled: loadQuickComposerEnabled(),
+        quickComposerShortcut: loadQuickComposerShortcut(),
+      })
+    : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -81,6 +117,42 @@ export function AgentIslandSettingsGroup() {
   const onAnimationTier = (next: IslandAnimationTier) => {
     setAnimationTier(next);
     saveIslandAnimationTier(next);
+  };
+
+  const applyQuickPromptShortcut = async (enabledValue: boolean, chord: string) => {
+    setShortcutError(null);
+    const conflict = enabledValue
+      ? detectQuickPromptShortcutConflict({
+          islandShortcut: chord,
+          quickComposerEnabled: loadQuickComposerEnabled(),
+          quickComposerShortcut: loadQuickComposerShortcut(),
+        })
+      : null;
+    if (conflict) {
+      setShortcutError(conflict);
+      return;
+    }
+    try {
+      await invoke("agent_island_set_quick_prompt_shortcut", {
+        enabled: enabledValue,
+        shortcut: chord,
+      });
+      setQuickPromptEnabled(enabledValue);
+      setQuickPromptShortcut(chord);
+      saveIslandQuickPromptEnabled(enabledValue);
+      saveIslandQuickPromptShortcut(chord);
+    } catch (err) {
+      setShortcutError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const onQuickPromptEnabled = (next: boolean) => {
+    void applyQuickPromptShortcut(next, quickPromptShortcut);
+  };
+
+  const onQuickPromptFocusOnLaunch = (next: boolean) => {
+    setQuickPromptFocusOnLaunch(next);
+    saveIslandQuickPromptFocusOnLaunch(next);
   };
 
   return (
@@ -171,6 +243,79 @@ export function AgentIslandSettingsGroup() {
             { value: "standard", label: "Standard" },
             { value: "reduced", label: "Reduced" },
           ]}
+        />
+      </Row>
+      <Row
+        id="agent-island-quick-prompt"
+        label="Global Quick Prompt shortcut"
+        description={
+          shortcutError ??
+          shortcutConflict ??
+          `Press ${quickComposerShortcutLabel(quickPromptShortcut)} anywhere to expand the Island Quick Prompt bar and start or draft a session.`
+        }
+      >
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setShortcutError(null);
+              setRecordingShortcut((prev) => !prev);
+            }}
+            onKeyDown={(e) => {
+              if (!recordingShortcut) return;
+              e.preventDefault();
+              e.stopPropagation();
+              if (e.key === "Escape") {
+                setRecordingShortcut(false);
+                return;
+              }
+              const next = shortcutFromKeyEvent(e);
+              if (!next || !isGlobalShortcut(next)) {
+                setShortcutError("Use Command or Control with another key.");
+                return;
+              }
+              setRecordingShortcut(false);
+              void applyQuickPromptShortcut(quickPromptEnabled, next);
+            }}
+            className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium outline-none transition-colors ${
+              recordingShortcut
+                ? "border-accent bg-accent/15 text-content"
+                : "border-stroke bg-surface text-content hover:border-content/30"
+            }`}
+          >
+            {recordingShortcut
+              ? "Press shortcut…"
+              : quickComposerShortcutLabel(quickPromptShortcut)}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setRecordingShortcut(false);
+              void applyQuickPromptShortcut(
+                quickPromptEnabled,
+                defaultIslandQuickPromptShortcut(),
+              );
+            }}
+            className="text-[11px] text-content/55 hover:text-content"
+          >
+            Reset
+          </button>
+          <Toggle
+            label="Global Quick Prompt shortcut"
+            on={quickPromptEnabled}
+            onChange={onQuickPromptEnabled}
+          />
+        </div>
+      </Row>
+      <Row
+        id="agent-island-quick-prompt-focus"
+        label="Focus workspace on Quick Prompt launch"
+        description="When off, Quick Prompt launches new sessions quietly in the background without pulling PulseCode over your active app."
+      >
+        <Toggle
+          label="Focus workspace on Quick Prompt launch"
+          on={quickPromptFocusOnLaunch}
+          onChange={onQuickPromptFocusOnLaunch}
         />
       </Row>
     </Group>

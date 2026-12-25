@@ -12,15 +12,36 @@ import {
   subscribeRateLimits,
 } from "../../providers/model/rateLimitsCache";
 import type { RecentProject } from "../../projects/model/recents";
-import { pendingQuestionsOf, type Session } from "../../sessions/model/session";
+import type { QuickLaunch } from "../../quick-composer/model/quickComposer";
+import {
+  attachmentsFromPaths,
+  MAX_ATTACHMENTS,
+  mergeAttachments,
+} from "../../sessions/model/attachments";
+import {
+  getComposerAttachments,
+  setComposerAttachments,
+} from "../../sessions/model/draftCache";
+import {
+  harnessSupportsAttachments,
+  pendingQuestionsOf,
+  type HarnessId,
+  type Session,
+} from "../../sessions/model/session";
 import type { UserQuestionReply } from "../../sessions/model/userQuestion";
 import type { WorkspaceTab } from "../../workspace/model/layout";
 import { applyIslandDeliveryState } from "../model/delivery";
+import {
+  checkAttachmentBytesLimit,
+  totalShelfBytes,
+} from "../model/dropShelf";
 import {
   ISLAND_PREFS_CHANGE_EVENT,
   loadIslandDisplayTarget,
   loadIslandEnabled,
   loadIslandMode,
+  loadIslandQuickPromptEnabled,
+  loadIslandQuickPromptShortcut,
 } from "../model/preferences";
 import type {
   IslandActionEnvelope,
@@ -71,6 +92,7 @@ export function useAgentIslandWorkspace({
   onQuestionReply,
   onFocusSession,
   onFocusCiPr,
+  onQuickLaunch,
 }: {
   sessions: readonly Session[];
   sessionsRef: { current: readonly Session[] };
@@ -86,6 +108,7 @@ export function useAgentIslandWorkspace({
   onQuestionReply: (sessionId: string, requestId: number, reply: UserQuestionReply) => void;
   onFocusSession: (sessionId: string, tabId?: string) => void;
   onFocusCiPr: (cwd: string, repo: string, number: number) => void;
+  onQuickLaunch: (launch: QuickLaunch, deliveryId: string) => Promise<void>;
 }) {
   const rateLimitsVersion = useSyncExternalStore(
     subscribeRateLimits,
@@ -99,6 +122,7 @@ export function useAgentIslandWorkspace({
     onQuestionReply,
     onFocusSession,
     onFocusCiPr,
+    onQuickLaunch,
   });
   handlersRef.current = {
     onApproval,
@@ -106,6 +130,7 @@ export function useAgentIslandWorkspace({
     onQuestionReply,
     onFocusSession,
     onFocusCiPr,
+    onQuickLaunch,
   };
 
   useEffect(() => {
@@ -118,6 +143,10 @@ export function useAgentIslandWorkspace({
       }).catch(() => undefined);
       void invoke("agent_island_set_enabled", {
         enabled: loadIslandEnabled(true),
+      }).catch(() => undefined);
+      void invoke("agent_island_set_quick_prompt_shortcut", {
+        enabled: loadIslandQuickPromptEnabled(),
+        shortcut: loadIslandQuickPromptShortcut(),
       }).catch(() => undefined);
     };
     syncPrefs();
@@ -206,6 +235,92 @@ export function useAgentIslandWorkspace({
         }
         if (action.kind === "focusCiPr") {
           current.onFocusCiPr(action.cwd, action.repo, action.number);
+          ack(true);
+          return;
+        }
+        if (action.kind === "attachFiles") {
+          const live = sessionsRef.current.find((s) => s.id === action.sessionId);
+          if (!live || live.worktreeRemoved) {
+            ack(false, "Target session is no longer available.");
+            return;
+          }
+          if (!harnessSupportsAttachments(live.harness)) {
+            ack(false, "This agent does not support file attachments.");
+            return;
+          }
+          const incoming = await attachmentsFromPaths(action.paths);
+          if (incoming.length === 0) {
+            ack(false, "No readable files were found.");
+            return;
+          }
+          const existing = getComposerAttachments(live.id);
+          const merged = mergeAttachments(existing, incoming);
+          if (
+            existing.length + incoming.length > MAX_ATTACHMENTS &&
+            merged.length === MAX_ATTACHMENTS &&
+            existing.length >= MAX_ATTACHMENTS
+          ) {
+            ack(false, `You can attach up to ${MAX_ATTACHMENTS} files per session.`);
+            return;
+          }
+          const existingBytes = totalShelfBytes(
+            existing.map((f) => ({
+              path: f.path ?? f.id,
+              name: f.name,
+              size: f.size,
+              isDir: f.mimeType === "inode/directory",
+            })),
+          );
+          const sizeError = checkAttachmentBytesLimit(
+            existingBytes,
+            incoming.map((f) => ({
+              size: f.size,
+              isDir: f.mimeType === "inode/directory",
+            })),
+          );
+          if (sizeError) {
+            ack(false, sizeError);
+            return;
+          }
+          setComposerAttachments(live.id, merged, { notify: true });
+          ack(true);
+          return;
+        }
+        if (action.kind === "quickLaunch") {
+          const harness = action.harness as HarnessId;
+          if (action.attachmentPaths.length > 0 && !harnessSupportsAttachments(harness)) {
+            ack(false, "This agent does not support file attachments.");
+            return;
+          }
+          const attachments =
+            action.attachmentPaths.length > 0
+              ? await attachmentsFromPaths(action.attachmentPaths)
+              : [];
+          if (attachments.length > MAX_ATTACHMENTS) {
+            ack(false, `You can attach up to ${MAX_ATTACHMENTS} files.`);
+            return;
+          }
+          const sizeError = checkAttachmentBytesLimit(
+            0,
+            attachments.map((f) => ({
+              size: f.size,
+              isDir: f.mimeType === "inode/directory",
+            })),
+          );
+          if (sizeError) {
+            ack(false, sizeError);
+            return;
+          }
+          const launch: QuickLaunch = {
+            prompt: action.prompt,
+            cwd: action.cwd,
+            harness,
+            ...(action.model?.trim() ? { model: action.model.trim() } : {}),
+            ...(action.draft ? { draft: true } : {}),
+            ...(attachments.length > 0 ? { attachments } : {}),
+            reveal: action.reveal,
+          };
+          await current.onQuickLaunch(launch, actionId);
           ack(true);
           return;
         }

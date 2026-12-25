@@ -18,9 +18,18 @@
  * too).
  */
 import type { McpTag } from "./mcpPicker";
+import type { Attachment } from "./session";
 
 const drafts = new Map<string, string>();
 const mcpTags = new Map<string, McpTag[]>();
+const draftAttachments = new Map<string, Attachment[]>();
+const attachmentListeners = new Map<string, Set<(next: Attachment[]) => void>>();
+
+function notifyAttachmentListeners(sessionId: string, next: Attachment[]): void {
+  const listeners = attachmentListeners.get(sessionId);
+  if (!listeners) return;
+  for (const listener of listeners) listener(next);
+}
 
 export function getComposerDraft(sessionId: string): string | undefined {
   return drafts.get(sessionId);
@@ -47,7 +56,46 @@ export function setComposerMcpTags(sessionId: string, tags: McpTag[]): void {
   }
 }
 
+export function getComposerAttachments(sessionId: string): Attachment[] {
+  return draftAttachments.get(sessionId) ?? [];
+}
+
+export function setComposerAttachments(
+  sessionId: string,
+  files: Attachment[],
+  options?: { notify?: boolean },
+): void {
+  if (files.length > 0) {
+    draftAttachments.set(sessionId, files);
+  } else {
+    draftAttachments.delete(sessionId);
+  }
+  if (options?.notify) {
+    notifyAttachmentListeners(sessionId, files);
+  }
+}
+
+export function subscribeComposerAttachments(
+  sessionId: string,
+  listener: (next: Attachment[]) => void,
+): () => void {
+  let listeners = attachmentListeners.get(sessionId);
+  if (!listeners) {
+    listeners = new Set();
+    attachmentListeners.set(sessionId, listeners);
+  }
+  listeners.add(listener);
+  return () => {
+    listeners?.delete(listener);
+    if (listeners && listeners.size === 0) {
+      attachmentListeners.delete(sessionId);
+    }
+  };
+}
+
 export function clearComposerDraft(sessionId: string): void {
   drafts.delete(sessionId);
   mcpTags.delete(sessionId);
+  draftAttachments.delete(sessionId);
+  notifyAttachmentListeners(sessionId, []);
 }

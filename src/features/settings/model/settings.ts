@@ -356,6 +356,18 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     keywords: "island motion reduced gpu performance",
   },
   {
+    id: "agent-island-quick-prompt",
+    section: "general",
+    label: "Global Quick Prompt shortcut",
+    keywords: "island quick prompt hotkey shortcut global launch",
+  },
+  {
+    id: "agent-island-quick-prompt-focus",
+    section: "general",
+    label: "Focus workspace on Quick Prompt launch",
+    keywords: "island quick prompt focus background launch",
+  },
+  {
     id: "file-tabs",
     section: "general",
     label: "File tabs",

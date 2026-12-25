@@ -22,6 +22,7 @@ mod external_editor;
 mod external_sessions;
 mod fs;
 mod gitlab;
+mod global_shortcut;
 #[cfg(target_os = "windows")]
 mod hang_watchdog;
 mod harness;
@@ -349,6 +350,7 @@ pub fn run() {
             reminders::init(app.handle());
             checkpoint::init(app.handle())?;
             menu::install(app.handle())?;
+            global_shortcut::init(app.handle())?;
             agent_island::init(app.handle());
             #[cfg(target_os = "windows")]
             tray::install(app.handle())?;
@@ -810,6 +812,9 @@ pub fn run() {
             agent_island::agent_island_set_silenced,
             agent_island::agent_island_esc,
             agent_island::agent_island_cursor_enter,
+            agent_island::agent_island_inspect_files,
+            agent_island::agent_island_set_quick_prompt_shortcut,
+            agent_island::agent_island_open_quick_prompt,
         ])
         .build(context)
         .expect("error while building PulseCode");

@@ -246,7 +246,13 @@ import {
   taggedMcpServers,
   type McpTag,
 } from "../model/mcpPicker";
-import { getComposerMcpTags, setComposerMcpTags } from "../model/draftCache";
+import {
+  getComposerAttachments,
+  getComposerMcpTags,
+  setComposerAttachments,
+  setComposerMcpTags,
+  subscribeComposerAttachments,
+} from "../model/draftCache";
 import { type McpConnection } from "../../settings/model/mcp";
 import {
   getCachedMcpSettings,
@@ -561,11 +567,14 @@ export function Composer({
   const [hasValue, setHasValue] = useState(
     () =>
       (initialDraft ?? "").trim().length > 0 ||
+      (sessionId ? getComposerAttachments(sessionId).length > 0 : false) ||
       !!inboxCard ||
       !!noteCard ||
       !!handoffCard,
   );
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [attachments, setAttachments] = useState<Attachment[]>(() =>
+    sessionId ? getComposerAttachments(sessionId) : [],
+  );
   const [elementContexts, setElementContexts] = useState<UiElementContext[]>([]);
   const elementContextsRef = useRef<UiElementContext[]>([]);
   elementContextsRef.current = elementContexts;
@@ -887,18 +896,33 @@ export function Composer({
     syncHasValue(ref.current?.value ?? "", attachmentsRef.current);
   }, [inboxCard, noteCard, handoffCard, syncHasValue]);
 
+  useEffect(() => {
+    if (!sessionId) return;
+    return subscribeComposerAttachments(sessionId, (next) => {
+      if (next === attachmentsRef.current) return;
+      attachmentsRef.current = next;
+      setAttachments(next);
+      syncHasValue(ref.current?.value ?? "", next);
+    });
+  }, [sessionId, syncHasValue]);
+
+  useEffect(() => {
+    if (sessionId) setComposerAttachments(sessionId, attachments);
+  }, [sessionId, attachments]);
+
   const addAttachments = useCallback(
     (incoming: Attachment[]) => {
       if (!harnessSupportsAttachments(harness) || incoming.length === 0) return;
       const next = mergeAttachments(attachmentsRef.current, incoming);
       attachmentsRef.current = next;
+      if (sessionId) setComposerAttachments(sessionId, next);
       setAttachments(next);
       setPasteError(null);
       draftRevisionRef.current += 1;
       syncHasValue(ref.current?.value ?? "", next);
       ref.current?.focus();
     },
-    [harness, syncHasValue],
+    [harness, sessionId, syncHasValue],
   );
   // Native listener registration crosses several IPC hops. Keep changing
   // composer callbacks and capabilities out of its subscription dependencies.
@@ -978,16 +1002,18 @@ export function Composer({
       queueMicrotask(() => {
         if (attachmentLifecycleRef.current !== lifecycle) return;
         pasteGenerationRef.current += 1;
-        for (const file of attachmentsRef.current) {
-          if (!borrowedAttachmentIdsRef.current.delete(file.id)) {
-            revokeAttachment(file);
+        if (!sessionId) {
+          for (const file of attachmentsRef.current) {
+            if (!borrowedAttachmentIdsRef.current.delete(file.id)) {
+              revokeAttachment(file);
+            }
           }
         }
         attachmentsRef.current = [];
         borrowedAttachmentIdsRef.current.clear();
       });
     };
-  }, []);
+  }, [sessionId]);
 
   useEffect(() => {
     if (harnessSupportsAttachments(harness)) return;

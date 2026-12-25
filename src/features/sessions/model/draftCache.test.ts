@@ -1,12 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   clearComposerDraft,
+  getComposerAttachments,
   getComposerDraft,
   getComposerMcpTags,
+  setComposerAttachments,
   setComposerDraft,
   setComposerMcpTags,
+  subscribeComposerAttachments,
 } from "./draftCache";
 import { newMcpTag } from "./mcpPicker";
+import type { Attachment } from "./session";
 
 describe("draftCache", () => {
   it("returns undefined for a session that never had a draft", () => {
@@ -64,5 +68,35 @@ describe("draftCache", () => {
     expect(getComposerMcpTags("mcp-two")).toEqual([]);
     setComposerDraft("mcp-one", "");
     expect(getComposerMcpTags("mcp-one")).toEqual([]);
+  });
+
+  it("persists composer attachments across unmount and notifies subscribers", () => {
+    const file: Attachment = {
+      id: "att-1",
+      name: "shot.png",
+      mimeType: "image/png",
+      kind: "image",
+      size: 128,
+      path: "/tmp/shot.png",
+    };
+    const listener = vi.fn();
+    const unsubscribe = subscribeComposerAttachments("att-session", listener);
+
+    setComposerAttachments("att-session", [file]);
+    expect(getComposerAttachments("att-session")).toEqual([file]);
+    expect(listener).not.toHaveBeenCalled();
+
+    setComposerAttachments("att-session", [file], { notify: true });
+    expect(listener).toHaveBeenCalledWith([file]);
+
+    // Clearing draft text alone must not wipe staged attachments.
+    setComposerDraft("att-session", "hello");
+    setComposerDraft("att-session", "");
+    expect(getComposerAttachments("att-session")).toEqual([file]);
+
+    clearComposerDraft("att-session");
+    expect(getComposerAttachments("att-session")).toEqual([]);
+    expect(listener).toHaveBeenLastCalledWith([]);
+    unsubscribe();
   });
 });

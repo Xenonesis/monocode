@@ -5,7 +5,12 @@ import type {
   IslandSessionItem,
 } from "./types";
 
-export type IslandPanelMode = "collapsed" | "blocking" | "sessions";
+export type IslandPanelMode =
+  | "collapsed"
+  | "blocking"
+  | "sessions"
+  | "drop"
+  | "quickPrompt";
 
 export type IslandInteractionInput = {
   sessions: readonly IslandSessionItem[];

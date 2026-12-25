@@ -20,6 +20,7 @@ use tauri::{
     AppHandle, Emitter, EventTarget, Manager, State, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
 };
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 use tokio::sync::oneshot;
 
 use crate::window::AGENT_ISLAND_LABEL;
@@ -31,10 +32,13 @@ pub const EVENT_ACTION: &str = "agent_island_action";
 pub const EVENT_DELIVERY: &str = "agent_island_delivery";
 pub const EVENT_DISPLAY_CHANGED: &str = "agent_island_display_changed";
 pub const EVENT_LEVEL_CHANGED: &str = "agent_island_level_changed";
+pub const EVENT_QUICK_PROMPT: &str = "agent_island_quick_prompt";
 
 const INITIAL_LOGICAL_WIDTH: f64 = 420.0;
 const INITIAL_LOGICAL_HEIGHT: f64 = 48.0;
 const ACTION_TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_QUICK_ATTACHMENTS: usize = 20;
+const MAX_QUICK_PROMPT_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -241,6 +245,36 @@ pub enum IslandAction {
         window_label: Option<String>,
         id: String,
     },
+    #[serde(rename_all = "camelCase")]
+    AttachFiles {
+        window_label: Option<String>,
+        session_id: String,
+        paths: Vec<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    QuickLaunch {
+        window_label: Option<String>,
+        prompt: String,
+        cwd: String,
+        harness: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+        #[serde(default)]
+        draft: bool,
+        #[serde(default)]
+        attachment_paths: Vec<String>,
+        #[serde(default)]
+        reveal: bool,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IslandDropFileInfo {
+    pub path: String,
+    pub name: String,
+    pub size: u64,
+    pub is_dir: bool,
 }
 
 impl IslandAction {
@@ -250,7 +284,9 @@ impl IslandAction {
             | Self::AnswerQuestion { window_label, .. }
             | Self::FocusSession { window_label, .. }
             | Self::FocusCiPr { window_label, .. }
-            | Self::DismissAttention { window_label, .. } => window_label.as_deref(),
+            | Self::DismissAttention { window_label, .. }
+            | Self::AttachFiles { window_label, .. }
+            | Self::QuickLaunch { window_label, .. } => window_label.as_deref(),
         }
     }
 }
@@ -266,6 +302,7 @@ struct HubInner {
     logical_width: f64,
     logical_height: f64,
     dismissed_attention_ids: HashMap<String, u64>,
+    pending_quick_launches: Vec<IslandActionEnvelope>,
     last_counter: u64,
 }
 
@@ -387,6 +424,7 @@ fn priority_rank(priority: &str) -> u8 {
 pub struct AgentIslandState {
     inner: Mutex<HubInner>,
     pending_acks: Mutex<HashMap<String, oneshot::Sender<Result<(), String>>>>,
+    quick_prompt_shortcut: Mutex<Option<Shortcut>>,
 }
 
 impl Default for AgentIslandState {
@@ -394,8 +432,50 @@ impl Default for AgentIslandState {
         Self {
             inner: Mutex::new(HubInner::new()),
             pending_acks: Mutex::new(HashMap::new()),
+            quick_prompt_shortcut: Mutex::new(None),
         }
     }
+}
+
+pub fn active_shortcut(app: &AppHandle) -> Option<Shortcut> {
+    let state = app.try_state::<AgentIslandState>()?;
+    let guard = state.quick_prompt_shortcut.lock().ok()?;
+    *guard
+}
+
+pub fn matches_shortcut(app: &AppHandle, shortcut: &Shortcut) -> bool {
+    active_shortcut(app).as_ref() == Some(shortcut)
+}
+
+pub fn on_shortcut_pressed(app: &AppHandle) {
+    let Some(state) = app.try_state::<AgentIslandState>() else {
+        return;
+    };
+    if let Err(err) = open_quick_prompt(app, &state) {
+        eprintln!("agent_island: failed to open quick prompt: {err}");
+    }
+}
+
+fn open_quick_prompt(app: &AppHandle, state: &AgentIslandState) -> Result<(), String> {
+    if let Ok(mut guard) = state.inner.lock() {
+        guard.enabled = true;
+        guard.focusable = true;
+        let _ = guard.display_controller.set_silenced(false, Instant::now());
+        let _ = guard.display_controller.force_show();
+    }
+    ensure_window(app, state)?;
+    if let Some(window) = app.get_webview_window(AGENT_ISLAND_LABEL) {
+        platform::set_ignore_cursor(&window, false, true);
+        platform::set_focusable(&window, true);
+    }
+    emit_delivery(app, state);
+    emit_state(app, state);
+    let _ = app.emit_to(
+        EventTarget::webview_window(AGENT_ISLAND_LABEL),
+        EVENT_QUICK_PROMPT,
+        (),
+    );
+    Ok(())
 }
 
 static PEEK_GENERATION: OnceLock<std::sync::atomic::AtomicU64> = OnceLock::new();
@@ -702,6 +782,32 @@ pub fn agent_island_sync_workspace(
     if let Some(delay) = peek_delay {
         schedule_peek_expiry(app.clone(), delay);
     }
+    let queued_launches: Vec<IslandActionEnvelope> = state
+        .inner
+        .lock()
+        .ok()
+        .map(|mut guard| {
+            let mut ready = Vec::new();
+            let mut remaining = Vec::new();
+            for env in guard.pending_quick_launches.drain(..) {
+                let target = env.action.target_window_label();
+                if target.is_none() || target == Some(window.label()) {
+                    ready.push(env);
+                } else {
+                    remaining.push(env);
+                }
+            }
+            guard.pending_quick_launches = remaining;
+            ready
+        })
+        .unwrap_or_default();
+    for env in queued_launches {
+        let _ = app.emit_to(
+            EventTarget::webview_window(window.label()),
+            EVENT_ACTION,
+            env,
+        );
+    }
     emit_state(&app, &state);
 }
 
@@ -739,12 +845,63 @@ pub async fn agent_island_dispatch(
         return Ok(());
     }
 
+    if let IslandAction::QuickLaunch {
+        ref prompt,
+        ref cwd,
+        ref harness,
+        ref attachment_paths,
+        reveal,
+        ..
+    } = action
+    {
+        validate_quick_launch(prompt, cwd, harness, attachment_paths)?;
+        let existing_target = action
+            .target_window_label()
+            .map(str::to_string)
+            .or_else(|| {
+                let guard = state.inner.lock().ok()?;
+                guard
+                    .workspaces
+                    .iter()
+                    .find(|(_, ws)| ws.window_focused)
+                    .map(|(label, _)| label.clone())
+                    .or_else(|| guard.workspaces.keys().next().cloned())
+            })
+            .or_else(|| {
+                crate::window::workspace_windows(&app)
+                    .first()
+                    .map(|w| w.label().to_string())
+            });
+
+        if existing_target.is_none() {
+            let target_window = crate::window::open_session_window(&app, reveal)?;
+            let target_label = target_window.label().to_string();
+            let action_id = {
+                let mut guard = state.inner.lock().map_err(|_| "island lock poisoned")?;
+                guard.last_counter = guard.last_counter.wrapping_add(1);
+                let id = format!("island-act-{}", guard.last_counter);
+                guard.pending_quick_launches.push(IslandActionEnvelope {
+                    action_id: id.clone(),
+                    action: with_window_label(action, target_label),
+                });
+                id
+            };
+            let _ = action_id;
+            return Ok(());
+        }
+    }
+
     let target_label = action
         .target_window_label()
         .map(str::to_string)
         .or_else(|| {
             let guard = state.inner.lock().ok()?;
-            guard.workspaces.keys().next().cloned()
+            guard
+                .workspaces
+                .iter()
+                .find(|(_, ws)| ws.window_focused)
+                .map(|(label, _)| label.clone())
+                .or_else(|| guard.workspaces.keys().next().cloned())
         })
         .or_else(|| {
             crate::window::workspace_windows(&app)
@@ -753,10 +910,13 @@ pub async fn agent_island_dispatch(
         })
         .ok_or_else(|| "No workspace window is open.".to_string())?;
 
-    if matches!(
+    let should_focus_workspace = matches!(
         action,
-        IslandAction::FocusSession { .. } | IslandAction::FocusCiPr { .. }
-    ) {
+        IslandAction::FocusSession { .. }
+            | IslandAction::FocusCiPr { .. }
+            | IslandAction::QuickLaunch { reveal: true, .. }
+    );
+    if should_focus_workspace {
         if let Some(window) = app.get_webview_window(&target_label) {
             let _ = window.unminimize();
             let _ = window.show();
@@ -976,6 +1136,124 @@ pub fn agent_island_cursor_enter(app: AppHandle, state: State<'_, AgentIslandSta
     }
 }
 
+fn validate_quick_launch(
+    prompt: &str,
+    cwd: &str,
+    harness: &str,
+    attachment_paths: &[String],
+) -> Result<(), String> {
+    if prompt.trim().is_empty() && attachment_paths.is_empty() {
+        return Err("Write a prompt or attach a file first.".into());
+    }
+    if prompt.len() > MAX_QUICK_PROMPT_BYTES {
+        return Err("That prompt is too long for Quick Prompt.".into());
+    }
+    if cwd.trim().is_empty() {
+        return Err("Pick a project first.".into());
+    }
+    if attachment_paths.len() > MAX_QUICK_ATTACHMENTS {
+        return Err(format!(
+            "You can attach up to {MAX_QUICK_ATTACHMENTS} files."
+        ));
+    }
+    if !attachment_paths.is_empty() && harness == "fx" {
+        return Err("This provider does not support attachments.".into());
+    }
+    Ok(())
+}
+
+fn with_window_label(action: IslandAction, label: String) -> IslandAction {
+    match action {
+        IslandAction::QuickLaunch {
+            prompt,
+            cwd,
+            harness,
+            model,
+            draft,
+            attachment_paths,
+            reveal,
+            ..
+        } => IslandAction::QuickLaunch {
+            window_label: Some(label),
+            prompt,
+            cwd,
+            harness,
+            model,
+            draft,
+            attachment_paths,
+            reveal,
+        },
+        other => other,
+    }
+}
+
+#[tauri::command]
+pub fn agent_island_inspect_files(paths: Vec<String>) -> Result<Vec<IslandDropFileInfo>, String> {
+    let infos = crate::fs::inspect_paths(paths);
+    Ok(infos
+        .into_iter()
+        .map(|info| IslandDropFileInfo {
+            path: info.path,
+            name: info.name,
+            size: info.size,
+            is_dir: info.is_dir,
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub fn agent_island_set_quick_prompt_shortcut(
+    app: AppHandle,
+    state: State<'_, AgentIslandState>,
+    enabled: bool,
+    shortcut: Option<String>,
+) -> Result<String, String> {
+    let raw = shortcut
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(crate::global_shortcut::DEFAULT_QUICK_PROMPT_SHORTCUT);
+    let next = crate::global_shortcut::parse_shortcut(raw)?;
+    let shortcuts = app.global_shortcut();
+    let mut current = state
+        .quick_prompt_shortcut
+        .lock()
+        .map_err(|_| "island shortcut lock poisoned")?;
+
+    if enabled {
+        if *current == Some(next) {
+            return Ok(raw.to_string());
+        }
+        #[cfg(target_os = "macos")]
+        if crate::quick_composer::active_shortcut(&app).as_ref() == Some(&next) {
+            return Err(format!(
+                "{raw} is already assigned to Quick Composer. Pick a different shortcut in Settings."
+            ));
+        }
+        shortcuts
+            .register(next)
+            .map_err(|err| format!("Could not claim {raw}: {err}"))?;
+        if let Some(previous) = *current {
+            if let Err(err) = shortcuts.unregister(previous) {
+                let _ = shortcuts.unregister(next);
+                return Err(format!("Could not release {previous}: {err}"));
+            }
+        }
+        *current = Some(next);
+    } else if let Some(previous) = current.take() {
+        let _ = shortcuts.unregister(previous);
+    }
+    Ok(raw.to_string())
+}
+
+#[tauri::command]
+pub fn agent_island_open_quick_prompt(
+    app: AppHandle,
+    state: State<'_, AgentIslandState>,
+) -> Result<(), String> {
+    open_quick_prompt(&app, &state)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1106,5 +1384,44 @@ mod tests {
         hub.dismissed_attention_ids.insert("ci:1".into(), 10);
         let snap = hub.build_snapshot(Instant::now());
         assert!(snap.attention_queue.is_empty());
+    }
+
+    #[test]
+    fn validates_quick_launch_inputs_and_attachment_limits() {
+        assert!(validate_quick_launch("   ", "/repo", "claude", &[]).is_err());
+        assert!(validate_quick_launch("hi", "  ", "claude", &[]).is_err());
+        assert!(validate_quick_launch("hi", "/repo", "fx", &["/a.png".into()]).is_err());
+        let too_many: Vec<String> = (0..21).map(|i| format!("/f{i}.txt")).collect();
+        assert!(validate_quick_launch("hi", "/repo", "claude", &too_many).is_err());
+        let huge = "a".repeat(MAX_QUICK_PROMPT_BYTES + 1);
+        assert!(validate_quick_launch(&huge, "/repo", "claude", &[]).is_err());
+        assert!(validate_quick_launch("", "/repo", "claude", &["/a.png".into()]).is_ok());
+        assert!(validate_quick_launch("run tests", "/repo", "claude", &[]).is_ok());
+    }
+
+    #[test]
+    fn quick_launch_and_attach_files_roundtrip_and_tag_window() {
+        let attach: IslandAction = serde_json::from_value(serde_json::json!({
+            "kind": "attachFiles",
+            "windowLabel": "window-2",
+            "sessionId": "s1",
+            "paths": ["/tmp/a.png"]
+        }))
+        .unwrap();
+        assert_eq!(attach.target_window_label(), Some("window-2"));
+
+        let launch: IslandAction = serde_json::from_value(serde_json::json!({
+            "kind": "quickLaunch",
+            "prompt": "Fix build",
+            "cwd": "/repo",
+            "harness": "codex",
+            "draft": true,
+            "attachmentPaths": ["/tmp/err.log"],
+            "reveal": false
+        }))
+        .unwrap();
+        assert_eq!(launch.target_window_label(), None);
+        let tagged = with_window_label(launch, "window-3".into());
+        assert_eq!(tagged.target_window_label(), Some("window-3"));
     }
 }

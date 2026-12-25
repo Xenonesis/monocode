@@ -141,7 +141,7 @@ export function BlockingOverlay({
         : "bg-emerald-400/20 text-emerald-300";
 
   return (
-    <div className="flex w-full max-w-[496px] flex-col gap-2.5 rounded-b-2xl border-x border-b border-white/14 bg-[#0e0e12]/96 p-3.5 text-white shadow-[0_18px_48px_rgba(0,0,0,0.62)] backdrop-blur-2xl">
+    <div className="flex w-full max-w-[496px] flex-col gap-2.5 rounded-b-2xl border-x border-b border-white/14 bg-[#0e0e12]/96 p-3.5 text-white shadow-[0_6px_18px_rgba(0,0,0,0.45)] backdrop-blur-2xl">
       <div className="flex items-center gap-2">
         <span
           className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${badgeColor}`}

@@ -1,3 +1,5 @@
+import { IS_MAC } from "../../../platform/tauri/platform";
+import { canonicalShortcut } from "../../quick-composer/model/quickComposerShortcut";
 import { schedulePreferencesMirror } from "../../settings/model/kvPreferences";
 import type { IslandAnimationTier, IslandMode } from "./types";
 
@@ -8,6 +10,9 @@ export const ISLAND_PREF_KEYS = {
   smartSuppress: "pulsecode.island.smartSuppress",
   showQuota: "pulsecode.island.showQuota",
   animationTier: "pulsecode.island.animationTier",
+  quickPromptEnabled: "pulsecode.island.quickPromptEnabled",
+  quickPromptShortcut: "pulsecode.island.quickPromptShortcut",
+  quickPromptFocusOnLaunch: "pulsecode.island.quickPromptFocusOnLaunch",
 } as const;
 
 export const ISLAND_PREFS_CHANGE_EVENT = "pulsecode:island-prefs-change";
@@ -19,7 +24,32 @@ export type IslandPreferences = {
   smartSuppress: boolean;
   showQuota: boolean;
   animationTier: IslandAnimationTier;
+  quickPromptEnabled: boolean;
+  quickPromptShortcut: string;
+  quickPromptFocusOnLaunch: boolean;
 };
+
+export function defaultIslandQuickPromptShortcut(isMac = IS_MAC): string {
+  return isMac ? "Command+Shift+Space" : "Control+Shift+Space";
+}
+
+export function detectQuickPromptShortcutConflict({
+  islandShortcut,
+  quickComposerEnabled,
+  quickComposerShortcut,
+  isMac = IS_MAC,
+}: {
+  islandShortcut: string;
+  quickComposerEnabled: boolean;
+  quickComposerShortcut: string;
+  isMac?: boolean;
+}): string | null {
+  if (!isMac || !quickComposerEnabled) return null;
+  const a = canonicalShortcut(islandShortcut);
+  const b = canonicalShortcut(quickComposerShortcut);
+  if (!a || !b || a !== b) return null;
+  return "Conflicts with Quick Composer shortcut on macOS. Change one of them or disable the other.";
+}
 
 function readRaw(key: string): string | null {
   try {
@@ -97,6 +127,34 @@ export function saveIslandAnimationTier(value: IslandAnimationTier): void {
   writeRaw(ISLAND_PREF_KEYS.animationTier, value);
 }
 
+export function loadIslandQuickPromptEnabled(defaultValue = !IS_MAC): boolean {
+  return parseBool(readRaw(ISLAND_PREF_KEYS.quickPromptEnabled), defaultValue);
+}
+
+export function saveIslandQuickPromptEnabled(value: boolean): void {
+  writeRaw(ISLAND_PREF_KEYS.quickPromptEnabled, value ? "1" : "0");
+}
+
+export function loadIslandQuickPromptShortcut(): string {
+  const raw = readRaw(ISLAND_PREF_KEYS.quickPromptShortcut);
+  const fallback = defaultIslandQuickPromptShortcut();
+  if (!raw || !raw.trim()) return fallback;
+  return canonicalShortcut(raw.trim()) ?? fallback;
+}
+
+export function saveIslandQuickPromptShortcut(value: string): void {
+  const normalized = canonicalShortcut(value.trim()) ?? defaultIslandQuickPromptShortcut();
+  writeRaw(ISLAND_PREF_KEYS.quickPromptShortcut, normalized);
+}
+
+export function loadIslandQuickPromptFocusOnLaunch(): boolean {
+  return parseBool(readRaw(ISLAND_PREF_KEYS.quickPromptFocusOnLaunch), false);
+}
+
+export function saveIslandQuickPromptFocusOnLaunch(value: boolean): void {
+  writeRaw(ISLAND_PREF_KEYS.quickPromptFocusOnLaunch, value ? "1" : "0");
+}
+
 export function loadIslandPreferences(defaultEnabled = true): IslandPreferences {
   return {
     enabled: loadIslandEnabled(defaultEnabled),
@@ -105,5 +163,8 @@ export function loadIslandPreferences(defaultEnabled = true): IslandPreferences 
     smartSuppress: loadIslandSmartSuppress(),
     showQuota: loadIslandShowQuota(),
     animationTier: loadIslandAnimationTier(),
+    quickPromptEnabled: loadIslandQuickPromptEnabled(),
+    quickPromptShortcut: loadIslandQuickPromptShortcut(),
+    quickPromptFocusOnLaunch: loadIslandQuickPromptFocusOnLaunch(),
   };
 }

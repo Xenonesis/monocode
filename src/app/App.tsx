@@ -13336,6 +13336,7 @@ function Workspace({
       setSettingsOpen(false);
       onOpenInbox();
     },
+    onQuickLaunch: (launch, id) => launchQuickSessionRef.current(launch, id),
   });
 
   const onOpenLinkedWorkItem = useCallback(
