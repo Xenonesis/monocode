@@ -368,6 +368,13 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     keywords: "island quick prompt focus background launch",
   },
   {
+    id: "agent-island-hook-server",
+    section: "general",
+    label: "External CLI Hooks",
+    keywords:
+      "island external cli hook server claude codex opencode gemini terminal approval doctor",
+  },
+  {
     id: "file-tabs",
     section: "general",
     label: "File tabs",
