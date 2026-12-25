@@ -14,5 +14,10 @@ fn main() {
             std::env::args().skip(2).collect(),
         ));
     }
+    if std::env::args().nth(1).as_deref() == Some("hook-bridge") {
+        std::process::exit(pulsecode_lib::agent_island::hook_bridge::run(
+            std::env::args().skip(2).collect(),
+        ));
+    }
     pulsecode_lib::run()
 }

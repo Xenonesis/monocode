@@ -54,3 +54,7 @@ pub fn sync_bounds_and_notify(
     })
     .map_err(|err| err.to_string())
 }
+
+pub fn focus_terminal_by_pid(_pid: Option<u32>) -> bool {
+    false
+}

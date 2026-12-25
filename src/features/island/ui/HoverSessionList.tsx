@@ -151,15 +151,24 @@ export function HoverSessionList({
               <button
                 key={`${session.windowLabel ?? "main"}:${session.id}`}
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  if (session.source === "external" && session.externalSessionId) {
+                    void onDispatch({
+                      kind: "externalFocusTerminal",
+                      externalSessionId: session.externalSessionId,
+                      pid: session.terminalPid,
+                      cwd: session.cwd,
+                    });
+                    return;
+                  }
                   void onDispatch({
                     kind: "focusSession",
                     windowLabel: session.windowLabel,
                     sessionId: session.id,
                     tabId: session.tabId,
                     cwd: session.cwd,
-                  })
-                }
+                  });
+                }}
                 className="flex items-center gap-2.5 rounded-xl border border-transparent bg-white/4 px-2.5 py-2 text-left transition-colors hover:border-white/10 hover:bg-white/9"
               >
                 {session.mascotName ? (
@@ -180,6 +189,11 @@ export function HoverSessionList({
                     <span className="truncate text-[12px] font-medium text-white/90">
                       {session.title}
                     </span>
+                    {session.source === "external" ? (
+                      <span className="shrink-0 rounded border border-white/15 bg-white/8 px-1 py-px text-[8px] font-semibold tracking-wide text-white/70 uppercase">
+                        CLI
+                      </span>
+                    ) : null}
                     <span className="shrink-0 text-[10px] text-white/45">
                       {session.projectName}
                     </span>

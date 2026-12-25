@@ -37,8 +37,18 @@ export function BlockingOverlay({
   const isApproval = item.priority === "awaiting_approval";
   const isQuestion = item.priority === "awaiting_question";
   const isCi = item.priority === "ci_failed";
+  const isExternal = item.source === "external";
 
   const openTarget = () => {
+    if (isExternal && item.externalSessionId) {
+      void onDispatch({
+        kind: "externalOpenInPulseCode",
+        externalSessionId: item.externalSessionId,
+        harness: item.cli ?? "claude",
+        cwd: item.cwd,
+      });
+      return;
+    }
     if (isCi && item.repo && item.prNumber != null) {
       void onDispatch({
         kind: "focusCiPr",
@@ -110,6 +120,20 @@ export function BlockingOverlay({
   };
 
   const submitApproval = (decision: "allow" | "deny", feedback?: string) => {
+    if (isExternal) {
+      if (!item.externalSessionId || !item.hookRequestId) return;
+      onFocusableChange(false);
+      setDenyNoteOpen(false);
+      setDenyNote("");
+      void onDispatch({
+        kind: "externalRespondApproval",
+        externalSessionId: item.externalSessionId,
+        hookRequestId: item.hookRequestId,
+        decision,
+        ...(feedback && feedback.trim() ? { reason: feedback.trim() } : {}),
+      });
+      return;
+    }
     if (!item.sessionId || item.requestId == null) return;
     onFocusableChange(false);
     setDenyNoteOpen(false);
@@ -148,6 +172,11 @@ export function BlockingOverlay({
         >
           {badgeLabel}
         </span>
+        {isExternal ? (
+          <span className="shrink-0 rounded-full border border-white/15 bg-white/8 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-white/75 uppercase">
+            External CLI
+          </span>
+        ) : null}
         <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-white/90">
           {item.projectLabel} · {item.title}
         </span>

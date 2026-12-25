@@ -35,6 +35,9 @@ export type IslandSessionItem = {
   subagentCount: number;
   updatedAt: number;
   isFocusedInWorkspace: boolean;
+  externalSessionId?: string;
+  terminalPid?: number;
+  supportsBlockingApprovals?: boolean;
 };
 
 export type IslandQuestionOption = {
@@ -75,6 +78,10 @@ export type IslandAttentionItem = {
   repo?: string;
   prNumber?: number;
   isFocusedInWorkspace: boolean;
+  source?: "pulsecode" | "external";
+  externalSessionId?: string;
+  hookRequestId?: string;
+  cli?: string;
 };
 
 export type IslandUsageSummary = {
@@ -193,7 +200,62 @@ export type IslandAction =
       draft: boolean;
       attachmentPaths: string[];
       reveal: boolean;
+    }
+  | {
+      kind: "externalRespondApproval";
+      externalSessionId: string;
+      hookRequestId: string;
+      decision: "allow" | "deny";
+      reason?: string;
+    }
+  | {
+      kind: "externalFocusTerminal";
+      externalSessionId: string;
+      pid?: number;
+      cwd: string;
+    }
+  | {
+      kind: "externalOpenInPulseCode";
+      externalSessionId: string;
+      harness: string;
+      cwd: string;
     };
+
+export type HookServerStatus = {
+  running: boolean;
+  transport: string;
+  endpoint: string;
+  port?: number;
+  stateFile: string;
+  activeExternalSessions: number;
+  pendingRequests: number;
+  error?: string;
+};
+
+export type CliHookCapabilities = {
+  supportsBlockingApprovals: boolean;
+  supportsQuestions: boolean;
+  supportsQuickReply: boolean;
+};
+
+export type CliHookStatus = {
+  id: string;
+  name: string;
+  configPath: string;
+  configExists: boolean;
+  installed: boolean;
+  healthy: boolean;
+  capabilities: CliHookCapabilities;
+  statusNote: string;
+};
+
+export type HookDoctorReport = {
+  bridgeExecutable: string;
+  bridgeAvailable: boolean;
+  wslInteropNote?: string;
+  server: HookServerStatus;
+  clis: CliHookStatus[];
+};
 
 export type IslandActionEnvelope = {
   actionId: string;

@@ -51,6 +51,22 @@ beforeEach(() => {
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === "agent_island_list_displays") return [];
     if (command === "agent_island_get_delivery_state") return { isWayland: false };
+    if (command === "agent_island_hook_doctor") {
+      return {
+        bridgeExecutable: "PulseCode.exe",
+        bridgeAvailable: true,
+        server: {
+          running: true,
+          transport: "tcp",
+          endpoint: "127.0.0.1:12345",
+          port: 12345,
+          stateFile: "~/.pulsecode/island-hook.json",
+          activeExternalSessions: 0,
+          pendingRequests: 0,
+        },
+        clis: [],
+      };
+    }
     return undefined;
   });
 });

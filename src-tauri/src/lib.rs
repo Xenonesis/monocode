@@ -1,7 +1,7 @@
 use tauri::Manager;
 
 mod account_identity;
-mod agent_island;
+pub mod agent_island;
 mod artifacts;
 mod audit;
 mod automations;
@@ -815,6 +815,10 @@ pub fn run() {
             agent_island::agent_island_inspect_files,
             agent_island::agent_island_set_quick_prompt_shortcut,
             agent_island::agent_island_open_quick_prompt,
+            agent_island::agent_island_get_hook_status,
+            agent_island::agent_island_hook_doctor,
+            agent_island::agent_island_install_cli_hook,
+            agent_island::agent_island_uninstall_cli_hook,
         ])
         .build(context)
         .expect("error while building PulseCode");
@@ -874,6 +878,7 @@ pub fn run() {
             window::request_quit(handle);
         }
         tauri::RunEvent::Exit => {
+            agent_island::shutdown(handle);
             handle.state::<remote::RemoteConnections>().shutdown();
             reap_harness_children(handle);
         }

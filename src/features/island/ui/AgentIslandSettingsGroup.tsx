@@ -39,6 +39,7 @@ import type {
   IslandDisplayInfo,
   IslandMode,
 } from "../model/types";
+import { ExternalCliHooksGroup } from "./ExternalCliHooksGroup";
 
 type ShortcutModifier = "metaKey" | "ctrlKey" | "altKey" | "shiftKey";
 
@@ -252,6 +253,7 @@ export function AgentIslandSettingsGroup() {
   };
 
   return (
+    <>
     <Group title="Agent Island">
       <Row
         id="agent-island"
@@ -407,5 +409,7 @@ export function AgentIslandSettingsGroup() {
         />
       </Row>
     </Group>
+    <ExternalCliHooksGroup />
+    </>
   );
 }

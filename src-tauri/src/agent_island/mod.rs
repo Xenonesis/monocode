@@ -1,4 +1,8 @@
 pub mod display_controller;
+pub mod hook_adapters;
+pub mod hook_bridge;
+pub mod hook_protocol;
+pub mod hook_server;
 pub mod monitor;
 
 #[cfg(target_os = "macos")]
@@ -12,7 +16,7 @@ mod platform;
 mod platform;
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -25,6 +29,8 @@ use tokio::sync::oneshot;
 
 use crate::window::AGENT_ISLAND_LABEL;
 use display_controller::{DisplayController, DisplayLevel, IslandMode};
+use hook_adapters::{CliHookStatus, HookDoctorReport};
+use hook_server::{HookServer, HookServerStatus};
 use monitor::IslandDisplayInfo;
 
 pub const EVENT_STATE: &str = "agent_island_state";
@@ -74,6 +80,12 @@ pub struct IslandSessionItem {
     pub updated_at: u64,
     #[serde(default)]
     pub is_focused_in_workspace: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_pid: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supports_blocking_approvals: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -128,6 +140,14 @@ pub struct IslandAttentionItem {
     pub pr_number: Option<u64>,
     #[serde(default)]
     pub is_focused_in_workspace: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hook_request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cli: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -266,6 +286,27 @@ pub enum IslandAction {
         #[serde(default)]
         reveal: bool,
     },
+    #[serde(rename_all = "camelCase")]
+    ExternalRespondApproval {
+        external_session_id: String,
+        hook_request_id: String,
+        decision: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    ExternalFocusTerminal {
+        external_session_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pid: Option<u32>,
+        cwd: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    ExternalOpenInPulseCode {
+        external_session_id: String,
+        harness: String,
+        cwd: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -287,6 +328,9 @@ impl IslandAction {
             | Self::DismissAttention { window_label, .. }
             | Self::AttachFiles { window_label, .. }
             | Self::QuickLaunch { window_label, .. } => window_label.as_deref(),
+            Self::ExternalRespondApproval { .. }
+            | Self::ExternalFocusTerminal { .. }
+            | Self::ExternalOpenInPulseCode { .. } => None,
         }
     }
 }
@@ -425,6 +469,8 @@ pub struct AgentIslandState {
     inner: Mutex<HubInner>,
     pending_acks: Mutex<HashMap<String, oneshot::Sender<Result<(), String>>>>,
     quick_prompt_shortcut: Mutex<Option<Shortcut>>,
+    hook_server: Mutex<Option<Arc<HookServer>>>,
+    hook_error: Mutex<Option<String>>,
 }
 
 impl Default for AgentIslandState {
@@ -433,6 +479,18 @@ impl Default for AgentIslandState {
             inner: Mutex::new(HubInner::new()),
             pending_acks: Mutex::new(HashMap::new()),
             quick_prompt_shortcut: Mutex::new(None),
+            hook_server: Mutex::new(None),
+            hook_error: Mutex::new(None),
+        }
+    }
+}
+
+pub fn shutdown(app: &AppHandle) {
+    if let Some(state) = app.try_state::<AgentIslandState>() {
+        if let Ok(mut guard) = state.hook_server.lock() {
+            if let Some(server) = guard.take() {
+                server.shutdown();
+            }
         }
     }
 }
@@ -486,6 +544,50 @@ fn peek_gen() -> &'static std::sync::atomic::AtomicU64 {
 
 pub fn init(app: &AppHandle) {
     app.manage(AgentIslandState::default());
+    // Start the authenticated local hook server for optional external CLI adapters.
+    let hook_app = app.clone();
+    match HookServer::start_default(Arc::new(move |is_blocking, is_completed| {
+        let Some(state) = hook_app.try_state::<AgentIslandState>() else {
+            return;
+        };
+        let (level_change, peek_delay) = {
+            let Ok(mut guard) = state.inner.lock() else {
+                return;
+            };
+            let now = Instant::now();
+            if is_blocking {
+                guard.display_controller.on_alert(true, now)
+            } else if is_completed {
+                guard.display_controller.on_alert(false, now)
+            } else {
+                (None, None)
+            }
+        };
+        if let Some(level) = level_change {
+            emit_level(&hook_app, level);
+            emit_delivery(&hook_app, &state);
+        }
+        if let Some(delay) = peek_delay {
+            schedule_peek_expiry(hook_app.clone(), delay);
+        }
+        emit_state(&hook_app, &state);
+    })) {
+        Ok(server) => {
+            if let Some(state) = app.try_state::<AgentIslandState>() {
+                if let Ok(mut guard) = state.hook_server.lock() {
+                    *guard = Some(server);
+                }
+            }
+        }
+        Err(err) => {
+            if let Some(state) = app.try_state::<AgentIslandState>() {
+                if let Ok(mut guard) = state.hook_error.lock() {
+                    *guard = Some(err.clone());
+                }
+            }
+            eprintln!("agent_island: failed to start hook server: {err}");
+        }
+    }
     // Defer creation so the main workspace paints first. On Wayland default is off.
     if !platform::is_wayland() {
         let handle = app.clone();
@@ -594,16 +696,116 @@ fn reposition_window(app: &AppHandle, state: &AgentIslandState, window: &Webview
 }
 
 fn emit_state(app: &AppHandle, state: &AgentIslandState) {
+    let external = state
+        .hook_server
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
+        .map(|srv| srv.snapshot_records());
     let Ok(guard) = state.inner.lock() else {
         return;
     };
-    let snapshot = guard.build_snapshot(Instant::now());
+    let mut snapshot = guard.build_snapshot(Instant::now());
+    let dismissed = guard.dismissed_attention_ids.clone();
     drop(guard);
+    if let Some((ext_sessions, ext_attentions)) = external {
+        merge_external_records(&mut snapshot, ext_sessions, ext_attentions, &dismissed);
+    }
     let _ = app.emit_to(
         EventTarget::webview_window(AGENT_ISLAND_LABEL),
         EVENT_STATE,
         snapshot,
     );
+}
+
+fn merge_external_records(
+    snapshot: &mut IslandSnapshot,
+    ext_sessions: Vec<hook_server::ExternalSessionRecord>,
+    ext_attentions: Vec<hook_server::ExternalAttentionRecord>,
+    dismissed: &HashMap<String, u64>,
+) {
+    for rec in ext_sessions {
+        snapshot.updated_at = snapshot.updated_at.max(rec.updated_at);
+        snapshot.sessions.push(IslandSessionItem {
+            id: format!("ext:{}", rec.external_session_id),
+            source: "external".to_string(),
+            window_label: None,
+            tab_id: None,
+            project_name: hook_protocol::project_name_from_cwd(&rec.cwd),
+            cwd: rec.cwd,
+            title: rec.title,
+            harness: rec.cli,
+            mascot_name: None,
+            mascot_color: None,
+            phase: rec.phase,
+            active_tool_label: rec.active_tool_label,
+            diff_stats: None,
+            subagent_count: 0,
+            updated_at: rec.updated_at,
+            is_focused_in_workspace: false,
+            external_session_id: Some(rec.external_session_id),
+            terminal_pid: rec.terminal_pid,
+            supports_blocking_approvals: Some(rec.supports_blocking_approvals),
+        });
+    }
+    for att in ext_attentions {
+        if dismissed.contains_key(&att.id) {
+            continue;
+        }
+        snapshot.updated_at = snapshot.updated_at.max(att.timestamp);
+        let questions = att.questions.map(|qs| {
+            qs.into_iter()
+                .map(|q| IslandQuestionField {
+                    id: q.id,
+                    header: q.header,
+                    prompt: q.prompt,
+                    multi_select: q.multi_select,
+                    allow_custom: q.allow_custom,
+                    options: q
+                        .options
+                        .into_iter()
+                        .map(|o| IslandQuestionOption {
+                            id: o.id,
+                            label: o.label,
+                            description: o.description,
+                        })
+                        .collect(),
+                })
+                .collect()
+        });
+        snapshot.attention_queue.push(IslandAttentionItem {
+            id: att.id,
+            priority: att.priority,
+            title: att.title,
+            subtitle: att.subtitle,
+            project_label: att.project_label,
+            timestamp: att.timestamp,
+            window_label: None,
+            session_id: Some(format!("ext:{}", att.external_session_id)),
+            tab_id: None,
+            cwd: att.cwd,
+            request_id: None,
+            tool_preview: att.tool_preview,
+            questions,
+            repo: None,
+            pr_number: None,
+            is_focused_in_workspace: false,
+            source: Some("external".to_string()),
+            external_session_id: Some(att.external_session_id),
+            hook_request_id: Some(att.hook_request_id),
+            cli: Some(att.cli),
+        });
+    }
+    snapshot.sessions.sort_by(|a, b| {
+        phase_rank(&a.phase)
+            .cmp(&phase_rank(&b.phase))
+            .then_with(|| b.updated_at.cmp(&a.updated_at))
+    });
+    snapshot.attention_queue.sort_by(|a, b| {
+        priority_rank(&a.priority)
+            .cmp(&priority_rank(&b.priority))
+            .then_with(|| b.timestamp.cmp(&a.timestamp))
+    });
 }
 
 fn emit_delivery(app: &AppHandle, state: &AgentIslandState) {
@@ -815,8 +1017,20 @@ pub fn agent_island_sync_workspace(
 pub fn agent_island_get_state(
     state: State<'_, AgentIslandState>,
 ) -> Result<IslandSnapshot, String> {
+    let external = state
+        .hook_server
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
+        .map(|srv| srv.snapshot_records());
     let guard = state.inner.lock().map_err(|_| "island lock poisoned")?;
-    Ok(guard.build_snapshot(Instant::now()))
+    let mut snapshot = guard.build_snapshot(Instant::now());
+    let dismissed = guard.dismissed_attention_ids.clone();
+    drop(guard);
+    if let Some((ext_sessions, ext_attentions)) = external {
+        merge_external_records(&mut snapshot, ext_sessions, ext_attentions, &dismissed);
+    }
+    Ok(snapshot)
 }
 
 #[tauri::command]
@@ -833,7 +1047,81 @@ pub async fn agent_island_dispatch(
     state: State<'_, AgentIslandState>,
     action: IslandAction,
 ) -> Result<(), String> {
+    if let IslandAction::ExternalRespondApproval {
+        ref external_session_id,
+        ref hook_request_id,
+        ref decision,
+        ref reason,
+    } = action
+    {
+        let server = state
+            .hook_server
+            .lock()
+            .map_err(|_| "hook server lock poisoned")?
+            .clone()
+            .ok_or_else(|| "External CLI hook server is not running.".to_string())?;
+        server.respond_approval(
+            external_session_id,
+            hook_request_id,
+            decision,
+            reason.clone(),
+        )?;
+        emit_state(&app, &state);
+        return Ok(());
+    }
+
+    if let IslandAction::ExternalFocusTerminal { pid, .. } = action {
+        if platform::focus_terminal_by_pid(pid) {
+            return Ok(());
+        }
+        return Err("Could not locate the terminal window for this CLI session.".to_string());
+    }
+
+    if let IslandAction::ExternalOpenInPulseCode {
+        ref cwd,
+        ref harness,
+        ..
+    } = action
+    {
+        let target = crate::window::workspace_windows(&app)
+            .first()
+            .map(|w| w.label().to_string());
+        if let Some(label) = target {
+            if let Some(window) = app.get_webview_window(&label) {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+            return Ok(());
+        }
+        let target_window = crate::window::open_session_window(&app, true)?;
+        let target_label = target_window.label().to_string();
+        let _ = app.emit_to(
+            EventTarget::webview_window(target_label),
+            EVENT_ACTION,
+            IslandActionEnvelope {
+                action_id: format!("ext-open-{}", hook_protocol::now_millis()),
+                action: IslandAction::QuickLaunch {
+                    window_label: None,
+                    prompt: String::new(),
+                    cwd: cwd.clone(),
+                    harness: harness.clone(),
+                    model: None,
+                    draft: true,
+                    attachment_paths: Vec::new(),
+                    reveal: true,
+                },
+            },
+        );
+        return Ok(());
+    }
+
     if let IslandAction::DismissAttention { ref id, .. } = action {
+        if id.starts_with("ext:") {
+            if let Some(server) = state.hook_server.lock().ok().and_then(|g| g.clone()) {
+                let _ = server.dismiss_attention(id);
+            }
+        }
         if let Ok(mut guard) = state.inner.lock() {
             let ts = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -1254,6 +1542,49 @@ pub fn agent_island_open_quick_prompt(
     open_quick_prompt(&app, &state)
 }
 
+fn current_hook_server_status(state: &AgentIslandState) -> HookServerStatus {
+    if let Some(server) = state.hook_server.lock().ok().and_then(|g| g.clone()) {
+        return server.status();
+    }
+    let error = state.hook_error.lock().ok().and_then(|g| g.clone());
+    HookServerStatus {
+        running: false,
+        transport: if cfg!(windows) {
+            "tcp".to_string()
+        } else {
+            "uds".to_string()
+        },
+        endpoint: String::new(),
+        port: None,
+        state_file: hook_protocol::default_state_file_path()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default(),
+        active_external_sessions: 0,
+        pending_requests: 0,
+        error,
+    }
+}
+
+#[tauri::command]
+pub fn agent_island_get_hook_status(state: State<'_, AgentIslandState>) -> HookServerStatus {
+    current_hook_server_status(&state)
+}
+
+#[tauri::command]
+pub fn agent_island_hook_doctor(state: State<'_, AgentIslandState>) -> HookDoctorReport {
+    hook_adapters::run_hook_doctor(current_hook_server_status(&state))
+}
+
+#[tauri::command]
+pub fn agent_island_install_cli_hook(cli: String) -> Result<CliHookStatus, String> {
+    hook_adapters::install_cli_hook(cli.trim())
+}
+
+#[tauri::command]
+pub fn agent_island_uninstall_cli_hook(cli: String) -> Result<CliHookStatus, String> {
+    hook_adapters::uninstall_cli_hook(cli.trim())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1276,6 +1607,9 @@ mod tests {
             subagent_count: 0,
             updated_at,
             is_focused_in_workspace: false,
+            external_session_id: None,
+            terminal_pid: None,
+            supports_blocking_approvals: None,
         }
     }
 
@@ -1374,6 +1708,10 @@ mod tests {
                     repo: Some("o/r".into()),
                     pr_number: Some(1),
                     is_focused_in_workspace: false,
+                    source: None,
+                    external_session_id: None,
+                    hook_request_id: None,
+                    cli: None,
                 }],
                 usage_summary: None,
                 recent_projects: vec![],
