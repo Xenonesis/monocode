@@ -5,11 +5,11 @@ use tokio::sync::mpsc;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetAncestor, GetCursorPos, GetWindow, GetWindowLongPtrW, GetWindowRect, IsWindowVisible,
-    SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, WindowFromPoint, GA_ROOT,
-    GWL_EXSTYLE, GW_HWNDPREV, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, SW_SHOWNOACTIVATE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_NCDESTROY, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    GetAncestor, GetCursorPos, GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowRect,
+    IsWindowVisible, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    WindowFromPoint, GA_ROOT, GWL_EXSTYLE, GW_HWNDPREV, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_SHOWNOACTIVATE, WM_DISPLAYCHANGE, WM_DPICHANGED,
+    WM_NCDESTROY, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
 
 const DISPLAY_SUBCLASS_ID: usize = 0x5043_4953; // "PCIS"
@@ -84,14 +84,31 @@ pub fn set_focusable(window: &WebviewWindow, focusable: bool) {
         return;
     };
     let hwnd = hwnd.0 as HWND;
-    unsafe {
+    let needs_activation = unsafe {
+        let current = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as usize;
+        let was_noactivate = (current & WS_EX_NOACTIVATE as usize) != 0;
         apply_ex_style(hwnd, None, focusable);
         if focusable {
-            let _ = SetForegroundWindow(hwnd);
+            let fg_changed = GetForegroundWindow() != hwnd;
+            if fg_changed {
+                let _ = SetForegroundWindow(hwnd);
+            }
+            was_noactivate || fg_changed
+        } else {
+            false
         }
-    }
-    if focusable {
+    };
+    if focusable && needs_activation {
         let _ = window.set_focus();
+        let handle = window.clone();
+        let _ = window.app_handle().run_on_main_thread(move || {
+            let _ = handle.with_webview(|webview| unsafe {
+                use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC;
+                let _ = webview
+                    .controller()
+                    .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+            });
+        });
     }
 }
 

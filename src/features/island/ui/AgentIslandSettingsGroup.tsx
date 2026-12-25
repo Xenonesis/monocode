@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   isGlobalShortcut,
   quickComposerShortcutLabel,
+  quickComposerShortcutPreview,
   shortcutFromKeyEvent,
 } from "../../quick-composer/model/quickComposerShortcut";
 import {
@@ -39,6 +40,20 @@ import type {
   IslandMode,
 } from "../model/types";
 
+type ShortcutModifier = "metaKey" | "ctrlKey" | "altKey" | "shiftKey";
+
+function shortcutModifier(event: KeyboardEvent): ShortcutModifier | null {
+  if (event.key === "Meta" || event.code.startsWith("Meta")) return "metaKey";
+  if (event.key === "Control" || event.code.startsWith("Control")) {
+    return "ctrlKey";
+  }
+  if (event.key === "Alt" || event.code.startsWith("Alt")) return "altKey";
+  if (event.key === "Shift" || event.code.startsWith("Shift")) {
+    return "shiftKey";
+  }
+  return null;
+}
+
 export function AgentIslandSettingsGroup() {
   const [enabled, setEnabled] = useState(() => loadIslandEnabled(true));
   const [mode, setMode] = useState<IslandMode>(loadIslandMode);
@@ -58,7 +73,14 @@ export function AgentIslandSettingsGroup() {
     loadIslandQuickPromptFocusOnLaunch,
   );
   const [recordingShortcut, setRecordingShortcut] = useState(false);
+  const [shortcutPreview, setShortcutPreview] = useState("");
   const [shortcutError, setShortcutError] = useState<string | null>(null);
+  const heldModifiersRef = useRef<Record<ShortcutModifier, boolean>>({
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+  });
   const [displays, setDisplays] = useState<IslandDisplayInfo[]>([]);
   const [isWayland, setIsWayland] = useState(false);
 
@@ -119,32 +141,106 @@ export function AgentIslandSettingsGroup() {
     saveIslandAnimationTier(next);
   };
 
-  const applyQuickPromptShortcut = async (enabledValue: boolean, chord: string) => {
-    setShortcutError(null);
-    const conflict = enabledValue
-      ? detectQuickPromptShortcutConflict({
-          islandShortcut: chord,
-          quickComposerEnabled: loadQuickComposerEnabled(),
-          quickComposerShortcut: loadQuickComposerShortcut(),
-        })
-      : null;
-    if (conflict) {
-      setShortcutError(conflict);
-      return;
-    }
-    try {
-      await invoke("agent_island_set_quick_prompt_shortcut", {
-        enabled: enabledValue,
-        shortcut: chord,
-      });
-      setQuickPromptEnabled(enabledValue);
-      setQuickPromptShortcut(chord);
-      saveIslandQuickPromptEnabled(enabledValue);
-      saveIslandQuickPromptShortcut(chord);
-    } catch (err) {
-      setShortcutError(err instanceof Error ? err.message : String(err));
-    }
-  };
+  const applyQuickPromptShortcut = useCallback(
+    async (enabledValue: boolean, chord: string) => {
+      setShortcutError(null);
+      const conflict = enabledValue
+        ? detectQuickPromptShortcutConflict({
+            islandShortcut: chord,
+            quickComposerEnabled: loadQuickComposerEnabled(),
+            quickComposerShortcut: loadQuickComposerShortcut(),
+          })
+        : null;
+      if (conflict) {
+        setShortcutError(conflict);
+        return;
+      }
+      try {
+        await invoke("agent_island_set_quick_prompt_shortcut", {
+          enabled: enabledValue,
+          shortcut: chord,
+        });
+        setQuickPromptEnabled(enabledValue);
+        setQuickPromptShortcut(chord);
+        saveIslandQuickPromptEnabled(enabledValue);
+        saveIslandQuickPromptShortcut(chord);
+      } catch (err) {
+        setShortcutError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!recordingShortcut) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const bare =
+        !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+      if (bare && event.code === "Tab") {
+        setRecordingShortcut(false);
+        setShortcutPreview("");
+        return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.key === "Escape" || event.code === "Escape") {
+        setRecordingShortcut(false);
+        setShortcutPreview("");
+        setShortcutError(null);
+        return;
+      }
+      const modifier = shortcutModifier(event);
+      if (modifier) {
+        heldModifiersRef.current[modifier] = true;
+      }
+      const modifiers = {
+        metaKey: event.metaKey || heldModifiersRef.current.metaKey,
+        ctrlKey: event.ctrlKey || heldModifiersRef.current.ctrlKey,
+        altKey: event.altKey || heldModifiersRef.current.altKey,
+        shiftKey: event.shiftKey || heldModifiersRef.current.shiftKey,
+      };
+      setShortcutPreview(
+        quickComposerShortcutPreview(
+          modifiers,
+          modifier ? undefined : event.code,
+          event.key,
+        ),
+      );
+      if (modifier) {
+        setShortcutError(null);
+        return;
+      }
+      const next = shortcutFromKeyEvent({ ...modifiers, code: event.code });
+      if (!next || !isGlobalShortcut(next)) {
+        setShortcutError("Use Command or Control with another key.");
+        return;
+      }
+      setRecordingShortcut(false);
+      setShortcutPreview("");
+      void applyQuickPromptShortcut(quickPromptEnabled, next);
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      const modifier = shortcutModifier(event);
+      if (!modifier) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      heldModifiersRef.current[modifier] = false;
+      const modifiers = {
+        metaKey: event.metaKey || heldModifiersRef.current.metaKey,
+        ctrlKey: event.ctrlKey || heldModifiersRef.current.ctrlKey,
+        altKey: event.altKey || heldModifiersRef.current.altKey,
+        shiftKey: event.shiftKey || heldModifiersRef.current.shiftKey,
+      };
+      modifiers[modifier] = false;
+      setShortcutPreview(quickComposerShortcutPreview(modifiers));
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+    };
+  }, [applyQuickPromptShortcut, quickPromptEnabled, recordingShortcut]);
 
   const onQuickPromptEnabled = (next: boolean) => {
     void applyQuickPromptShortcut(next, quickPromptShortcut);
@@ -258,24 +354,15 @@ export function AgentIslandSettingsGroup() {
           <button
             type="button"
             onClick={() => {
+              heldModifiersRef.current = {
+                metaKey: false,
+                ctrlKey: false,
+                altKey: false,
+                shiftKey: false,
+              };
+              setShortcutPreview("");
               setShortcutError(null);
               setRecordingShortcut((prev) => !prev);
-            }}
-            onKeyDown={(e) => {
-              if (!recordingShortcut) return;
-              e.preventDefault();
-              e.stopPropagation();
-              if (e.key === "Escape") {
-                setRecordingShortcut(false);
-                return;
-              }
-              const next = shortcutFromKeyEvent(e);
-              if (!next || !isGlobalShortcut(next)) {
-                setShortcutError("Use Command or Control with another key.");
-                return;
-              }
-              setRecordingShortcut(false);
-              void applyQuickPromptShortcut(quickPromptEnabled, next);
             }}
             className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium outline-none transition-colors ${
               recordingShortcut
@@ -284,13 +371,14 @@ export function AgentIslandSettingsGroup() {
             }`}
           >
             {recordingShortcut
-              ? "Press shortcut…"
+              ? shortcutPreview || "Press shortcut…"
               : quickComposerShortcutLabel(quickPromptShortcut)}
           </button>
           <button
             type="button"
             onClick={() => {
               setRecordingShortcut(false);
+              setShortcutPreview("");
               void applyQuickPromptShortcut(
                 quickPromptEnabled,
                 defaultIslandQuickPromptShortcut(),
