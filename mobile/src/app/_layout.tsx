@@ -15,6 +15,7 @@ import {
 } from "@/features/connection/ConnectionProvider";
 import { WorkspaceGate } from "@/features/connection/WorkspaceGate";
 
+import { AgentIslandHost } from "@/features/island/AgentIslandHost";
 import { SessionNotifications } from "@/features/notifications/SessionNotifications";
 import { SessionActivity } from "@/features/sessions/SessionActivity";
 import { SessionFrame } from "@/features/sessions/SessionScreen";
@@ -179,6 +180,7 @@ function LinkedWorkspace() {
     <WorkspaceProvider key={connection.pairing?.desktop.deviceId}>
       <SessionNotifications />
       <SessionActivity />
+      <AgentIslandHost />
       <WorkspaceLayout sidebar={!monoOnly}>
         <ScenePagerHost drawer={monoOnly ? undefined : <WorkspaceDrawer />}>
           <Timed id="persistent frame">

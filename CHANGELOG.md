@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-25
+
+### Added
+
+- **Android Dynamic Island (3-Layer Mobile Companion Experience)**: Monitor active coding agents and respond to permission prompts on Android from inside the app, the status bar, or over any other app.
+  - **In-App Dynamic Island Pill**: Animated top-center pill built with Reanimated that expands on tap for inline `Allow` / `Deny` approvals, active session switching, and Quick Prompt.
+  - **Android Ongoing Live Notification**: Persistent `island_live` notification channel with quick `Allow`, `Deny`, `Open`, and `Hide` actions when agents are running or awaiting approval in the background.
+  - **System-Wide Floating Overlay**: Optional draggable `TYPE_APPLICATION_OVERLAY` pill over other apps, with a dedicated **Agent Dynamic Island** section in Settings (Smart Auto / Always-On modes, per-layer toggles, and one-tap overlay permission setup).
+
+### Changed
+
+- **Dependency Updates**: Updated desktop (`vite`, `@vitejs/plugin-react`, `streamdown`, `shiki`, `@hugeicons/core-free-icons`), mobile (Expo SDK 58 patches), website (`lucide-react`, `vgpu`), and Rust workspace crates to their latest compatible releases.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added

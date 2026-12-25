@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams, useNavigationContainerRef } from "expo-router";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Linking,
   Platform,
   StyleSheet,
@@ -13,6 +14,11 @@ import { showAlert } from "@/ui/alert";
 
 import { useConnection } from "@/features/connection/ConnectionProvider";
 import { MONOS_ENABLED } from "@/features/connection/selection";
+import { useIslandPreferences } from "@/features/island/islandPreferences";
+import {
+  hasOverlayPermission,
+  requestOverlayPermission,
+} from "@/features/island/nativeIsland";
 import { useNotificationsBlocked } from "@/features/notifications/SessionNotifications";
 import { useAppearancePreference } from "@/features/settings/appearance";
 import { accessMode } from "@/features/models/access";
@@ -56,6 +62,19 @@ export default function SettingsScreen() {
   const defaultModel = useDefaultModel();
   const defaultAccess = useDefaultRuntimeMode();
   const notifications = useNotificationPreferences();
+  const island = useIslandPreferences();
+  const [overlayGranted, setOverlayGranted] = useState<boolean>(false);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const refreshOverlay = () => {
+      void hasOverlayPermission().then(setOverlayGranted);
+    };
+    refreshOverlay();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") refreshOverlay();
+    });
+    return () => sub.remove();
+  }, []);
   const [openAfterStarting, setOpenAfterStarting] = useOpenSessionAfterStarting();
   const blocked = useNotificationsBlocked();
   const [monoOnly] = useMonoOnlyLayout();
@@ -200,6 +219,107 @@ export default function SettingsScreen() {
         <Text style={styles.note} onPress={() => void Linking.openSettings()}>
           Notifications are off for this app in system settings.{" "}
           <Text style={{ color: colors.accent }}>Open Settings</Text>
+        </Text>
+      ) : null}
+
+      <Text style={styles.heading}>Dynamic Island</Text>
+      <View style={styles.card}>
+        <SettingsRow
+          icon="robot"
+          label="Agent Dynamic Island"
+          onPress={() => island.setEnabled(!island.enabled)}
+          accessory={
+            <Switch
+              accessibilityLabel="Agent Dynamic Island"
+              value={island.enabled}
+              onValueChange={island.setEnabled}
+              trackColor={{ true: colors.accent }}
+            />
+          }
+        />
+        {island.enabled ? (
+          <>
+            <View style={styles.divider} />
+            <SettingsRow
+              icon="appearance"
+              label="Display mode"
+              value={island.mode === "smart" ? "Smart Auto" : "Always-On"}
+              showChevron={false}
+              onPress={() =>
+                island.setMode(island.mode === "smart" ? "always" : "smart")
+              }
+            />
+            {Platform.OS === "android" ? (
+              <>
+                <View style={styles.divider} />
+                <SettingsRow
+                  icon="check"
+                  label="Live status notification"
+                  onPress={() =>
+                    island.setOngoingNotification(!island.ongoingNotification)
+                  }
+                  accessory={
+                    <Switch
+                      accessibilityLabel="Live status notification"
+                      value={island.ongoingNotification}
+                      onValueChange={island.setOngoingNotification}
+                      trackColor={{ true: colors.accent }}
+                    />
+                  }
+                />
+                <View style={styles.divider} />
+                <SettingsRow
+                  icon="computer"
+                  label="Floating overlay"
+                  value={
+                    island.systemOverlay && !overlayGranted
+                      ? "Permission needed"
+                      : undefined
+                  }
+                  onPress={() => {
+                    if (!island.systemOverlay) {
+                      island.setSystemOverlay(true);
+                      if (!overlayGranted) void requestOverlayPermission();
+                    } else if (!overlayGranted) {
+                      void requestOverlayPermission();
+                    } else {
+                      island.setSystemOverlay(false);
+                    }
+                  }}
+                  accessory={
+                    <Switch
+                      accessibilityLabel="Floating overlay"
+                      value={island.systemOverlay}
+                      onValueChange={(next) => {
+                        island.setSystemOverlay(next);
+                        if (next && !overlayGranted) {
+                          void requestOverlayPermission();
+                        }
+                      }}
+                      trackColor={{ true: colors.accent }}
+                    />
+                  }
+                />
+              </>
+            ) : null}
+          </>
+        ) : null}
+      </View>
+      <Text style={styles.note}>
+        {island.mode === "smart"
+          ? "Smart Auto shows the island while agents are running or waiting for approval, and hides when idle."
+          : "Always-On keeps the island visible even when agents are idle for quick prompts."}
+      </Text>
+      {Platform.OS === "android" &&
+      island.enabled &&
+      island.systemOverlay &&
+      !overlayGranted ? (
+        <Text
+          style={styles.note}
+          onPress={() => void requestOverlayPermission()}
+        >
+          Allow "Display over other apps" to float Dynamic Island over other
+          apps. <Text style={{ color: colors.accent }}>Grant permission</Text>
         </Text>
       ) : null}
 

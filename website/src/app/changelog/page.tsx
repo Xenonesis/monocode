@@ -19,8 +19,29 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
-    version: "v0.3.0 — Agent Dynamic Island & External CLI Hook Server",
+    version: "v0.3.1 — Android Dynamic Island & Dependency Updates",
     tag: "Latest",
+    date: "2026-12-25",
+    highlights: [
+      "Added a 3-layer Android Dynamic Island to the Mobile Companion: an animated in-app pill, a persistent ongoing live notification, and an optional system-wide floating overlay.",
+      "Tap the pill or notification actions to Allow/Deny agent permission prompts, jump between active sessions, or send a Quick Prompt from anywhere on Android.",
+      "Added Agent Dynamic Island preferences in mobile Settings with Smart Auto and Always-On modes, per-layer toggles, and a one-tap overlay permission shortcut.",
+      "Updated desktop, mobile, website, and Rust workspace dependencies to their latest compatible releases.",
+    ],
+    links: [
+      {
+        label: "Windows Installer",
+        href: "/api/download?platform=windows&version=0.3.1",
+      },
+      {
+        label: "Android Companion",
+        href: "/api/download?platform=android&version=0.3.1",
+      },
+    ],
+  },
+  {
+    version: "v0.3.0 — Agent Dynamic Island & External CLI Hook Server",
+    tag: "Release",
     date: "2026-12-25",
     highlights: [
       "Added the Agent Dynamic Island: a compact, always-on-top floating pill that monitors active coding agents across applications without stealing focus.",
