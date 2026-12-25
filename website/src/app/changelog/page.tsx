@@ -19,8 +19,29 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
-    version: "v0.2.11 — Harness Session Control & In-App Handoff",
+    version: "v0.3.0 — Agent Dynamic Island & External CLI Hook Server",
     tag: "Latest",
+    date: "2026-12-25",
+    highlights: [
+      "Added the Agent Dynamic Island: a compact, always-on-top floating pill that monitors active coding agents across applications without stealing focus.",
+      "Inline permission approvals expand automatically in the Dynamic Island with Allow, Deny, Deny with note, and Open in PulseCode actions.",
+      "Added a File Drop Shelf for staging attachments and a cross-platform Quick Prompt global hotkey to message agents from anywhere.",
+      "Added a local loopback External CLI Hook Server and hook-bridge adapter for Claude Code, Codex, Gemini CLI, and OpenCode with one-click setup in Settings.",
+    ],
+    links: [
+      {
+        label: "Windows Installer",
+        href: "/api/download?platform=windows&version=0.3.0",
+      },
+      {
+        label: "Android Companion",
+        href: "/api/download?platform=android&version=0.3.0",
+      },
+    ],
+  },
+  {
+    version: "v0.2.11 — Harness Session Control & In-App Handoff",
+    tag: "Release",
     date: "2026-12-24",
     highlights: [
       "Extended pulsecode-cli with models list, sessions start, wait, stop, archive, local delete, and cross-harness handoff commands.",

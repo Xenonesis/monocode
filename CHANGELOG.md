@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
+### Added
+
+- **Agent Dynamic Island (Floating Always-on-Top Overlay)**: Monitor and interact with active coding agents from a compact top-center floating pill that stays visible across applications without stealing focus.
+  - **Live Agent State & Inline Approvals**: Automatically tracks running, waiting, and completed agent threads; expands into an inline approval card (`Allow`, `Deny`, `Deny with note`, `Open in PulseCode`) when an agent requests permission.
+  - **File Drop Shelf & Cross-Platform Quick Prompt**: Drag files onto the Dynamic Island to stage them as attachments, or trigger the global Quick Prompt hotkey to send a prompt directly to an active or new agent session from anywhere.
+  - **External CLI Hook Server & Adapters**: Local loopback hook server (`~/.pulsecode/island-hook.json` with 256-bit bearer token) and `PulseCode.exe hook-bridge` adapter for external CLI agents (Claude Code, Codex, Gemini CLI, OpenCode) with one-click hook installation in Settings (`Agent Dynamic Island`).
+
 ## [0.2.11] - 2026-12-24
 
 ### Added
