@@ -111,7 +111,7 @@ export function QuickPromptPanel({
   };
 
   return (
-    <div className="flex w-full max-w-[496px] flex-col gap-2.5 rounded-b-2xl border-x border-b border-white/14 bg-[#0e0e12]/97 p-3 text-white shadow-[0_6px_18px_rgba(0,0,0,0.45)] backdrop-blur-2xl">
+    <div className="flex w-full max-w-[496px] flex-col gap-2.5 rounded-b-2xl border-x border-b border-white/14 bg-[#0e0e12] p-3 text-white shadow-[0_6px_18px_rgba(0,0,0,0.45)]">
       <div className="flex items-center gap-2">
         <span className="text-[12px] font-semibold text-white/95">
           Quick Prompt

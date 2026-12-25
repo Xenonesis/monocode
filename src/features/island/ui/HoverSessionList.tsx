@@ -66,7 +66,7 @@ export function HoverSessionList({
 
   return (
     <div
-      className="flex w-full max-w-[464px] flex-col gap-2 rounded-b-2xl border-x border-b border-white/14 bg-[#0e0e12]/96 p-3 text-white shadow-[0_6px_18px_rgba(0,0,0,0.45)] backdrop-blur-2xl"
+      className="flex w-full max-w-[464px] flex-col gap-2 rounded-b-2xl border-x border-b border-white/14 bg-[#0e0e12] p-3 text-white shadow-[0_6px_18px_rgba(0,0,0,0.45)]"
       onKeyDown={(e) => {
         if (e.key === "/" && document.activeElement !== inputRef.current) {
           e.preventDefault();

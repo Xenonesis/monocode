@@ -48,7 +48,7 @@ export function CollapsedPill({
       <button
         type="button"
         onClick={onExpand}
-        className="group flex h-[28px] items-center gap-2 rounded-b-2xl border-x border-b border-white/10 bg-[#0d0d10]/92 px-3.5 text-[11px] font-medium text-white/80 shadow-[0_4px_12px_rgba(0,0,0,0.38)] backdrop-blur-xl transition-all duration-200 hover:bg-[#141418]/95 hover:text-white"
+        className="group flex h-[28px] items-center gap-2 rounded-b-2xl border-x border-b border-white/10 bg-[#0d0d10] px-3.5 text-[11px] font-medium text-white/80 shadow-[0_4px_12px_rgba(0,0,0,0.38)] transition-all duration-200 hover:bg-[#141418] hover:text-white"
         aria-label="Open Agent Dynamic Island"
       >
         {primarySession?.mascotName ? (
@@ -88,7 +88,7 @@ export function CollapsedPill({
   const hasDiff = diff && (diff.added > 0 || diff.removed > 0);
 
   return (
-    <div className="flex h-[36px] max-w-[428px] min-w-[248px] items-center gap-1 rounded-b-2xl border-x border-b border-white/12 bg-[#0d0d10]/94 pl-3.5 pr-1.5 text-[12px] text-white/90 shadow-[0_4px_14px_rgba(0,0,0,0.42)] backdrop-blur-xl transition-all duration-200 hover:border-white/20 hover:bg-[#131317]/96">
+    <div className="flex h-[36px] max-w-[428px] min-w-[248px] items-center gap-1 rounded-b-2xl border-x border-b border-white/12 bg-[#0d0d10] pl-3.5 pr-1.5 text-[12px] text-white/90 shadow-[0_4px_14px_rgba(0,0,0,0.42)] transition-all duration-200 hover:border-white/20 hover:bg-[#131317]">
       <button
         type="button"
         onClick={onExpand}

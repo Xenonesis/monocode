@@ -43,10 +43,10 @@ export function FileDropShelf({
 
   return (
     <div
-      className={`flex w-full max-w-[464px] flex-col gap-2.5 rounded-b-2xl border-x border-b p-3 text-white shadow-[0_6px_18px_rgba(0,0,0,0.45)] backdrop-blur-2xl transition-colors ${
+      className={`flex w-full max-w-[464px] flex-col gap-2.5 rounded-b-2xl border-x border-b p-3 text-white shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-colors ${
         dragOver
-          ? "border-sky-400/70 bg-[#0e1620]/96"
-          : "border-white/14 bg-[#0e0e12]/96"
+          ? "border-sky-400/70 bg-[#0e1620]"
+          : "border-white/14 bg-[#0e0e12]"
       }`}
     >
       <div className="flex items-center gap-2">
