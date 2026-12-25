@@ -125,6 +125,7 @@ import {
 } from "../editor/editorInlineAi";
 import { InlineAiBar, type InlineAiSession } from "./InlineAiBar";
 import { FilePreviewSearch } from "./FilePreviewSearch";
+import { FolderView } from "./FolderView";
 import type { EditorSnapshot } from "../model/paneHibernation";
 
 type EditorNavigationRequest = EditorNavigation & { token: number };
@@ -474,6 +475,9 @@ export function FileEditor({
   }
 
   if (loadState.status === "error") {
+    if (loadState.message === "Not a file") {
+      return <FolderView path={path} cwd={cwd} onOpenFile={onOpenFile} />;
+    }
     return (
       <div className="grid h-full place-items-center p-6">
         <div className="max-w-md text-center">
