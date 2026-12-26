@@ -796,6 +796,7 @@ pub fn run() {
             preview::preview_set_inspect,
             preview::preview_capture,
             preview::preview_close,
+            preview::preview_check_reachable,
             agent_island::agent_island_sync_workspace,
             agent_island::agent_island_get_state,
             agent_island::agent_island_get_delivery_state,

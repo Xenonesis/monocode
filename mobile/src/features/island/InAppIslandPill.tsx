@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -7,16 +7,17 @@ import {
   View,
 } from "react-native";
 import Animated, {
+  Easing,
   FadeIn,
   FadeOut,
   LinearTransition,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
-  withSequence,
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Path } from "react-native-svg";
 
 import type {
   IslandPendingApproval,
@@ -32,14 +33,19 @@ type Props = {
   onQuickPrompt: (text: string) => void;
 };
 
-function dotColorFor(status: IslandSnapshot["status"]): string {
+const SPARK_BLADE_PATH =
+  "M 11.4 10.6 C 11.2 8.2 10.4 4.8 12.0 3.0 C 13.6 4.8 12.8 8.2 12.6 10.6 Z";
+
+const BLADE_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315];
+
+function starburstColorFor(status: IslandSnapshot["status"]): string {
   switch (status) {
     case "approval":
       return "#F59E0B";
     case "question":
       return "#38BDF8";
     case "running":
-      return "#22C55E";
+      return "#E07A4B";
     case "disconnected":
       return "#EF4444";
     default:
@@ -57,30 +63,44 @@ export function InAppIslandPill({
   const insets = useSafeAreaInsets();
   const [expanded, setExpanded] = useState(false);
   const [prompt, setPrompt] = useState("");
-  const pulse = useSharedValue(1);
+  const spin = useSharedValue(0);
+  const lastPopKeyRef = useRef<string | null>(null);
 
-  const shouldPulse =
-    snapshot.status === "running" ||
-    snapshot.status === "approval" ||
-    snapshot.status === "question";
+  const isRunning = snapshot.status === "running";
+  const needsUser =
+    snapshot.status === "approval" || snapshot.status === "question";
+
+  // Auto-popup whenever the user needs to approve or answer a question.
+  const attentionKey = snapshot.pendingApproval
+    ? `approval:${snapshot.pendingApproval.conversationId}:${snapshot.pendingApproval.requestId}`
+    : needsUser && snapshot.primarySession
+      ? `question:${snapshot.primarySession.id}`
+      : null;
 
   useEffect(() => {
-    if (shouldPulse) {
-      pulse.value = withRepeat(
-        withSequence(
-          withTiming(0.35, { duration: 650 }),
-          withTiming(1, { duration: 650 }),
-        ),
+    if (attentionKey && attentionKey !== lastPopKeyRef.current) {
+      lastPopKeyRef.current = attentionKey;
+      setExpanded(true);
+    } else if (!attentionKey) {
+      lastPopKeyRef.current = null;
+    }
+  }, [attentionKey]);
+
+  useEffect(() => {
+    if (isRunning) {
+      spin.value = 0;
+      spin.value = withRepeat(
+        withTiming(360, { duration: 1800, easing: Easing.linear }),
         -1,
-        true,
+        false,
       );
     } else {
-      pulse.value = withTiming(1, { duration: 200 });
+      spin.value = withTiming(0, { duration: 220 });
     }
-  }, [shouldPulse, pulse]);
+  }, [isRunning, spin]);
 
-  const dotAnimStyle = useAnimatedStyle(() => ({
-    opacity: pulse.value,
+  const logoAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${spin.value}deg` }],
   }));
 
   const submitPrompt = () => {
@@ -91,7 +111,7 @@ export function InAppIslandPill({
     onQuickPrompt(trimmed);
   };
 
-  const dotColor = dotColorFor(snapshot.status);
+  const logoColor = starburstColorFor(snapshot.status);
 
   return (
     <View
@@ -118,13 +138,18 @@ export function InAppIslandPill({
           accessibilityRole="button"
           accessibilityLabel={`PulseCode Dynamic Island: ${snapshot.headline}`}
         >
-          <Animated.View
-            style={[
-              styles.dot,
-              { backgroundColor: dotColor },
-              dotAnimStyle,
-            ]}
-          />
+          <Animated.View style={[styles.logoSlot, logoAnimStyle]}>
+            <Svg width={18} height={18} viewBox="0 0 24 24">
+              {BLADE_ANGLES.map((angle) => (
+                <Path
+                  key={angle}
+                  d={SPARK_BLADE_PATH}
+                  fill={logoColor}
+                  transform={`rotate(${angle} 12 12)`}
+                />
+              ))}
+            </Svg>
+          </Animated.View>
           <View style={styles.headerText}>
             <Text style={styles.headline} numberOfLines={1}>
               {snapshot.headline}
@@ -283,10 +308,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  logoSlot: {
+    width: 18,
+    height: 18,
+    alignItems: "center",
+    justifyContent: "center",
   },
   headerText: {
     flex: 1,

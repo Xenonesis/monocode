@@ -1,8 +1,9 @@
 import { router, type Href } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Platform, type AppStateStatus } from "react-native";
+import { Alert, AppState, Platform, type AppStateStatus } from "react-native";
 
 import { useConnection } from "@/features/connection/ConnectionProvider";
+import { Storage } from "@/platform/storage";
 import { showAlert } from "@/ui/alert";
 
 import { InAppIslandPill } from "./InAppIslandPill";
@@ -14,9 +15,13 @@ import {
 } from "./islandState";
 import {
   addNativeIslandActionListener,
+  hasOverlayPermission,
+  requestOverlayPermission,
   stopNativeIsland,
   syncNativeIsland,
 } from "./nativeIsland";
+
+const OVERLAY_PROMPT_KEY = "island.overlayPrompted.v1";
 
 function openApprovalScreen(
   approval: {
@@ -216,6 +221,33 @@ export function AgentIslandHost() {
     return () => stopNativeIsland();
   }, []);
 
+  // Ask once on Android for "Display over other apps" permission so the outside-app overlay works.
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    if (!prefs.enabled || !prefs.systemOverlay || !connection.connected) return;
+    let cancelled = false;
+    try {
+      if (Storage.getItemSync(OVERLAY_PROMPT_KEY) === "1") return;
+    } catch {
+      return;
+    }
+    void hasOverlayPermission().then((granted) => {
+      if (cancelled || granted) return;
+      void Storage.setItem(OVERLAY_PROMPT_KEY, "1");
+      Alert.alert(
+        "Allow Dynamic Island overlay",
+        "To show active agents and approvals over other apps, allow PulseCode to display over other apps.",
+        [
+          { text: "Not now", style: "cancel" },
+          { text: "Allow", onPress: () => void requestOverlayPermission() },
+        ],
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [connection.connected, prefs.enabled, prefs.systemOverlay]);
+
   // Handle native notification / overlay button taps.
   useEffect(() => {
     if (Platform.OS !== "android") return;
@@ -264,11 +296,41 @@ export function AgentIslandHost() {
     });
   }, []);
 
+  const isActive = snapshot.status !== "idle" && snapshot.status !== "disconnected";
+  const [recentlyActive, setRecentlyActive] = useState(false);
+  const wasActiveRef = useRef(isActive);
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (isActive) {
+      if (hideTimerRef.current) {
+        clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+      wasActiveRef.current = true;
+      setRecentlyActive(true);
+      return;
+    }
+    if (wasActiveRef.current) {
+      wasActiveRef.current = false;
+      hideTimerRef.current = setTimeout(() => {
+        setRecentlyActive(false);
+        hideTimerRef.current = null;
+      }, 5_000);
+    }
+    return () => {
+      if (hideTimerRef.current) {
+        clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+    };
+  }, [isActive]);
+
   const showInAppPill =
     prefs.enabled &&
     appState === "active" &&
     connection.connected &&
-    (prefs.mode === "always" || snapshot.status !== "idle");
+    (prefs.mode === "always" || isActive || recentlyActive);
 
   if (!showInAppPill) return null;
 

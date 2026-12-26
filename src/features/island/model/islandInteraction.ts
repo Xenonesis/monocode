@@ -12,6 +12,8 @@ export type IslandPanelMode =
   | "drop"
   | "quickPrompt";
 
+export const IDLE_HIDE_DELAY_MS = 5_000;
+
 export type IslandInteractionInput = {
   sessions: readonly IslandSessionItem[];
   attentionQueue: readonly IslandAttentionItem[];
@@ -20,6 +22,8 @@ export type IslandInteractionInput = {
   silenced: boolean;
   wakeSilenced: boolean;
   smartSuppress: boolean;
+  /** Optional idle grace flag managed by the shell for auto-hiding after work ends. */
+  recentlyActive?: boolean;
 };
 
 export type IslandInteractionState = {
@@ -52,6 +56,7 @@ export function deriveIslandInteraction(
     silenced,
     wakeSilenced,
     smartSuppress,
+    recentlyActive,
   } = input;
 
   const visibleAttention = attentionQueue.filter(
@@ -122,7 +127,9 @@ export function deriveIslandInteraction(
   }
 
   if (mode === "quiet") {
-    const showPeek = hasNonBlockingAlert && !wakeSilenced;
+    const showGrace =
+      recentlyActive !== undefined ? recentlyActive : hasNonBlockingAlert;
+    const showPeek = hasRunning || (showGrace && !wakeSilenced);
     return {
       outerState: showPeek ? "compact" : "hidden",
       hasRunning,

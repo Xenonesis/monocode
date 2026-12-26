@@ -136,4 +136,65 @@ describe("deriveIslandInteraction", () => {
     });
     expect(state.outerState).toBe("expanded");
   });
+
+  it("shows compact pill while running in quiet mode", () => {
+    const state = deriveIslandInteraction({
+      sessions: [makeSession({ phase: "running" })],
+      attentionQueue: [],
+      panelMode: "collapsed",
+      mode: "quiet",
+      silenced: false,
+      wakeSilenced: false,
+      smartSuppress: true,
+      recentlyActive: false,
+    });
+    expect(state.outerState).toBe("compact");
+    expect(state.hasRunning).toBe(true);
+  });
+
+  it("stays visible during quiet idle grace then auto-hides even with stale alerts", () => {
+    const grace = deriveIslandInteraction({
+      sessions: [makeSession({ phase: "completed" })],
+      attentionQueue: [makeAttention({ priority: "completed_unread" })],
+      panelMode: "collapsed",
+      mode: "quiet",
+      silenced: false,
+      wakeSilenced: false,
+      smartSuppress: true,
+      recentlyActive: true,
+    });
+    expect(grace.outerState).toBe("compact");
+
+    const hidden = deriveIslandInteraction({
+      sessions: [makeSession({ phase: "completed" })],
+      attentionQueue: [makeAttention({ priority: "completed_unread" })],
+      panelMode: "collapsed",
+      mode: "quiet",
+      silenced: false,
+      wakeSilenced: false,
+      smartSuppress: true,
+      recentlyActive: false,
+    });
+    expect(hidden.outerState).toBe("hidden");
+  });
+
+  it("auto-expands on blocking attention even after quiet idle hide", () => {
+    const state = deriveIslandInteraction({
+      sessions: [makeSession({ phase: "waiting_question" })],
+      attentionQueue: [
+        makeAttention({
+          priority: "awaiting_question",
+          isFocusedInWorkspace: false,
+        }),
+      ],
+      panelMode: "collapsed",
+      mode: "quiet",
+      silenced: true,
+      wakeSilenced: true,
+      smartSuppress: true,
+      recentlyActive: false,
+    });
+    expect(state.outerState).toBe("expanded");
+    expect(state.hasBlockingAlert).toBe(true);
+  });
 });

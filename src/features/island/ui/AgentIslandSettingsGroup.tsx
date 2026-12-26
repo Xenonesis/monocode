@@ -273,7 +273,7 @@ export function AgentIslandSettingsGroup() {
       <Row
         id="agent-island-mode"
         label="Visibility mode"
-        description="Persistent keeps a compact micro pill visible while idle. Quiet hides until an agent needs you or briefly peeks on completion."
+        description="Quiet shows the spinning logo while PulseCode is working, pops up when your input is needed, and auto-hides shortly after going idle. Persistent keeps a micro pill visible while idle."
       >
         <Segmented<IslandMode>
           label="Agent Island visibility mode"

@@ -10,6 +10,7 @@ import {
 } from "../model/energyPolicy";
 import {
   deriveIslandInteraction,
+  IDLE_HIDE_DELAY_MS,
   isBlockingAttention,
   type IslandPanelMode,
 } from "../model/islandInteraction";
@@ -34,7 +35,7 @@ const EMPTY_SNAPSHOT: IslandSnapshot = {
   attentionQueue: [],
   recentProjects: [],
   displayLevel: "compact",
-  mode: "persistent",
+  mode: "quiet",
   enabled: true,
   healthy: true,
   silenced: false,
@@ -57,10 +58,16 @@ export function AgentIslandApp() {
   const [shelfStatus, setShelfStatus] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [quickPromptFocusNonce, setQuickPromptFocusNonce] = useState(0);
+  const [recentlyActive, setRecentlyActive] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const lastTickRef = useRef(Date.now());
   const wakeTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const shelfTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const prevRunningRef = useRef(false);
+  const seenAlertIdsRef = useRef<Set<string>>(new Set());
+  const initializedAlertsRef = useRef(false);
   const ignoreCursorRef = useRef<boolean | null>(null);
   const outerStateRef = useRef<string>("micro");
   const shelfFilesRef = useRef<IslandDropFile[]>([]);
@@ -163,6 +170,87 @@ export function AgentIslandApp() {
     };
   }, []);
 
+  const hasRunning = useMemo(
+    () => snapshot.sessions.some((s) => s.phase === "running"),
+    [snapshot.sessions],
+  );
+  const nonBlockingAlertKey = useMemo(
+    () =>
+      snapshot.attentionQueue
+        .filter((item) => !isBlockingAttention(item))
+        .map((item) => item.id)
+        .join("|"),
+    [snapshot.attentionQueue],
+  );
+
+  // Show while work is running and briefly after finishing or receiving a new alert,
+  // then auto-hide when idle in Quiet mode (unless hovered or expanded).
+  useEffect(() => {
+    const clearHideTimer = () => {
+      if (hideTimerRef.current) {
+        clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = undefined;
+      }
+    };
+    const scheduleHide = () => {
+      clearHideTimer();
+      hideTimerRef.current = setTimeout(() => {
+        hideTimerRef.current = undefined;
+        setRecentlyActive(false);
+      }, IDLE_HIDE_DELAY_MS);
+    };
+
+    const currentIds = nonBlockingAlertKey ? nonBlockingAlertKey.split("|") : [];
+    let hasNewAlert = false;
+    if (!initializedAlertsRef.current) {
+      if (snapshot.updatedAt > 0 || currentIds.length > 0) {
+        seenAlertIdsRef.current = new Set(currentIds);
+        initializedAlertsRef.current = true;
+      }
+    } else {
+      for (const id of currentIds) {
+        if (!seenAlertIdsRef.current.has(id)) {
+          hasNewAlert = true;
+          seenAlertIdsRef.current.add(id);
+        }
+      }
+      if (currentIds.length === 0) {
+        seenAlertIdsRef.current.clear();
+      }
+    }
+
+    if (hasRunning) {
+      clearHideTimer();
+      prevRunningRef.current = true;
+      setRecentlyActive(true);
+      return;
+    }
+
+    const justFinished = prevRunningRef.current;
+    prevRunningRef.current = false;
+
+    if (justFinished || hasNewAlert) {
+      setRecentlyActive(true);
+      if (!hovered && panelMode === "collapsed") {
+        scheduleHide();
+      } else {
+        clearHideTimer();
+      }
+      return;
+    }
+
+    if (!recentlyActive) {
+      clearHideTimer();
+      return;
+    }
+
+    if (hovered || panelMode !== "collapsed") {
+      clearHideTimer();
+    } else if (!hideTimerRef.current) {
+      scheduleHide();
+    }
+  }, [hasRunning, hovered, nonBlockingAlertKey, panelMode, recentlyActive, snapshot.updatedAt]);
+
   const derived = useMemo(
     () =>
       deriveIslandInteraction({
@@ -173,11 +261,13 @@ export function AgentIslandApp() {
         silenced: snapshot.silenced,
         wakeSilenced,
         smartSuppress: prefs.smartSuppress,
+        recentlyActive,
       }),
     [
       panelMode,
       prefs.mode,
       prefs.smartSuppress,
+      recentlyActive,
       snapshot.attentionQueue,
       snapshot.sessions,
       snapshot.silenced,
@@ -272,6 +362,8 @@ export function AgentIslandApp() {
   useEffect(() => {
     if (derived.outerState === "expanded") {
       setIgnoreCursor(false);
+    } else if (derived.outerState === "hidden") {
+      setIgnoreCursor(true);
     }
     const intervalMs = islandHoverPollMs(energyMode);
     const timer = window.setInterval(() => {
@@ -309,6 +401,7 @@ export function AgentIslandApp() {
     () => () => {
       if (wakeTimerRef.current) clearTimeout(wakeTimerRef.current);
       if (shelfTimerRef.current) clearTimeout(shelfTimerRef.current);
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     },
     [],
   );
@@ -460,7 +553,11 @@ export function AgentIslandApp() {
             ? "pointer-events-none opacity-0"
             : "pointer-events-auto opacity-100"
         } ${reducedMotion ? "" : "transition-opacity duration-150"}`}
-        onMouseEnter={() => setIgnoreCursor(false)}
+        onMouseEnter={() => {
+          setHovered(true);
+          setIgnoreCursor(false);
+        }}
+        onMouseLeave={() => setHovered(false)}
       >
         {showQuickPrompt ? (
           <QuickPromptPanel
@@ -547,10 +644,12 @@ export function AgentIslandApp() {
             primarySession={derived.primarySession}
             activeCount={activeCount}
             attentionCount={derived.visibleAttention.length}
+            hasRunning={derived.hasRunning}
             hasBlocking={derived.hasBlockingAlert}
             hasError={derived.hasError}
             usageSummary={snapshot.usageSummary}
             showQuota={prefs.showQuota}
+            reducedMotion={reducedMotion}
             onExpand={() =>
               setPanelMode(
                 derived.hasBlockingAlert ? "blocking" : "sessions",

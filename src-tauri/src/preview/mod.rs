@@ -865,6 +865,50 @@ pub fn preview_close(app: AppHandle, id: String) -> Result<(), String> {
     Ok(())
 }
 
+fn is_local_preview_host(host: &str) -> bool {
+    let trimmed = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_ascii_lowercase();
+    if trimmed == "localhost" || trimmed.ends_with(".localhost") {
+        return true;
+    }
+    if let Ok(ip) = trimmed.parse::<std::net::IpAddr>() {
+        return ip.is_loopback() || ip.is_unspecified();
+    }
+    false
+}
+
+#[tauri::command]
+pub async fn preview_check_reachable(url: String) -> Result<bool, String> {
+    let parsed = validate_preview_url(&url)?;
+    let Some(host) = parsed.host_str().map(|h| h.to_string()) else {
+        return Ok(false);
+    };
+    // Only pre-probe local dev servers. Remote hosts may sit behind OS/HTTP proxies
+    // or take longer than a fast TCP probe, so let WebView2 load them directly.
+    if !is_local_preview_host(&host) {
+        return Ok(true);
+    }
+    let port = parsed.port_or_known_default().unwrap_or(80);
+    let addr = format!("{host}:{port}");
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::net::{TcpStream, ToSocketAddrs};
+        use std::time::Duration;
+        let Ok(addrs) = addr.to_socket_addrs() else {
+            return false;
+        };
+        for socket in addrs.take(4) {
+            if TcpStream::connect_timeout(&socket, Duration::from_millis(450)).is_ok() {
+                return true;
+            }
+        }
+        false
+    })
+    .await
+    .map_err(|err| err.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -889,6 +933,32 @@ mod tests {
             writer.write_image_data(&pixels).unwrap();
         }
         out
+    }
+
+    #[test]
+    fn is_local_preview_host_matches_loopback_and_skips_remote() {
+        for local in [
+            "localhost",
+            "LOCALHOST",
+            "sub.localhost",
+            "127.0.0.1",
+            "127.0.0.2",
+            "::1",
+            "[::1]",
+            "0.0.0.0",
+            "::",
+        ] {
+            assert!(
+                is_local_preview_host(local),
+                "expected {local} to be treated as local"
+            );
+        }
+        for remote in ["example.com", "localhost.example.com", "93.184.216.34"] {
+            assert!(
+                !is_local_preview_host(remote),
+                "expected {remote} to be treated as remote"
+            );
+        }
     }
 
     #[test]

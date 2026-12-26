@@ -36,12 +36,18 @@ import {
   requestAddToChat,
 } from "../../sessions/model/quoteDraft";
 import {
+  loadUiScale,
+  UI_SCALE_CHANGE_EVENT,
+} from "../../settings/model/uiScale";
+import {
   captureToAttachment,
+  formatPreviewHost,
   normalizePreviewUrl,
   onPreviewConsoleError,
   onPreviewNavigated,
   onPreviewPick,
   previewCapture,
+  previewCheckReachable,
   previewClose,
   previewNavigate,
   previewOpen,
@@ -119,21 +125,23 @@ const DEVICE_MAX_WIDTH: Record<AppPreviewDevice, number | null> = {
 function computeDeviceBounds(
   containerRect: DOMRect,
   device: AppPreviewDevice,
+  uiScale = 1,
 ): PreviewBounds {
+  const scale = Number.isFinite(uiScale) && uiScale > 0 ? uiScale : 1;
   const maxWidth = DEVICE_MAX_WIDTH[device];
-  const clampedWidth =
+  const cssWidth =
     maxWidth == null
       ? Math.max(1, containerRect.width)
       : Math.max(1, Math.min(containerRect.width, maxWidth));
-  const offsetX =
+  const cssLeft =
     maxWidth == null
       ? containerRect.left
-      : containerRect.left + Math.max(0, (containerRect.width - clampedWidth) / 2);
+      : containerRect.left + Math.max(0, (containerRect.width - cssWidth) / 2);
   return {
-    x: offsetX,
-    y: containerRect.top,
-    width: clampedWidth,
-    height: Math.max(1, containerRect.height),
+    x: Math.max(0, Math.round(cssLeft * scale)),
+    y: Math.max(0, Math.round(containerRect.top * scale)),
+    width: Math.max(1, Math.round(cssWidth * scale)),
+    height: Math.max(1, Math.round(containerRect.height * scale)),
   };
 }
 
@@ -145,7 +153,6 @@ export function PreviewPane({
 }: Props) {
   const nativeMode = isTauri();
   const occluded = useNativeOverlayOccluded();
-  const shouldShowNative = nativeMode && visible && !occluded;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const errorsButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -156,7 +163,10 @@ export function PreviewPane({
   );
   const [inspecting, setInspecting] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [unreachableUrl, setUnreachableUrl] = useState<string | null>(null);
   const [frozenImageUrl, setFrozenImageUrl] = useState<string | null>(null);
+  const [uiScale, setUiScale] = useState(() => loadUiScale());
+  const shouldShowNative = nativeMode && visible && !occluded && !unreachableUrl;
   const [consoleErrors, setConsoleErrors] = useState<PreviewErrorEntry[]>([]);
   const [errorFilter, setErrorFilter] = useState<PreviewErrorFilter>("all");
   const [recheckPhase, setRecheckPhase] = useState<PreviewRecheckPhase>("idle");
@@ -290,7 +300,7 @@ export function PreviewPane({
             const rect = containerRef.current?.getBoundingClientRect();
             const bounds =
               rect && rect.width >= 4 && rect.height >= 4
-                ? computeDeviceBounds(rect, device)
+                ? computeDeviceBounds(rect, device, uiScale)
                 : { x: 0, y: 0, width: 1024, height: 768 };
             previewReadyRef.current = true;
             await previewOpen(
@@ -333,6 +343,7 @@ export function PreviewPane({
       nativeMode,
       shouldShowNative,
       source.id,
+      uiScale,
       updateRecheckPhase,
     ],
   );
@@ -371,19 +382,67 @@ export function PreviewPane({
   useEffect(() => {
     setCurrentUrl(source.url);
     setUrlInput(source.url);
+    setUnreachableUrl(null);
   }, [source.url]);
+
+  useEffect(() => {
+    const onScaleChange = (event: Event) => {
+      const detail = (event as CustomEvent<number>).detail;
+      setUiScale(
+        typeof detail === "number" && Number.isFinite(detail) && detail > 0
+          ? detail
+          : loadUiScale(),
+      );
+    };
+    window.addEventListener(UI_SCALE_CHANGE_EVENT, onScaleChange);
+    return () => {
+      window.removeEventListener(UI_SCALE_CHANGE_EVENT, onScaleChange);
+    };
+  }, []);
+
+  const openIfReachable = useCallback(
+    async (url: string, bounds: PreviewBounds) => {
+      const reachable = await previewCheckReachable(url);
+      if (currentUrlRef.current !== url) return;
+      if (!reachable) {
+        setUnreachableUrl(url);
+        if (previewReadyRef.current) {
+          await previewSyncBounds(source.id, bounds, false).catch(
+            () => undefined,
+          );
+        }
+        return;
+      }
+      setUnreachableUrl(null);
+      setStatusError(null);
+      if (!previewReadyRef.current) {
+        previewReadyRef.current = true;
+        try {
+          await previewOpen(source.id, url, bounds, visible && !occluded);
+        } catch (err) {
+          previewReadyRef.current = false;
+          setStatusError(err instanceof Error ? err.message : String(err));
+        }
+      } else {
+        await previewNavigate(source.id, "url", url).catch((err) =>
+          setStatusError(err instanceof Error ? err.message : String(err)),
+        );
+        await previewSyncBounds(source.id, bounds, visible && !occluded).catch(
+          () => undefined,
+        );
+      }
+    },
+    [occluded, source.id, visible],
+  );
 
   const syncLayout = useCallback(async () => {
     if (!nativeMode || !containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
+    const bounds = computeDeviceBounds(rect, device, uiScale);
     if (!shouldShowNative) {
       if (previewReadyRef.current) {
         try {
-          await previewSyncBounds(
-            source.id,
-            computeDeviceBounds(rect, device),
-            false,
-          );
+          await previewSyncBounds(source.id, bounds, false);
         } catch {
           // Ignore transient sync errors during tear-down.
         }
@@ -391,16 +450,8 @@ export function PreviewPane({
       return;
     }
     if (rect.width < 4 || rect.height < 4) return;
-    const bounds = computeDeviceBounds(rect, device);
     if (!previewReadyRef.current) {
-      previewReadyRef.current = true;
-      try {
-        await previewOpen(source.id, currentUrl, bounds, shouldShowNative);
-        setStatusError(null);
-      } catch (err) {
-        previewReadyRef.current = false;
-        setStatusError(err instanceof Error ? err.message : String(err));
-      }
+      await openIfReachable(currentUrl, bounds);
       return;
     }
     try {
@@ -408,7 +459,7 @@ export function PreviewPane({
     } catch {
       // Ignore transient sync errors during tear-down.
     }
-  }, [currentUrl, device, nativeMode, shouldShowNative, source.id]);
+  }, [currentUrl, device, nativeMode, openIfReachable, shouldShowNative, source.id, uiScale]);
 
   // Capture a quick cached snapshot right before hiding on occlusion so dropdowns/modals
   // and split-pane drags show crisp UI underneath instead of a blank box.
@@ -587,18 +638,34 @@ export function PreviewPane({
       return;
     }
     setStatusError(null);
+    setUnreachableUrl(null);
+    currentUrlRef.current = normalized;
     setCurrentUrl(normalized);
     setUrlInput(normalized);
     onUpdateUrl?.(normalized);
     if (nativeMode) {
-      if (previewReadyRef.current) {
-        void previewNavigate(source.id, "url", normalized).catch((err) =>
-          setStatusError(err instanceof Error ? err.message : String(err)),
-        );
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (rect && rect.width >= 4 && rect.height >= 4) {
+        const bounds = computeDeviceBounds(rect, device, uiScale);
+        void openIfReachable(normalized, bounds);
       }
     } else {
       setIframeKey((k) => k + 1);
     }
+  };
+
+  const handleRetryReachable = () => {
+    if (!nativeMode) {
+      setUnreachableUrl(null);
+      setIframeKey((k) => k + 1);
+      return;
+    }
+    const rect = containerRef.current?.getBoundingClientRect();
+    const bounds =
+      rect && rect.width >= 4 && rect.height >= 4
+        ? computeDeviceBounds(rect, device, uiScale)
+        : { x: 0, y: 0, width: 1024, height: 768 };
+    void openIfReachable(currentUrl, bounds);
   };
 
   const toggleInspect = () => {
@@ -675,7 +742,7 @@ export function PreviewPane({
   const iframeMaxWidth = useMemo(() => DEVICE_MAX_WIDTH[device], [device]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background-base text-content">
+    <div className="@container flex h-full min-h-0 flex-col bg-background-base text-content">
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-stroke px-2">
         {nativeMode ? (
           <>
@@ -713,6 +780,10 @@ export function PreviewPane({
           aria-label="Reload"
           onClick={() => {
             if (nativeMode) {
+              if (unreachableUrl || !previewReadyRef.current) {
+                handleRetryReachable();
+                return;
+              }
               void previewNavigate(source.id, "reload").catch((err) =>
                 setStatusError(err instanceof Error ? err.message : String(err)),
               );
@@ -732,7 +803,7 @@ export function PreviewPane({
             onChange={(event) => setUrlInput(event.target.value)}
             aria-label="Preview URL"
             placeholder="http://localhost:4100"
-            className="h-6.5 w-full rounded-md border border-stroke bg-background px-2 font-mono text-[12px] text-content/85 outline-none focus:border-accent"
+            className="h-6.5 w-full rounded-md border border-stroke bg-background px-2 font-mono text-[12px] text-content/85 outline-none focus-visible:border-accent"
           />
         </form>
 
@@ -793,7 +864,7 @@ export function PreviewPane({
               }`}
             >
               <Crosshair className="size-3.5" strokeWidth={1.75} />
-              <span>Pick</span>
+              <span className="hidden @[560px]:inline">Pick</span>
             </button>
             <button
               type="button"
@@ -819,7 +890,9 @@ export function PreviewPane({
             className={`size-3 ${isRechecking ? "animate-spin" : ""}`}
             strokeWidth={1.75}
           />
-          <span>{isRechecking ? "Checking..." : "Re-check"}</span>
+          <span className="hidden @[620px]:inline">
+            {isRechecking ? "Checking..." : "Re-check"}
+          </span>
         </button>
 
         {onUpdateAutoQa ? (
@@ -841,7 +914,7 @@ export function PreviewPane({
             }`}
           >
             <Shield className="size-3" strokeWidth={1.75} />
-            <span>Auto-QA</span>
+            <span className="hidden @[680px]:inline">Auto-QA</span>
           </button>
         ) : null}
 
@@ -945,7 +1018,42 @@ export function PreviewPane({
         className="relative flex min-h-0 flex-1 items-stretch justify-center overflow-hidden bg-neutral-950/60"
       >
         {nativeMode ? (
-          occluded && frozenImageUrl ? (
+          unreachableUrl ? (
+            <div
+              role="alert"
+              className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center"
+            >
+              <div className="grid size-11 place-items-center rounded-xl border border-stroke bg-background text-content/60">
+                <CircleAlert className="size-5" strokeWidth={1.75} />
+              </div>
+              <div className="max-w-sm space-y-1">
+                <h2 className="text-[14px] font-semibold text-content">
+                  Couldn&apos;t reach {formatPreviewHost(unreachableUrl)}
+                </h2>
+                <p className="text-[12px] leading-relaxed text-content/60">
+                  Make sure your dev server is running on this port, then retry.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleRetryReachable}
+                  className="flex h-7 items-center gap-1.5 rounded-md border border-stroke bg-background px-3 text-[12px] font-medium text-content hover:bg-content/8"
+                >
+                  <RefreshCw className="size-3.5" strokeWidth={1.75} />
+                  <span>Retry</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenExternal}
+                  className="flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] text-content/65 hover:bg-content/8 hover:text-content"
+                >
+                  <ExternalLink className="size-3.5" strokeWidth={1.75} />
+                  <span>Open in browser</span>
+                </button>
+              </div>
+            </div>
+          ) : occluded && frozenImageUrl ? (
             <img
               src={frozenImageUrl}
               alt="Paused preview snapshot"

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-26
+
+### Changed
+
+- **Agent Dynamic Island Polish (Desktop & Mobile)**: Refined the Active Agents panel and mobile Dynamic Island pill with the spinning starburst logo, cleaner row hierarchy, and smarter Quiet visibility.
+  - Desktop Active Agents panel uses a single aligned spinning starburst icon when running, hides redundant `IDLE` pills, separates `project · tool/harness` onto a secondary line, and improves button hierarchy (`Needs you` toggle, primary `+ Prompt` button).
+  - Desktop and mobile Dynamic Island auto-show when agents are running, auto-hide 5 seconds after going idle, and auto-expand whenever user approval or input is needed.
+  - Mobile adds a one-time prompt on Android to enable the "Display over other apps" overlay permission.
+
 ## [0.3.1] - 2026-12-25
 
 ### Added

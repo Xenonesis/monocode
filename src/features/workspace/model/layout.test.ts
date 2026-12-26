@@ -172,12 +172,12 @@ describe("splitSizesAtBoundary", () => {
 
   it("clamps both panes to the minimum size", () => {
     const right = splitSizesAtBoundary([0.5, 0.5], 0, 0.99);
-    expect(right[0]).toBeCloseTo(0.92);
-    expect(right[1]).toBeCloseTo(0.08);
+    expect(right[0]).toBeCloseTo(0.82);
+    expect(right[1]).toBeCloseTo(0.18);
 
     const left = splitSizesAtBoundary([0.5, 0.5], 0, 0.01);
-    expect(left[0]).toBeCloseTo(0.08);
-    expect(left[1]).toBeCloseTo(0.92);
+    expect(left[0]).toBeCloseTo(0.18);
+    expect(left[1]).toBeCloseTo(0.82);
   });
 
   it("leaves invalid boundaries unchanged", () => {

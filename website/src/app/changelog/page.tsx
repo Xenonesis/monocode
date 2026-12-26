@@ -19,8 +19,28 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
-    version: "v0.3.1 — Android Dynamic Island & Dependency Updates",
+    version: "v0.3.2 — Dynamic Island Polish (Desktop & Mobile)",
     tag: "Latest",
+    date: "2026-12-26",
+    highlights: [
+      "Refined the desktop Active Agents panel with a single aligned spinning starburst icon when running, cleaner row hierarchy, and clearer action buttons.",
+      "Updated desktop and mobile Dynamic Island Quiet/Smart mode to show while agents are running, auto-hide 5 seconds after going idle, and auto-expand whenever user approval or input is needed.",
+      "Added the spinning starburst logo and a one-time Android overlay permission prompt to the Mobile Companion.",
+    ],
+    links: [
+      {
+        label: "Windows Installer",
+        href: "/api/download?platform=windows&version=0.3.2",
+      },
+      {
+        label: "Android Companion",
+        href: "/api/download?platform=android&version=0.3.2",
+      },
+    ],
+  },
+  {
+    version: "v0.3.1 — Android Dynamic Island & Dependency Updates",
+    tag: "Release",
     date: "2026-12-25",
     highlights: [
       "Added a 3-layer Android Dynamic Island to the Mobile Companion: an animated in-app pill, a persistent ongoing live notification, and an optional system-wide floating overlay.",

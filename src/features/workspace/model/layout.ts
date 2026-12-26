@@ -123,7 +123,7 @@ export type WorkspaceTab = {
   groupId?: string;
 };
 
-const MIN_SIZE = 0.08;
+const MIN_SIZE = 0.18;
 
 export function leaf(sessionId: string): LayoutNode {
   return { type: "leaf", id: sessionId };

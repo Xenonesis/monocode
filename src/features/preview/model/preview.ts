@@ -78,6 +78,24 @@ export function normalizePreviewUrl(raw: string): string | null {
   }
 }
 
+export function formatPreviewHost(raw: string): string {
+  try {
+    const parsed = new URL(raw);
+    return parsed.host || raw;
+  } catch {
+    return raw;
+  }
+}
+
+export async function previewCheckReachable(url: string): Promise<boolean> {
+  if (!isTauri()) return true;
+  try {
+    return await invoke<boolean>("preview_check_reachable", { url });
+  } catch {
+    return true;
+  }
+}
+
 export async function previewOpen(
   id: string,
   url: string,

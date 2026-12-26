@@ -85,7 +85,9 @@ export function saveIslandEnabled(value: boolean): void {
 }
 
 export function loadIslandMode(): IslandMode {
-  return readRaw(ISLAND_PREF_KEYS.mode) === "quiet" ? "quiet" : "persistent";
+  return readRaw(ISLAND_PREF_KEYS.mode) === "persistent"
+    ? "persistent"
+    : "quiet";
 }
 
 export function saveIslandMode(value: IslandMode): void {

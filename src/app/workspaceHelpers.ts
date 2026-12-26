@@ -361,15 +361,28 @@ export function toTitleTab(
   const files: string[] = [];
   const seenKeys = new Set<string>();
   const pushFile = (file: FilePaneTab) => {
-    const key = file.terminal
-      ? `terminal:${file.id}`
-      : file.plan
-        ? `plan:${file.plan.blockId}`
-        : file.releaseNotes
-          ? `release-notes:${file.releaseNotes.version}`
-          : file.path;
+    const key = file.appPreview
+      ? `preview:${file.appPreview.id}`
+      : file.terminal
+        ? `terminal:${file.id}`
+        : file.plan
+          ? `plan:${file.plan.blockId}`
+          : file.releaseNotes
+            ? `release-notes:${file.releaseNotes.version}`
+            : file.path;
     if (seenKeys.has(key)) return;
     seenKeys.add(key);
+    if (file.appPreview) {
+      let host = file.appPreview.url;
+      try {
+        const parsed = new URL(file.appPreview.url);
+        host = parsed.host || parsed.toString();
+      } catch {
+        // Keep raw fallback.
+      }
+      files.push(file.appPreview.title?.trim() || host || "App Preview");
+      return;
+    }
     files.push(
       file.plan?.title?.trim() ||
         (file.releaseNotes
