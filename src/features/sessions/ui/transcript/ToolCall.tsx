@@ -7,7 +7,7 @@ import { ToolDiffPreview } from "../ToolDiffPreview";
 import type { ApprovalDecision } from "../../../../integrations/harness";
 import { isEditTool, isExecuteTool, isReadTool, isSearchTool, stubFilePreview } from "../../../../integrations/harness/core/preview";
 import type { Block, ToolPreview } from "../../model/session";
-import { isIncompleteTool, needsApproval, resolveToolCallDisplay, toolCallLabel, toolCallState } from "../../model/transcriptActivity";
+import { formatShellCommandDisplay, isIncompleteTool, needsApproval, resolveToolCallDisplay, toolCallLabel, toolCallState } from "../../model/transcriptActivity";
 import type { ToolCallState } from "../../model/transcriptActivity";
 import { pulseAgentCodeToolCall } from "../../model/monocodeToolCall";
 import { LOADING_OUTPUT, PulseCodeCallRow } from "./ActivityTrail";
@@ -271,17 +271,22 @@ export function ToolCallSummary({
       /^(?:Run|List|Read|Find|Search|Build|Test|Check|Lint|Format|Install|Delete|Move|Copy|Diff|Commit|Push|Pull)\b/i.test(
         label,
       );
-    if (isExecute && !hasActionPrefix) {
+    const runPrefixed = label.match(/^Run\s+([\s\S]+)$/i);
+    if (isExecute && (!hasActionPrefix || runPrefixed)) {
+      const commandText = runPrefixed ? runPrefixed[1] : label;
+      const shell = formatShellCommandDisplay(commandText, cwd);
+      const binaryTone = failed ? "text-red-400" : "text-content/90";
+      const argsTone = failed ? "text-red-400/80" : "text-content/55";
       return (
         <span className="flex min-w-0 flex-1 items-center gap-1.5 font-mono text-[13px]">
           <span className={`shrink-0 font-sans text-sm ${actionTone}`}>
             Run
           </span>
-          <span
-            className={`min-w-0 flex-1 truncate ${targetTone}`}
-            title={label}
-          >
-            {label}
+          <span className="min-w-0 flex-1 truncate">
+            <span className={`font-medium ${binaryTone}`}>{shell.binary}</span>
+            {shell.args ? (
+              <span className={argsTone}>{` ${shell.args}`}</span>
+            ) : null}
           </span>
         </span>
       );

@@ -9,6 +9,7 @@ import {
   firstFoldableIndex,
   foldableWork,
   foldedBlocks,
+  formatShellCommandDisplay,
   groupPulseAgentChatTurns,
   groupPulseAgentTurnItems,
   groupPulseAgentTurns,
@@ -1901,6 +1902,51 @@ describe("proseSummary", () => {
     expect(
       proseSummary("```ts\nconst a = 1;\n```\n\n- Ran [checks](x.md)"),
     ).toBe("Ran checks");
+  });
+});
+
+describe("formatShellCommandDisplay", () => {
+  it("strips redundant leading cd matching cwd (Git Bash and Windows forms) and splits binary", () => {
+    expect(
+      formatShellCommandDisplay(
+        'cd /c/Users/Acer/Desktop/meet && node _tmp/live-capture.mjs "https://lusion.co/"',
+        "C:\\Users\\Acer\\Desktop\\meet",
+      ),
+    ).toEqual({
+      binary: "node",
+      args: '_tmp/live-capture.mjs "https://lusion.co/"',
+      text: 'node _tmp/live-capture.mjs "https://lusion.co/"',
+    });
+
+    expect(
+      formatShellCommandDisplay(
+        'cd "C:\\Users\\Acer\\Desktop\\meet" && python - <<\'EOF\'',
+        "C:\\Users\\Acer\\Desktop\\meet\\",
+      ),
+    ).toEqual({
+      binary: "python",
+      args: "- <<'EOF'",
+      text: "python - <<'EOF'",
+    });
+  });
+
+  it("preserves cd when targeting a different directory and handles single-token commands", () => {
+    expect(
+      formatShellCommandDisplay(
+        "cd /c/other/dir && ls -la",
+        "C:\\Users\\Acer\\Desktop\\meet",
+      ),
+    ).toEqual({
+      binary: "cd",
+      args: "/c/other/dir && ls -la",
+      text: "cd /c/other/dir && ls -la",
+    });
+
+    expect(formatShellCommandDisplay("pwd", "/repo")).toEqual({
+      binary: "pwd",
+      args: "",
+      text: "pwd",
+    });
   });
 });
 

@@ -1045,6 +1045,8 @@ describe("activity UX and subagent tab controls", () => {
     );
 
     expect(markup).toContain(">Run<");
+    expect(markup).toContain(">node<");
+    expect(markup).not.toContain(`title="${longCommand.replace(/"/g, "&quot;")}"`);
     expect(markup).toContain("Show command details for");
     expect(markup).toContain("Delegate subagents");
   });

@@ -200,6 +200,59 @@ export function proseSummary(text: string): string {
     .trim();
 }
 
+function normalizeShellPathForCompare(value: string): string {
+  let path = value.trim().replace(/^["']|["']$/g, "");
+  // Convert Git Bash /c/Users/... to c:/Users/... for comparison on Windows.
+  path = path.replace(/^\/([a-zA-Z])\//, "$1:/");
+  path = path.replace(/\\/g, "/").replace(/\/+$/, "");
+  return path.toLowerCase();
+}
+
+export type ShellCommandDisplay = {
+  /** First executable token for crisp visual hierarchy. */
+  binary: string;
+  /** Remaining command text after the binary token. */
+  args: string;
+  /** Display command with redundant leading `cd <cwd> &&` removed. */
+  text: string;
+};
+
+/**
+ * Formats a shell command for compact single-line display in the activity
+ * trail: strips a redundant leading `cd <cwd> &&` (including Git Bash
+ * `/c/...` form on Windows) and splits binary vs arguments so rows scan fast.
+ * Always keeps the original command intact for the expanded disclosure.
+ */
+export function formatShellCommandDisplay(
+  command: string,
+  cwd?: string,
+): ShellCommandDisplay {
+  let text = command.trim();
+  if (cwd) {
+    const cdMatch = text.match(
+      /^cd\s+("([^"]+)"|'([^']+)'|(\S+))\s*(?:&&|;)\s*(.+)$/,
+    );
+    if (cdMatch) {
+      const target = cdMatch[2] ?? cdMatch[3] ?? cdMatch[4] ?? "";
+      const rest = cdMatch[5]?.trim() ?? "";
+      if (
+        rest &&
+        normalizeShellPathForCompare(target) ===
+          normalizeShellPathForCompare(cwd)
+      ) {
+        text = rest;
+      }
+    }
+  }
+  const split = text.match(/^(\S+)(?:\s+([\s\S]+))?$/);
+  if (!split) return { binary: text, args: "", text };
+  return {
+    binary: split[1],
+    args: split[2]?.trim() ?? "",
+    text,
+  };
+}
+
 /**
  * Canonical verb for a write-preview row, so edits read as "Edit src/app.ts"
  * alongside "Read" and "Find". Harnesses phrase these in past tense, hence the

@@ -331,7 +331,7 @@ function ActivityPhaseGroup({
           open ? `Hide the steps for ${title}` : `Show the steps for ${title}`
         }
         onClick={() => setOverride(!open)}
-        className="group flex w-full min-w-0 items-center gap-1.5 rounded py-1 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-content/40"
+        className="group -mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors duration-150 hover:bg-content/[0.04] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-content/40"
       >
         <span className="flex size-3.5 shrink-0 items-center justify-center">
           {pulseAgentCodePhase ? (
@@ -354,7 +354,7 @@ function ActivityPhaseGroup({
             ref={setLiveScroller}
             className={active || !open ? "zen-phase-live" : undefined}
           >
-            <div className="flex min-w-0 flex-col">
+            <div className="flex min-w-0 flex-col pr-1.5">
               {headline ? (
                 <div className="zen-phase-step py-1">
                   <AgentMarkdown
@@ -797,15 +797,21 @@ function ActivityNoteRow({
         aria-expanded={open}
         aria-label={open ? "Hide the full note" : `Agent said: ${text}`}
         onClick={() => setOpen((value) => !value)}
-        className="group flex min-w-0 items-center gap-1.5 py-1 text-left"
+        className="group -mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors duration-150 hover:bg-content/[0.04] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-content/40"
       >
         {icon}
-        <span className="min-w-0 flex-1 truncate font-sans text-sm text-content/70 transition-colors duration-200 group-hover:text-content">
+        <span className="min-w-0 flex-1 truncate font-sans text-sm text-content/75 transition-colors duration-150 group-hover:text-content">
           {text}
         </span>
+        <ChevronRight
+          className={`size-3.5 shrink-0 text-content/30 transition-all duration-150 group-hover:text-content/65 ${
+            open ? "rotate-90 opacity-100 text-content/55" : "opacity-0 group-hover:opacity-100"
+          }`}
+          strokeWidth={1.75}
+        />
       </button>
       {open ? (
-        <div className="min-w-0 pb-2">
+        <div className="mt-0.5 mb-1.5 min-w-0 rounded-md border border-content/[0.06] bg-content/[0.03] px-2.5 py-2">
           <AgentMarkdown text={block.text} cwd={cwd} onOpenFile={onOpenFile} />
         </div>
       ) : null}
@@ -869,12 +875,25 @@ function ActivityToolRow({
         .filter(Boolean)
         .join("\n\n") || label
     : "";
-  const bareLiveSpinner = bare && live && state === "pending" && !pending ? (
-    <CircleDashed
-      className="size-3 shrink-0 text-content/50 zen-tool-spin"
-      strokeWidth={1.75}
-    />
-  ) : null;
+  const bareLeadingIcon = bare
+    ? live && state === "pending" && !pending
+      ? (
+        <CircleDashed
+          className="size-3 shrink-0 text-content/55 zen-tool-spin"
+          strokeWidth={1.75}
+        />
+      )
+      : isExecute && state !== "rejected"
+        ? (
+          <Terminal
+            className="size-3 shrink-0 text-content/40 transition-colors duration-150 group-hover:text-content/65"
+            strokeWidth={1.75}
+          />
+        )
+        : null
+    : null;
+  const expandedCmdText = hasLongCommand ? rawCommand : "";
+  const expandedOutputText = output.pending ? LOADING_OUTPUT : inlineOutput;
   const summary = (
     <ToolCallSummary
       label={label}
@@ -894,9 +913,9 @@ function ActivityToolRow({
       {errorDetail ? (
         <div
           aria-label={`Failed tool call: ${label}`}
-          className="group flex min-w-0 items-center gap-1.5 py-1"
+          className="group -mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 transition-colors duration-150 hover:bg-red-500/[0.06]"
         >
-          {bare ? bareLiveSpinner : <ActivityToolIcon state={state} live={live} />}
+          {bare ? bareLeadingIcon : <ActivityToolIcon state={state} live={live} />}
           <div
             className="flex min-w-0 flex-1 cursor-pointer"
             onClick={() => setErrorOpen((value) => !value)}
@@ -923,9 +942,9 @@ function ActivityToolRow({
           aria-expanded={detailOpen}
           aria-label={`${detailOpen ? "Hide" : "Show"} command details for ${label}`}
           onClick={() => setDetailOpen((value) => !value)}
-          className="group flex w-full min-w-0 items-center gap-1.5 rounded py-1 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-content/40"
+          className="group -mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors duration-150 hover:bg-content/[0.04] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-content/40"
         >
-          {bare ? bareLiveSpinner : <ActivityToolIcon state={state} live={live} />}
+          {bare ? bareLeadingIcon : <ActivityToolIcon state={state} live={live} />}
           {summary}
           {pending ? null : <ToolCallStatusIcon state={state} />}
           <ChevronRight
@@ -938,9 +957,9 @@ function ActivityToolRow({
       ) : (
         <div
           aria-label={`Tool call: ${label}`}
-          className="flex min-w-0 items-center gap-1.5 py-1"
+          className="group -mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 transition-colors duration-150 hover:bg-content/[0.03]"
         >
-          {bare ? bareLiveSpinner : <ActivityToolIcon state={state} live={live} />}
+          {bare ? bareLeadingIcon : <ActivityToolIcon state={state} live={live} />}
           {summary}
           {pending ? null : <ToolCallStatusIcon state={state} />}
         </div>
@@ -950,16 +969,34 @@ function ActivityToolRow({
       ) : null}
       {errorOpen && errorDetail ? (
         <pre
-          className={`min-w-0 whitespace-pre-wrap break-words py-1 font-mono text-[12px] leading-5 text-red-400/80 ${bare ? "" : "pl-5"}`}
+          className={`mt-0.5 mb-1 min-w-0 whitespace-pre-wrap break-words rounded-md border border-red-400/20 bg-red-500/[0.05] px-2.5 py-2 font-mono text-[12px] leading-5 text-red-400/85 ${bare ? "" : "ml-5"}`}
         >
           {errorDetail}
         </pre>
       ) : detailOpen && expandedCommandBody ? (
-        <pre
-          className={`mt-0.5 max-h-48 min-w-0 overflow-auto whitespace-pre-wrap break-words rounded bg-content/5 px-2.5 py-1.5 font-mono text-[12px] leading-5 text-content/70 ${bare ? "" : "ml-5"}`}
+        <div
+          className={`mt-0.5 mb-1.5 max-h-56 min-w-0 overflow-auto rounded-md border border-content/[0.07] bg-content/[0.04] px-2.5 py-2 font-mono text-[12px] leading-5 ${bare ? "" : "ml-5"}`}
         >
-          {expandedCommandBody}
-        </pre>
+          {expandedCmdText ? (
+            <pre className="whitespace-pre-wrap break-words text-content/85">
+              {expandedCmdText}
+            </pre>
+          ) : null}
+          {expandedOutputText ? (
+            <pre
+              className={`whitespace-pre-wrap break-words text-content/65 ${
+                expandedCmdText ? "mt-2 border-t border-content/[0.07] pt-2" : ""
+              }`}
+            >
+              {expandedOutputText}
+            </pre>
+          ) : null}
+          {!expandedCmdText && !expandedOutputText ? (
+            <pre className="whitespace-pre-wrap break-words text-content/75">
+              {expandedCommandBody}
+            </pre>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

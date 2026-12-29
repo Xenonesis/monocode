@@ -3297,11 +3297,26 @@ html.theme-light .pulse-pill {
   overflow: auto;
   overscroll-behavior: contain;
   overflow-anchor: none;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-content) 16%, transparent) transparent;
 }
 
 .zen-phase-body > .zen-phase-live::-webkit-scrollbar {
-  display: none;
+  width: 5px;
+  height: 5px;
+}
+
+.zen-phase-body > .zen-phase-live::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.zen-phase-body > .zen-phase-live::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-content) 14%, transparent);
+  border-radius: 9999px;
+}
+
+.zen-phase-body > .zen-phase-live:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-content) 26%, transparent);
 }
 
 /*
