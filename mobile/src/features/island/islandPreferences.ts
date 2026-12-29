@@ -16,7 +16,7 @@ const DEFAULT_PREFERENCES: IslandPreferences = {
   enabled: true,
   mode: "smart",
   ongoingNotification: true,
-  systemOverlay: true,
+  systemOverlay: false,
 };
 
 function load(): IslandPreferences {

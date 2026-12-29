@@ -25,6 +25,7 @@ import {
   dayStamp,
   formatClockTime,
   formatWorkingDuration,
+  formatWorkingDurationParts,
   hasTurnMetrics,
 } from "./transcriptFormat";
 import { TurnMetricsSheet } from "./TurnMetricsSheet";
@@ -345,6 +346,10 @@ function FoldLine({ item }: { item: HeaderItem }) {
   const styles = useStyles();
   const [open, setOpen] = useState(false);
   const elapsed = useElapsed(item.live ? item.startedAt : undefined);
+  const doneParts =
+    !item.live && !item.label
+      ? formatWorkingDurationParts(item.durationMs ?? null, item.model, true)
+      : null;
   const label =
     item.label ??
     (item.live
@@ -366,6 +371,7 @@ function FoldLine({ item }: { item: HeaderItem }) {
           void Haptics.selectionAsync();
           setOpen((value) => !value);
         }}
+        hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
         accessibilityRole={expandable ? "button" : undefined}
         accessibilityState={expandable ? { expanded: shown } : undefined}
         accessibilityLabel={expandable ? (shown ? "Hide the work" : "Show the work") : label}
@@ -376,11 +382,23 @@ function FoldLine({ item }: { item: HeaderItem }) {
           <Shimmer style={styles.foldLabel} duration={1}>
             {label}
           </Shimmer>
+        ) : doneParts?.model ? (
+          <View style={styles.foldTextGroup}>
+            <Text style={styles.foldModel} numberOfLines={1}>
+              {doneParts.model}
+            </Text>
+            <Text style={styles.foldStatus} numberOfLines={1}>
+              {doneParts.status}
+            </Text>
+          </View>
         ) : (
           <Text style={styles.foldLabel} numberOfLines={1}>
             {label}
           </Text>
         )}
+        {expandable && !shown ? (
+          <Icon name="chevronRight" size={13} color={withAlpha(colors.content, 0.3)} />
+        ) : null}
         {/* Out of the chevron, down to the first thing the fold holds. */}
         {shown ? <View style={styles.drop} /> : null}
       </Pressable>
@@ -610,6 +628,25 @@ const useStyles = themedStyles((colors) => ({
   },
   foldLabel: {
     flexShrink: 1,
+    color: withAlpha(colors.content, 0.5),
+    fontSize: WORK_TEXT,
+    lineHeight: WORK_LINE,
+  },
+  foldTextGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexShrink: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  foldModel: {
+    flexShrink: 1,
+    color: withAlpha(colors.content, 0.5),
+    fontSize: WORK_TEXT,
+    lineHeight: WORK_LINE,
+  },
+  foldStatus: {
+    flexShrink: 0,
     color: withAlpha(colors.content, 0.5),
     fontSize: WORK_TEXT,
     lineHeight: WORK_LINE,

@@ -1,19 +1,28 @@
 // Labels as AgentTranscript writes them, so a turn reads the same on both.
 
+/** Split label so mobile can shrink the model name while keeping duration visible. */
+export function formatWorkingDurationParts(
+  elapsedMs: number | null,
+  modelName?: string,
+  done = false,
+): { model: string | null; status: string } {
+  const who = modelName?.trim() || null;
+  const elapsed = formatElapsed(elapsedMs);
+  const verb = done ? (who ? "worked" : "Worked") : who ? "working" : "Working";
+  if (elapsed == null) {
+    return { model: who, status: done ? verb : `${verb}…` };
+  }
+  return { model: who, status: `${verb} for ${elapsed}` };
+}
+
 /** "Claude Opus worked for 2m 4s", or "Working…" while the clock starts. */
 export function formatWorkingDuration(
   elapsedMs: number | null,
   modelName?: string,
   done = false,
 ): string {
-  const who = modelName?.trim();
-  const elapsed = formatElapsed(elapsedMs);
-  const verb = done ? (who ? "worked" : "Worked") : who ? "working" : "Working";
-  if (elapsed == null) {
-    if (done) return who ? `${who} ${verb}` : verb;
-    return who ? `${who} ${verb}…` : `${verb}…`;
-  }
-  return who ? `${who} ${verb} for ${elapsed}` : `${verb} for ${elapsed}`;
+  const { model, status } = formatWorkingDurationParts(elapsedMs, modelName, done);
+  return model ? `${model} ${status}` : status;
 }
 
 export function formatElapsed(elapsedMs: number | null): string | null {

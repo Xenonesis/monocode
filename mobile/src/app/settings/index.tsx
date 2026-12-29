@@ -309,6 +309,9 @@ export default function SettingsScreen() {
         {island.mode === "smart"
           ? "Smart Auto shows the island while agents are running or waiting for approval, and hides when idle."
           : "Always-On keeps the island visible even when agents are idle for quick prompts."}
+        {Platform.OS === "android"
+          ? " Live status notification uses native status-bar Live Updates on Android 16+ so it does not clash with your system island; Floating overlay adds an optional side-edge chip."
+          : ""}
       </Text>
       {Platform.OS === "android" &&
       island.enabled &&
