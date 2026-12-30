@@ -19,8 +19,29 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
-    version: "v0.3.2 — Dynamic Island Polish (Desktop & Mobile)",
+    version: "v0.3.3 — CLI Control Center & Android Live Updates",
     tag: "Latest",
+    date: "2026-12-30",
+    highlights: [
+      "Added live CLI status indicators and right-click controls (Call, Stop, Kill, Hide) to the Model Picker rail, plus a header CLI Control Center popover with uptime, PIDs, and Clean idle.",
+      "Added Composer @cli quick-call (@codex, @claude, @agy, @cc) and configurable Idle CLI auto-sleep (1m–30m) in Settings.",
+      "Upgraded Mobile Companion Dynamic Island to Android 16+ native Live Updates and redesigned the optional system overlay as a draggable side-edge chip with inset-aware bounds.",
+      "Polished transcript shell command display, live trail scrollbar, monochrome provider icons, and turn duration alignment.",
+    ],
+    links: [
+      {
+        label: "Windows Installer",
+        href: "/api/download?platform=windows&version=0.3.3",
+      },
+      {
+        label: "Android Companion",
+        href: "/api/download?platform=android&version=0.3.3",
+      },
+    ],
+  },
+  {
+    version: "v0.3.2 — Dynamic Island Polish (Desktop & Mobile)",
+    tag: "Release",
     date: "2026-12-26",
     highlights: [
       "Refined the desktop Active Agents panel with a single aligned spinning starburst icon when running, cleaner row hierarchy, and clearer action buttons.",

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-30
+
+### Added
+
+- **Live CLI Control Center & Rail Controls (Desktop)**: Monitor and manage active or warm coding CLI processes directly from the desktop workspace.
+  - **Model Picker Rail**: Shows live running/warm status indicators, hover details, and a right-click context menu (`Call`, `Stop`, `Kill`, `Hide`).
+  - **Header CLI Control Center**: Compact `live` / `warm` pill in the title bar opening a popover with live uptime, PIDs, per-CLI `Stop` / `Kill` actions, and one-click `Clean idle`.
+  - **Composer `@cli` Quick-Call & Auto-Sleep**: Start prompts with `@codex`, `@claude`, `@agy`, or `@cc` to switch harnesses and send immediately, and configure **Idle CLI auto-sleep** (`1m`–`30m`, default `3m`) in Settings.
+
+### Changed
+
+- **Android Dynamic Island & Mobile Transcript Polish**:
+  - **Android 16+ Native Live Updates**: Uses Android's promoted ongoing Live Update notification (`island_live_v2`) so agent status and `Allow` / `Deny` actions integrate cleanly with the system status bar without colliding with OEM capsules.
+  - **Side-Edge Floating Overlay**: Redesigned optional system overlay as a draggable right/left edge-snapping chip with inset-aware bounds clamping, persistent edge position, and single auto-peek per approval request.
+  - **Transcript & Provider Icons**: Improved monochrome provider icon tinting, compact shell command display, live trail scrollbar, and non-shrinking turn duration alignment.
+
 ## [0.3.2] - 2026-12-26
 
 ### Changed
