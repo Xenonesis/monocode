@@ -45,6 +45,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { TerminalSpinner } from "../../features/sessions/ui/TerminalSpinner";
 import { TabLabel } from "../../shared/ui/TabLabel";
 import { WindowControls } from "./WindowControls";
+import { CliControlCenter } from "./CliControlCenter";
 import { AttentionQueueButton } from "../../features/notifications/ui/AttentionQueueModal";
 import { PixelMascot } from "../../features/projects/ui/PixelMascot";
 import { PulseAgentRailMascot } from "../../features/pulses/ui/MonoRailMascot";
@@ -1425,6 +1426,7 @@ function TitleBarComponent({
             </span>
           </div>
         ) : null}
+        <CliControlCenter />
         {trailingControls}
       </div>
       {tabMenu && contextTab ? (

@@ -17,8 +17,13 @@ vi.mock("../../../integrations/harness/core/availability", () => ({
   probeHarnessAvailability: () => Promise.resolve(),
   subscribeHarnessAvailability: () => () => {},
 }));
+const emptyRuntimeSnapshot = {};
 vi.mock("../../../integrations/harness/core/registry", () => ({
   refreshHarnessCatalogs: () => Promise.resolve(),
+  getHarnessRuntimeSnapshot: () => emptyRuntimeSnapshot,
+  subscribeHarnessRuntime: () => () => {},
+  stopHarnessSessions: () => Promise.resolve(0),
+  killHarnessSessions: () => Promise.resolve(0),
 }));
 vi.mock("../../../shared/ui/Popover", () => ({
   Popover: ({

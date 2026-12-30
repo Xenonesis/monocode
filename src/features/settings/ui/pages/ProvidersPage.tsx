@@ -37,8 +37,8 @@ import { loadTabGroupColors, loadTabGroupCustomColors, loadTabGroupMascots, reso
 import { useTabGroupLogos } from "../../../projects/hooks/useTabGroupLogos";
 import { ProjectLogoIcon } from "../../../projects/ui/ProjectLogoIcon";
 import { ProjectMascot } from "../../../projects/ui/ProjectMascot";
-import { loadClaudeHooks, loadIdleAgentLimit, saveClaudeHooks, saveIdleAgentLimit, IDLE_AGENT_LIMITS } from "../../model/settings";
-import type { IdleAgentLimit } from "../../model/settings";
+import { loadClaudeHooks, loadIdleAgentLimit, loadIdleAgentTimeoutMinutes, saveClaudeHooks, saveIdleAgentLimit, saveIdleAgentTimeoutMinutes, IDLE_AGENT_LIMITS, IDLE_AGENT_TIMEOUT_MINUTES } from "../../model/settings";
+import type { IdleAgentLimit, IdleAgentTimeoutMinutes } from "../../model/settings";
 import { AgentPolicySettings } from "../AgentPolicySettings";
 import { AuditLog } from "../AuditLog";
 import { Diagnostics } from "../Diagnostics";
@@ -495,6 +495,8 @@ export function ProvidersPage({
   const [claudeHooks, setClaudeHooks] = useState(loadClaudeHooks);
   const [idleAgentLimit, setIdleAgentLimit] =
     useState<IdleAgentLimit>(loadIdleAgentLimit);
+  const [idleAgentTimeout, setIdleAgentTimeout] =
+    useState<IdleAgentTimeoutMinutes>(loadIdleAgentTimeoutMinutes);
   const [scope, setScope] = useState<string>(GLOBAL_PROVIDER_SCOPE);
   const [hiddenGlobally, setHiddenGlobally] = useState(
     loadHiddenPickerProviders,
@@ -586,6 +588,12 @@ export function ProvidersPage({
     setIdleAgentLimit(limit);
     // A lower limit takes effect now, not at the next finished turn.
     enforceHarnessIdleLimit();
+  };
+
+  const onIdleAgentTimeout = (next: string) => {
+    const minutes = Number(next) as IdleAgentTimeoutMinutes;
+    saveIdleAgentTimeoutMinutes(minutes);
+    setIdleAgentTimeout(minutes);
   };
 
   const onModelChange = (harness: HarnessId, model: string) => {
@@ -883,6 +891,21 @@ export function ProvidersPage({
               label: limit === 0 ? "None" : String(limit),
             }))}
             onChange={onIdleAgentLimit}
+          />
+        </Row>
+        <Row
+          id="idle-agent-timeout"
+          label="Idle CLI auto-sleep"
+          description="Automatically stop idle background CLI processes after this many minutes without a new turn. Resume state is kept, so your next message picks up where you left off."
+        >
+          <Segmented
+            label="Idle CLI auto-sleep"
+            value={String(idleAgentTimeout)}
+            options={IDLE_AGENT_TIMEOUT_MINUTES.map((minutes) => ({
+              value: String(minutes),
+              label: `${minutes}m`,
+            }))}
+            onChange={onIdleAgentTimeout}
           />
         </Row>
         <Row

@@ -15,12 +15,16 @@ import {
   compactHarnessContext,
   configureHarnessIdlePark,
   enforceHarnessIdleLimit,
+  getHarnessRuntimeSnapshot,
   isLiveHarness,
+  killHarnessSessions,
   listHarnesses,
   refreshHarnessCatalogs,
   registerHarness,
   resetHarnessIdlePark,
   sendHarnessTurn,
+  stopAllIdleHarnessSessions,
+  stopHarnessSessions,
   type HarnessAdapter,
 } from "./registry";
 import type { SendTurnInput, SteerTurnInput } from "./types";
@@ -515,6 +519,23 @@ describe("harness registry", () => {
       expect(stopSession).toHaveBeenCalledWith("viewed");
     });
 
+    it("parks using a configured custom idle timeoutMs", async () => {
+      vi.useFakeTimers();
+      const stopSession = vi.fn(async () => undefined);
+      registerHarness(stub("cursor", { stopSession }));
+      configureHarnessIdlePark({
+        limit: () => 5,
+        keep: () => false,
+        timeoutMs: () => 60_000,
+      });
+
+      await turn("timed");
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect(stopSession).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(stopSession).toHaveBeenCalledWith("timed");
+    });
+
     it("applies a lowered limit straight away", async () => {
       vi.useFakeTimers();
       const stopSession = vi.fn(async () => undefined);
@@ -616,5 +637,88 @@ describe("harness registry", () => {
     );
     expect(restoreTaskLists).toHaveBeenCalledTimes(1);
     expect(restoreTaskLists).toHaveBeenCalledWith("s1", [taskList]);
+  });
+
+  describe("runtime snapshot and bulk controls", () => {
+    it("tracks active turns, warm idle children, and bulk stop/kill", async () => {
+      let finishTurn!: () => void;
+      const cancelTurn = vi.fn(async () => {
+        finishTurn?.();
+      });
+      const stopSession = vi.fn(async () => undefined);
+      registerHarness(
+        stub("codex", {
+          cancelTurn,
+          stopSession,
+          async sendTurn(input) {
+            if (input.sessionId === "active") {
+              await new Promise<void>((resolve) => {
+                finishTurn = resolve;
+              });
+            }
+          },
+        }),
+      );
+
+      // Seed one warm idle session.
+      await sendHarnessTurn({
+        harness: "codex",
+        sessionId: "warm",
+        cwd: "/tmp",
+        model: "codex:gpt-5.4",
+        text: "hi",
+        runtimeMode: "supervised",
+        onEvent: () => undefined,
+      });
+
+      const activePromise = sendHarnessTurn({
+        harness: "codex",
+        sessionId: "active",
+        cwd: "/tmp",
+        model: "codex:gpt-5.4",
+        text: "work",
+        runtimeMode: "supervised",
+        onEvent: () => undefined,
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(getHarnessRuntimeSnapshot().codex?.activeCount).toBe(1);
+      expect(getHarnessRuntimeSnapshot().codex?.idleCount).toBe(1);
+
+      const stopped = await stopHarnessSessions("codex");
+      await activePromise;
+      expect(stopped).toBe(2);
+      expect(cancelTurn).toHaveBeenCalledWith("active");
+      expect(stopSession).toHaveBeenCalledWith("warm");
+      expect(stopSession).toHaveBeenCalledWith("active");
+      expect(getHarnessRuntimeSnapshot().codex).toBeUndefined();
+
+      // Re-seed one idle session and verify killHarnessSessions + stopAllIdleHarnessSessions.
+      await sendHarnessTurn({
+        harness: "codex",
+        sessionId: "warm2",
+        cwd: "/tmp",
+        model: "codex:gpt-5.4",
+        text: "hi",
+        runtimeMode: "supervised",
+        onEvent: () => undefined,
+      });
+      expect(getHarnessRuntimeSnapshot().codex?.idleCount).toBe(1);
+      expect(await killHarnessSessions("codex")).toBe(1);
+      expect(getHarnessRuntimeSnapshot().codex).toBeUndefined();
+
+      await sendHarnessTurn({
+        harness: "codex",
+        sessionId: "warm3",
+        cwd: "/tmp",
+        model: "codex:gpt-5.4",
+        text: "hi",
+        runtimeMode: "supervised",
+        onEvent: () => undefined,
+      });
+      expect(await stopAllIdleHarnessSessions()).toBe(1);
+      expect(getHarnessRuntimeSnapshot().codex).toBeUndefined();
+    });
   });
 });

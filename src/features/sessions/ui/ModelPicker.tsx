@@ -3,9 +3,12 @@ import {
   ChevronDown,
   ChevronRight,
   Gauge,
+  Play,
   RefreshCw,
   Search,
+  Square,
   Star,
+  X,
   Zap,
 } from "../../../shared/ui/icons";
 import { refreshOpenCodeCatalogDetailed } from "../../../integrations/harness/providers/opencode/opencodeCatalog";
@@ -29,6 +32,7 @@ import {
   loadFavoriteModels,
   loadRecentModelChoices,
   saveFavoriteModels,
+  savePickerProviderVisible,
   showProviderInModelPicker,
   subscribeModels,
   subscribePickerVisibility,
@@ -39,8 +43,16 @@ import {
 import {
   isProviderHidden,
   projectProvidersRevision,
+  setProjectProviderHidden,
   subscribeProjectProviders,
 } from "../model/projectProviders";
+import {
+  getHarnessRuntimeSnapshot,
+  killHarnessSessions,
+  stopHarnessSessions,
+  subscribeHarnessRuntime,
+  type HarnessRuntimeEntry,
+} from "../../../integrations/harness/core/registry";
 import {
   harnessUnavailableHint,
   subscribeHarnessAvailability,
@@ -812,6 +824,7 @@ export function ModelPicker({
           autoFocusSearch
           onDismiss={(reason) => dismiss(reason === "escape")}
           harnesses={pickerHarnesses}
+          project={project}
           tab={visibleTab}
           models={visibleModels}
           currentId={current.id}
@@ -1038,6 +1051,7 @@ export function ModelPicker({
               align={side === "top" ? "end" : "start"}
               autoFocusSearch
               harnesses={pickerHarnesses}
+              project={project}
               tab={visibleTab}
               models={visibleModels}
               currentId={current.id}
@@ -1533,6 +1547,7 @@ function ModelFlyout({
   autoFocusSearch = false,
   onDismiss,
   harnesses,
+  project,
   tab,
   models,
   currentId,
@@ -1552,6 +1567,7 @@ function ModelFlyout({
   autoFocusSearch?: boolean;
   onDismiss?: (reason: "outside" | "escape") => void;
   harnesses: HarnessId[];
+  project?: string;
   tab: ModelPickerTab;
   models: AgentModel[];
   currentId: string;
@@ -1566,8 +1582,18 @@ function ModelFlyout({
   onToggleFavorite: (id: string) => void;
 }) {
   const source = useModelSource();
+  const runtimeSnapshot = useSyncExternalStore(
+    subscribeHarnessRuntime,
+    getHarnessRuntimeSnapshot,
+    getHarnessRuntimeSnapshot,
+  );
   const lockOverscroll = useLockOverscroll<HTMLDivElement>();
   const activeRef = useRef<HTMLButtonElement>(null);
+  const [railMenu, setRailMenu] = useState<{
+    harness: HarnessId;
+    x: number;
+    y: number;
+  } | null>(null);
   const [refreshingOpenCode, setRefreshingOpenCode] = useState(false);
   const [openCodeRefreshStatus, setOpenCodeRefreshStatus] = useState<
     { kind: "ok"; text: string } | { kind: "error"; text: string } | null
@@ -1729,17 +1755,77 @@ function ModelFlyout({
             fill={tab === "favorites" ? "currentColor" : "none"}
           />
         </ProviderTabButton>
-        {harnesses.map((harness) => (
-          <ProviderTabButton
-            key={harness}
-            title={HARNESS_TITLE[harness]}
-            selected={tab === harness}
-            onSelect={() => onSelectTab(harness)}
-          >
-            <HarnessIcon harness={harness} className="size-4" />
-          </ProviderTabButton>
-        ))}
+        {harnesses.map((harness) => {
+          const runtime = runtimeSnapshot[harness];
+          const available = source.available(harness);
+          const statusParts = formatHarnessRuntimeSummary(runtime, available);
+          const title = `${HARNESS_TITLE[harness]} · ${statusParts}${
+            available ? " · Right-click for actions" : ""
+          }`;
+          return (
+            <ProviderTabButton
+              key={harness}
+              label={HARNESS_TITLE[harness]}
+              title={title}
+              selected={tab === harness}
+              available={available}
+              runtime={runtime}
+              onSelect={() => onSelectTab(harness)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setRailMenu({
+                  harness,
+                  x: event.clientX,
+                  y: event.clientY,
+                });
+              }}
+            >
+              <HarnessIcon harness={harness} className="size-4" />
+            </ProviderTabButton>
+          );
+        })}
       </nav>
+
+      {railMenu ? (
+        <ProviderRailMenu
+          harness={railMenu.harness}
+          anchor={{ x: railMenu.x, y: railMenu.y }}
+          available={source.available(railMenu.harness)}
+          runtime={runtimeSnapshot[railMenu.harness]}
+          project={project}
+          firstModel={source.modelsFor(railMenu.harness)[0]}
+          onCall={(model) => {
+            setRailMenu(null);
+            onPick(model);
+          }}
+          onSelectTab={() => {
+            const target = railMenu.harness;
+            setRailMenu(null);
+            onSelectTab(target);
+          }}
+          onStop={() => {
+            const target = railMenu.harness;
+            setRailMenu(null);
+            void stopHarnessSessions(target);
+          }}
+          onKill={() => {
+            const target = railMenu.harness;
+            setRailMenu(null);
+            void killHarnessSessions(target);
+          }}
+          onHide={() => {
+            const target = railMenu.harness;
+            setRailMenu(null);
+            if (project) {
+              setProjectProviderHidden(project, target, true);
+            } else {
+              savePickerProviderVisible(target, false);
+            }
+          }}
+          onDismiss={() => setRailMenu(null)}
+        />
+      ) : null}
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex shrink-0 items-center gap-1.5 border-b border-stroke px-3 py-2.5 text-content/50">
@@ -1936,34 +2022,196 @@ function ModelFlyout({
   );
 }
 
+function formatHarnessRuntimeSummary(
+  runtime: HarnessRuntimeEntry | undefined,
+  available: boolean,
+): string {
+  if (!available) return "Not installed";
+  const activeCount = runtime?.activeCount ?? 0;
+  const idleCount = runtime?.idleCount ?? 0;
+  const parts: string[] = [];
+  if (activeCount > 0) parts.push(`${activeCount} running`);
+  if (idleCount > 0) parts.push(`${idleCount} warm`);
+  return parts.length > 0 ? parts.join(" · ") : "Idle";
+}
+
 function ProviderTabButton({
+  label,
   title,
   selected,
+  available = true,
+  runtime,
   onSelect,
+  onContextMenu,
   children,
 }: {
+  label?: string;
   title: string;
   selected: boolean;
+  available?: boolean;
+  runtime?: HarnessRuntimeEntry;
   onSelect: () => void;
+  onContextMenu?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   children: ReactNode;
 }) {
+  const activeCount = runtime?.activeCount ?? 0;
+  const idleCount = runtime?.idleCount ?? 0;
+  const dotTone =
+    activeCount > 0
+      ? "bg-emerald-500"
+      : idleCount > 0
+        ? "bg-content/45"
+        : null;
   return (
     <button
       type="button"
       role="tab"
       title={title}
-      aria-label={title}
+      aria-label={label ?? title}
       aria-selected={selected}
       onMouseDown={(event) => event.preventDefault()}
       onMouseEnter={selected ? undefined : onSelect}
       onClick={onSelect}
-      className={`grid size-8 shrink-0 place-items-center rounded-md ${
+      onContextMenu={onContextMenu}
+      className={`relative grid size-8 shrink-0 place-items-center rounded-md ${
         selected
           ? "bg-selection-strong text-content"
           : "text-content/45 hover:bg-content/8 hover:text-content"
-      }`}
+      } ${available ? "" : "opacity-40"}`}
     >
       <span className="shrink-0">{children}</span>
+      {dotTone ? (
+        <span
+          aria-hidden="true"
+          data-harness-status={activeCount > 0 ? "running" : "warm"}
+          className={`pointer-events-none absolute right-0.5 bottom-0.5 size-1.5 rounded-full ring-1 ring-surface ${dotTone}`}
+        />
+      ) : null}
     </button>
+  );
+}
+
+function ProviderRailMenu({
+  harness,
+  anchor,
+  available,
+  runtime,
+  project,
+  firstModel,
+  onCall,
+  onSelectTab,
+  onStop,
+  onKill,
+  onHide,
+  onDismiss,
+}: {
+  harness: HarnessId;
+  anchor: { x: number; y: number };
+  available: boolean;
+  runtime?: HarnessRuntimeEntry;
+  project?: string;
+  firstModel?: AgentModel;
+  onCall: (model: AgentModel) => void;
+  onSelectTab: () => void;
+  onStop: () => void;
+  onKill: () => void;
+  onHide: () => void;
+  onDismiss: () => void;
+}) {
+  const activeCount = runtime?.activeCount ?? 0;
+  const idleCount = runtime?.idleCount ?? 0;
+  const liveTotal = activeCount + idleCount;
+  const summary = formatHarnessRuntimeSummary(runtime, available);
+  const pidLabel =
+    runtime && runtime.pids.length > 0
+      ? ` · PID ${runtime.pids.slice(0, 2).join(", ")}${
+          runtime.pids.length > 2 ? ` +${runtime.pids.length - 2}` : ""
+        }`
+      : "";
+
+  return (
+    <Popover
+      anchor={anchor}
+      side="right"
+      align="start"
+      width={216}
+      constrainHeight={false}
+      layer={LAYER.dialogPopover}
+      role="menu"
+      aria-label={`${HARNESS_TITLE[harness]} actions`}
+      onDismiss={onDismiss}
+      data-model-picker
+      className="p-1 font-sans"
+    >
+      <div className="flex items-center gap-2 border-b border-stroke px-2 py-1.5">
+        <HarnessIcon harness={harness} className="size-3.5 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[12px] font-medium text-content">
+            {HARNESS_TITLE[harness]}
+          </div>
+          <div className="truncate text-[10.5px] text-content/50">
+            {summary}
+            {pidLabel}
+          </div>
+        </div>
+      </div>
+      <div className="flex flex-col gap-0.5 pt-1">
+        <button
+          type="button"
+          role="menuitem"
+          disabled={!available}
+          onClick={() => {
+            if (firstModel) onCall(firstModel);
+            else onSelectTab();
+          }}
+          className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[12px] text-content hover:bg-selection disabled:cursor-not-allowed disabled:text-content/35"
+        >
+          <Play className="size-3.5 shrink-0 text-content/60" strokeWidth={1.75} />
+          <span className="truncate">
+            {firstModel ? `Call ${HARNESS_TITLE[harness]}` : "Open models"}
+          </span>
+        </button>
+        {liveTotal > 0 ? (
+          <>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={onStop}
+              className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[12px] text-content hover:bg-selection"
+            >
+              <Square
+                className="size-3.5 shrink-0 text-content/60"
+                strokeWidth={1.75}
+              />
+              <span className="truncate">
+                {activeCount > 0
+                  ? `Stop ${activeCount} running`
+                  : `Stop ${idleCount} warm`}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={onKill}
+              className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[12px] text-red-400 hover:bg-red-500/15"
+            >
+              <Zap className="size-3.5 shrink-0" strokeWidth={1.75} />
+              <span className="truncate">Kill processes</span>
+            </button>
+          </>
+        ) : null}
+        <button
+          type="button"
+          role="menuitem"
+          onClick={onHide}
+          className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[12px] text-content/75 hover:bg-selection hover:text-content"
+        >
+          <X className="size-3.5 shrink-0 text-content/50" strokeWidth={1.75} />
+          <span className="truncate">
+            {project ? "Hide in this project" : "Hide from picker"}
+          </span>
+        </button>
+      </div>
+    </Popover>
   );
 }

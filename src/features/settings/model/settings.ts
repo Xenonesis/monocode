@@ -674,6 +674,12 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     keywords: "memory ram cpu performance process warm park background",
   },
   {
+    id: "idle-agent-timeout",
+    section: "providers",
+    label: "Idle CLI auto-sleep",
+    keywords: "memory ram sleep timeout park auto stop background cli",
+  },
+  {
     id: "project-notifications",
     section: "inbox",
     label: "Project notifications",
@@ -1491,11 +1497,42 @@ export function saveClaudeHooks(value: boolean) {
 }
 
 const IDLE_AGENT_LIMIT_KEY = "pulsecode.idleAgentLimit";
+const IDLE_AGENT_TIMEOUT_KEY = "pulsecode.idleAgentTimeoutMinutes";
 
 /** How many finished conversations keep their agent CLI warm. */
 export const IDLE_AGENT_LIMITS = [0, 1, 2, 3, 5] as const;
 export type IdleAgentLimit = (typeof IDLE_AGENT_LIMITS)[number];
 export const IDLE_AGENT_LIMIT_DEFAULT: IdleAgentLimit = 3;
+
+/** Minutes before an idle warm agent CLI automatically stops to free RAM. */
+export const IDLE_AGENT_TIMEOUT_MINUTES = [1, 3, 5, 10, 15, 30] as const;
+export type IdleAgentTimeoutMinutes =
+  (typeof IDLE_AGENT_TIMEOUT_MINUTES)[number];
+export const IDLE_AGENT_TIMEOUT_DEFAULT: IdleAgentTimeoutMinutes = 3;
+
+export function loadIdleAgentTimeoutMinutes(): IdleAgentTimeoutMinutes {
+  try {
+    const raw = Number(localStorage.getItem(IDLE_AGENT_TIMEOUT_KEY) ?? NaN);
+    return (
+      IDLE_AGENT_TIMEOUT_MINUTES.find((minutes) => minutes === raw) ??
+      IDLE_AGENT_TIMEOUT_DEFAULT
+    );
+  } catch {
+    return IDLE_AGENT_TIMEOUT_DEFAULT;
+  }
+}
+
+export function loadIdleAgentTimeoutMs(): number {
+  return loadIdleAgentTimeoutMinutes() * 60_000;
+}
+
+export function saveIdleAgentTimeoutMinutes(value: IdleAgentTimeoutMinutes) {
+  try {
+    localStorage.setItem(IDLE_AGENT_TIMEOUT_KEY, String(value));
+  } catch {
+    // private mode / quota
+  }
+}
 
 export function loadIdleAgentLimit(): IdleAgentLimit {
   try {

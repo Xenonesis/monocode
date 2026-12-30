@@ -225,6 +225,8 @@ import {
   consumeBtwPrefix,
   supportsBtwHarness,
 } from "../model/btw";
+import { consumeCliQuickCall } from "../model/cliQuickCall";
+import { useModelSource } from "./modelSource";
 import { COMPACT_COMMAND, isCompactCommand } from "../model/compact";
 import {
   consumeSessionFolderCommand,
@@ -517,6 +519,23 @@ export function Composer({
   const positionedInitialDraft = useRef(false);
   const slashRef = useRef<SlashToken | null>(null);
   const mentionRef = useRef<MentionToken | null>(null);
+  const modelSource = useModelSource();
+  const onSubmitRef = useRef(onSubmit);
+  onSubmitRef.current = onSubmit;
+  const pendingQuickCallRef = useRef<{
+    harness: HarnessId;
+    text: string;
+    files: Attachment[];
+  } | null>(null);
+  useEffect(() => {
+    pendingQuickCallRef.current = null;
+  }, [sessionId]);
+  useEffect(() => {
+    const pending = pendingQuickCallRef.current;
+    if (!pending || pending.harness !== harness) return;
+    pendingQuickCallRef.current = null;
+    onSubmitRef.current(pending.text, pending.files, { intent: "default" });
+  }, [harness]);
   const [sandboxEnabled, setSandboxEnabled] = useState(() =>
     isSessionSandboxEnabled(sessionId),
   );
@@ -1826,10 +1845,51 @@ export function Composer({
       return;
     }
 
+    const quickCall =
+      !remote && !inboxCard && !noteCard && !handoffCard
+        ? consumeCliQuickCall(value, (id) => modelSource.available(id))
+        : { matched: false as const };
+    if (quickCall.matched) {
+      const targetModel =
+        modelSource.modelsFor(quickCall.harness)[0] ??
+        modelSource.resolve(quickCall.harness);
+      if (quickCall.harness !== harness || !quickCall.text) {
+        if (targetModel && quickCall.harness !== harness) {
+          onModelChange(quickCall.harness, targetModel.id);
+        }
+        const files = attachmentsRef.current;
+        if (quickCall.text && quickCall.harness !== harness) {
+          pendingQuickCallRef.current = {
+            harness: quickCall.harness,
+            text: quickCall.text,
+            files,
+          };
+          attachmentsRef.current = [];
+        }
+        pasteGenerationRef.current += 1;
+        if (ref.current) {
+          ref.current.value = "";
+          ref.current.style.height = "auto";
+        }
+        setDraft("");
+        onDraftChange?.("");
+        setPlusOpen(false);
+        setSlash(null);
+        setMention(null);
+        setCreatingSkill(false);
+        setCreateError(null);
+        syncHasValue("", attachmentsRef.current);
+        ref.current?.focus();
+        return;
+      }
+    }
+
     const command = consumePlanCommand(
-      folderCommand.matched && sessionFolderSelected
-        ? folderCommand.text
-        : value,
+      quickCall.matched
+        ? quickCall.text
+        : folderCommand.matched && sessionFolderSelected
+          ? folderCommand.text
+          : value,
     );
     const orchestratorCommand =
       !remote && !hideTopBar && !command.planning

@@ -20,7 +20,7 @@ import {
   loadUsageBudgetConfig,
 } from "../../../features/usage/model/budget";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { transferProviderSession } from "./child";
+import { getChildPid, hasLiveChild, killChild, transferProviderSession } from "./child";
 import type { GeneratedSessionTitle } from "../../../features/sessions/model/sessionTitle";
 import type { PrContent } from "../../../features/source-control/model/gitText";
 import { hasLiveCatalog } from "../../../features/sessions/model/models";
@@ -145,6 +145,7 @@ export const HARNESS_IDLE_PARK_MS = 3 * 60_000;
 export type HarnessIdleParkPolicy = {
   limit: () => number;
   keep: (sessionId: string) => boolean;
+  timeoutMs?: () => number;
 };
 
 let idleParkPolicy: HarnessIdleParkPolicy = {
@@ -156,11 +157,97 @@ let idleLimitCheck: ReturnType<typeof setTimeout> | undefined;
 /** Map order is settle order: the first entry has been idle longest. */
 const idleParkTimers = new Map<
   string,
-  { harness: HarnessId; timer: ReturnType<typeof setTimeout> }
+  { harness: HarnessId; timer: ReturnType<typeof setTimeout>; parkedAt: number }
 >();
 const sessionOperationTails = new Map<string, Promise<void>>();
 const sessionSteerTails = new Map<string, Promise<void>>();
 const activeTurnSessions = new Set<string>();
+const activeTurnHarnesses = new Map<
+  string,
+  { harness: HarnessId; startedAt: number }
+>();
+/** Sessions explicitly stopped/killed while a turn was settling must not immediately re-enter idleParkTimers. */
+const suppressedIdlePark = new Set<string>();
+
+export type HarnessRuntimeEntry = {
+  harness: HarnessId;
+  activeCount: number;
+  idleCount: number;
+  activeSessionIds: string[];
+  idleSessionIds: string[];
+  pids: number[];
+  earliestStartedAt?: number;
+};
+
+export type HarnessRuntimeSnapshot = Partial<
+  Record<HarnessId, HarnessRuntimeEntry>
+>;
+
+let runtimeSnapshot: HarnessRuntimeSnapshot = {};
+const runtimeListeners = new Set<() => void>();
+
+function rebuildRuntimeSnapshot(): void {
+  const next: HarnessRuntimeSnapshot = {};
+  const ensure = (harness: HarnessId): HarnessRuntimeEntry => {
+    let entry = next[harness];
+    if (!entry) {
+      entry = {
+        harness,
+        activeCount: 0,
+        idleCount: 0,
+        activeSessionIds: [],
+        idleSessionIds: [],
+        pids: [],
+      };
+      next[harness] = entry;
+    }
+    return entry;
+  };
+  const pushPid = (entry: HarnessRuntimeEntry, sessionId: string) => {
+    const pid = getChildPid(sessionId);
+    if (typeof pid === "number" && pid > 0 && !entry.pids.includes(pid)) {
+      entry.pids.push(pid);
+    }
+  };
+  for (const [sessionId, info] of activeTurnHarnesses) {
+    const entry = ensure(info.harness);
+    entry.activeCount += 1;
+    entry.activeSessionIds.push(sessionId);
+    if (
+      entry.earliestStartedAt === undefined ||
+      info.startedAt < entry.earliestStartedAt
+    ) {
+      entry.earliestStartedAt = info.startedAt;
+    }
+    pushPid(entry, sessionId);
+  }
+  for (const [sessionId, info] of idleParkTimers) {
+    if (activeTurnHarnesses.has(sessionId)) continue;
+    const entry = ensure(info.harness);
+    entry.idleCount += 1;
+    entry.idleSessionIds.push(sessionId);
+    pushPid(entry, sessionId);
+  }
+  runtimeSnapshot = next;
+  for (const listener of runtimeListeners) listener();
+}
+
+export function getHarnessRuntimeSnapshot(): HarnessRuntimeSnapshot {
+  return runtimeSnapshot;
+}
+
+export function subscribeHarnessRuntime(listener: () => void): () => void {
+  runtimeListeners.add(listener);
+  return () => {
+    runtimeListeners.delete(listener);
+  };
+}
+
+export function getHarnessRuntimeEntry(
+  harness: HarnessId,
+): HarnessRuntimeEntry | undefined {
+  return runtimeSnapshot[harness];
+}
 
 function queueSessionOperation<T>(
   sessionId: string,
@@ -211,18 +298,28 @@ function queueSteerOperation<T>(
 function cancelIdlePark(sessionId: string): void {
   const idle = idleParkTimers.get(sessionId);
   if (idle) clearTimeout(idle.timer);
-  idleParkTimers.delete(sessionId);
+  const removed = idleParkTimers.delete(sessionId);
+  if (removed) rebuildRuntimeSnapshot();
 }
 
 function scheduleIdlePark(harness: HarnessId, sessionId: string): void {
-  cancelIdlePark(sessionId);
+  const existing = idleParkTimers.get(sessionId);
+  if (existing) clearTimeout(existing.timer);
+  const rawTimeout = idleParkPolicy.timeoutMs?.();
+  const timeoutMs =
+    typeof rawTimeout === "number" && Number.isFinite(rawTimeout) && rawTimeout >= 0
+      ? rawTimeout
+      : HARNESS_IDLE_PARK_MS;
   idleParkTimers.set(sessionId, {
     harness,
+    parkedAt: Date.now(),
     timer: setTimeout(() => {
       idleParkTimers.delete(sessionId);
+      rebuildRuntimeSnapshot();
       void stopHarnessSession(harness, sessionId);
-    }, HARNESS_IDLE_PARK_MS),
+    }, timeoutMs),
   });
+  rebuildRuntimeSnapshot();
   // Checked once the settling operation has left the queue, so a session
   // with a follow-up already queued is told apart from the one finishing.
   if (idleLimitCheck === undefined) {
@@ -253,12 +350,16 @@ export function enforceHarnessIdleLimit(): void {
 export function resetHarnessIdlePark(): void {
   for (const { timer } of idleParkTimers.values()) clearTimeout(timer);
   idleParkTimers.clear();
+  activeTurnSessions.clear();
+  activeTurnHarnesses.clear();
+  suppressedIdlePark.clear();
   clearTimeout(idleLimitCheck);
   idleLimitCheck = undefined;
   idleParkPolicy = {
     limit: () => Number.POSITIVE_INFINITY,
     keep: () => false,
   };
+  rebuildRuntimeSnapshot();
 }
 
 export function registerHarness(adapter: HarnessAdapter): void {
@@ -383,6 +484,12 @@ export function sendHarnessTurn(input: SendTurnInput & { harness: HarnessId }) {
         appAccess: input.appAccess === true,
       });
     activeTurnSessions.add(input.sessionId);
+    activeTurnHarnesses.set(input.sessionId, {
+      harness: input.harness,
+      startedAt: Date.now(),
+    });
+    suppressedIdlePark.delete(input.sessionId);
+    rebuildRuntimeSnapshot();
     let failed = false;
     void appendAuditEvent({
       actor: "user",
@@ -409,6 +516,8 @@ export function sendHarnessTurn(input: SendTurnInput & { harness: HarnessId }) {
       throw error;
     } finally {
       activeTurnSessions.delete(input.sessionId);
+      activeTurnHarnesses.delete(input.sessionId);
+      rebuildRuntimeSnapshot();
       void appendAuditEvent({
         actor: "user",
         sessionId: input.sessionId,
@@ -422,7 +531,11 @@ export function sendHarnessTurn(input: SendTurnInput & { harness: HarnessId }) {
       });
       if (controlled)
         await invoke("control_turn_finished", { sessionId: input.sessionId });
-      scheduleIdlePark(input.harness, input.sessionId);
+      if (suppressedIdlePark.delete(input.sessionId)) {
+        cancelIdlePark(input.sessionId);
+      } else {
+        scheduleIdlePark(input.harness, input.sessionId);
+      }
     }
   });
 }
@@ -503,7 +616,9 @@ export async function cancelHarnessTurn(
   if (!adapter?.live) return;
   cancelIdlePark(sessionId);
   await adapter.cancelTurn(sessionId);
-  scheduleIdlePark(harness, sessionId);
+  if (!suppressedIdlePark.has(sessionId)) {
+    scheduleIdlePark(harness, sessionId);
+  }
 }
 
 export function respondHarnessApproval(
@@ -540,6 +655,84 @@ export async function stopHarnessSession(
   const adapter = getHarness(harness);
   if (!adapter?.live) return;
   await adapter.stopSession(sessionId);
+}
+
+/**
+ * Gracefully cancel active turns and park/stop warm idle sessions for one CLI.
+ * Resume state is preserved so the next prompt can continue seamlessly.
+ */
+export async function stopHarnessSessions(harness: HarnessId): Promise<number> {
+  const activeIds = [...activeTurnHarnesses.entries()]
+    .filter(([, info]) => info.harness === harness)
+    .map(([sessionId]) => sessionId);
+  const idleIds = [...idleParkTimers.entries()]
+    .filter(([sid, info]) => info.harness === harness && !activeIds.includes(sid))
+    .map(([sessionId]) => sessionId);
+
+  for (const sid of activeIds) suppressedIdlePark.add(sid);
+
+  const tasks: Array<Promise<unknown>> = [
+    ...activeIds.map(async (sid) => {
+      await cancelHarnessTurn(harness, sid).catch(() => undefined);
+      await stopHarnessSession(harness, sid).catch(() => undefined);
+    }),
+    ...idleIds.map((sid) =>
+      stopHarnessSession(harness, sid).catch(() => undefined),
+    ),
+  ];
+  await Promise.allSettled(tasks);
+  return activeIds.length + idleIds.length;
+}
+
+/**
+ * Force-terminate every tracked live child process for one CLI (active + warm idle).
+ */
+export async function killHarnessSessions(harness: HarnessId): Promise<number> {
+  const ids = new Set<string>();
+  for (const [sid, info] of activeTurnHarnesses) {
+    if (info.harness === harness) ids.add(sid);
+  }
+  for (const [sid, info] of idleParkTimers) {
+    if (info.harness === harness) ids.add(sid);
+  }
+  const sessionIds = [...ids];
+  for (const sid of sessionIds) {
+    if (activeTurnHarnesses.has(sid)) suppressedIdlePark.add(sid);
+    const idle = idleParkTimers.get(sid);
+    if (idle) clearTimeout(idle.timer);
+    idleParkTimers.delete(sid);
+    activeTurnHarnesses.delete(sid);
+    activeTurnSessions.delete(sid);
+  }
+  if (sessionIds.length > 0) rebuildRuntimeSnapshot();
+
+  await Promise.allSettled(
+    sessionIds.map(async (sid) => {
+      await stopHarnessSession(harness, sid).catch(() => undefined);
+      if (hasLiveChild(sid)) {
+        await killChild(sid).catch(() => undefined);
+      }
+    }),
+  );
+  return sessionIds.length;
+}
+
+/** Stop every warm idle CLI process across all harnesses to free RAM. */
+export async function stopAllIdleHarnessSessions(): Promise<number> {
+  const entries = [...idleParkTimers.entries()].filter(
+    ([sid]) => !activeTurnHarnesses.has(sid),
+  );
+  for (const [sid, info] of entries) {
+    clearTimeout(info.timer);
+    idleParkTimers.delete(sid);
+  }
+  if (entries.length > 0) rebuildRuntimeSnapshot();
+  await Promise.allSettled(
+    entries.map(([sid, info]) =>
+      stopHarnessSession(info.harness, sid).catch(() => undefined),
+    ),
+  );
+  return entries.length;
 }
 
 export async function forgetHarnessSession(

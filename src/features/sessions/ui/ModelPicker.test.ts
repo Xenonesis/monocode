@@ -11,8 +11,30 @@ vi.mock("../../../integrations/harness/core/availability", () => ({
   subscribeHarnessAvailability: () => () => undefined,
 }));
 
+const mockRuntimeState = vi.hoisted(() => ({
+  snapshot: {} as Record<
+    string,
+    {
+      harness: string;
+      activeCount: number;
+      idleCount: number;
+      activeSessionIds: string[];
+      idleSessionIds: string[];
+      pids: number[];
+    }
+  >,
+  stopHarnessSessions: vi.fn(() => Promise.resolve(0)),
+  killHarnessSessions: vi.fn(() => Promise.resolve(0)),
+}));
+
 vi.mock("../../../integrations/harness/core/registry", () => ({
   refreshHarnessCatalogs: () => Promise.resolve(),
+  getHarnessRuntimeSnapshot: () => mockRuntimeState.snapshot,
+  subscribeHarnessRuntime: () => () => undefined,
+  stopHarnessSessions: (harness: string) =>
+    mockRuntimeState.stopHarnessSessions(harness),
+  killHarnessSessions: (harness: string) =>
+    mockRuntimeState.killHarnessSessions(harness),
 }));
 
 vi.mock("../../../shared/ui/Popover", () => ({
@@ -1420,5 +1442,106 @@ describe("model picker", () => {
     )!;
     expect(modelFlyout.dataset.side).toBe("right");
     expect(modelFlyout.dataset.align).toBe("start");
+  });
+
+  it("shows live status dots and a right-click context menu on provider rail icons", () => {
+    mockRuntimeState.stopHarnessSessions.mockClear();
+    mockRuntimeState.killHarnessSessions.mockClear();
+    mockRuntimeState.snapshot = {
+      grok: {
+        harness: "grok",
+        activeCount: 2,
+        idleCount: 1,
+        activeSessionIds: ["s1", "s2"],
+        idleSessionIds: ["s3"],
+        pids: [4201],
+      },
+      codex: {
+        harness: "codex",
+        activeCount: 0,
+        idleCount: 1,
+        activeSessionIds: [],
+        idleSessionIds: ["s4"],
+        pids: [],
+      },
+    };
+    try {
+      act(() =>
+        root.render(
+          createElement(ModelPicker, {
+            harness: "grok",
+            model: "grok:grok-4.6",
+            values: { effort: "high" },
+            hideSettings: true,
+            onChange: () => {},
+            onSettingsChange: () => {},
+          }),
+        ),
+      );
+
+      const trigger = container.querySelector<HTMLButtonElement>(
+        'button[aria-haspopup="dialog"]',
+      )!;
+      act(() => trigger.click());
+
+      const grokTab = container.querySelector<HTMLButtonElement>(
+        '[role="tab"][aria-label="Grok Build"]',
+      )!;
+      const codexTab = container.querySelector<HTMLButtonElement>(
+        '[role="tab"][aria-label="Codex"]',
+      )!;
+      expect(
+        grokTab.querySelector('[data-harness-status="running"]'),
+      ).not.toBeNull();
+      expect(
+        codexTab.querySelector('[data-harness-status="warm"]'),
+      ).not.toBeNull();
+      expect(grokTab.title).toContain("2 running");
+      expect(grokTab.title).toContain("1 warm");
+
+      act(() => {
+        grokTab.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            clientX: 120,
+            clientY: 200,
+          }),
+        );
+      });
+
+      const menu = container.querySelector<HTMLElement>(
+        '[role="menu"][aria-label="Grok Build actions"]',
+      )!;
+      expect(menu).not.toBeNull();
+      expect(menu.textContent).toContain("PID 4201");
+
+      const stopBtn = [
+        ...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+      ].find((b) => b.textContent?.includes("Stop 2 running"))!;
+      act(() => stopBtn.click());
+      expect(mockRuntimeState.stopHarnessSessions).toHaveBeenCalledWith("grok");
+
+      act(() => {
+        grokTab.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            clientX: 120,
+            clientY: 200,
+          }),
+        );
+      });
+      const menu2 = container.querySelector<HTMLElement>(
+        '[role="menu"][aria-label="Grok Build actions"]',
+      )!;
+      const killBtn = [
+        ...menu2.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+      ].find((b) => b.textContent?.includes("Kill processes"))!;
+      act(() => killBtn.click());
+      expect(mockRuntimeState.killHarnessSessions).toHaveBeenCalledWith("grok");
+    } finally {
+      mockRuntimeState.snapshot = {};
+    }
   });
 });

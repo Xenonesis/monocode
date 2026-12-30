@@ -243,7 +243,7 @@ import { markLinkedSessionUpdateSeen } from "../features/inbox/model/linkedSessi
 import { inboxTrackerDescription } from "../features/inbox/model/inboxContext";
 import { gitlabWorkItemDetails, peekGitlabWorkItemDetails } from "../features/inbox/model/gitlab";
 import { azureDevOpsWorkItemDetails, peekAzureDevOpsWorkItemDetails } from "../features/inbox/model/azureDevOps";
-import { loadCloseToTray, loadAutosave, loadCollapsedProjectRailMode, loadFileTabMode, loadLiveAgentsEnabled, loadNotesEnabled, loadPulseAgentsEnabled, subscribePulseAgentsEnabled, loadDiffViewer, loadFollowUpBehavior, loadIdleAgentLimit, loadKeybindingOverrides, loadLspAutoFix, loadSettingsSection, keybindingPressed, matchCustomKeybinding, saveSettingsSection, saveAutosave, subscribeLiveAgentsEnabled, subscribeNotesEnabled } from "../features/settings/model/settings";
+import { loadCloseToTray, loadAutosave, loadCollapsedProjectRailMode, loadFileTabMode, loadLiveAgentsEnabled, loadNotesEnabled, loadPulseAgentsEnabled, subscribePulseAgentsEnabled, loadDiffViewer, loadFollowUpBehavior, loadIdleAgentLimit, loadIdleAgentTimeoutMs, loadKeybindingOverrides, loadLspAutoFix, loadSettingsSection, keybindingPressed, matchCustomKeybinding, saveSettingsSection, saveAutosave, subscribeLiveAgentsEnabled, subscribeNotesEnabled } from "../features/settings/model/settings";
 import type { CollapsedProjectRailMode, SettingsSectionId } from "../features/settings/model/settings";
 import { handleEditorFindKey, openFindInActiveEditor } from "../features/files/editor/editorSearch";
 import { mergeHistorySummary, mergeProjectHistorySummary, replaceProjectHistory, historyWithLiveSessions, sameSessionSummaries, summaryFromSession } from "../features/sessions/data/sessionHistory";
@@ -1071,6 +1071,7 @@ function Workspace({
     configureHarnessIdlePark({
       limit: loadIdleAgentLimit,
       keep: harnessEvents.isForeground,
+      timeoutMs: loadIdleAgentTimeoutMs,
     });
   }, [harnessEvents]);
   const skipForgetSessionIds = useRef(new Set<string>());

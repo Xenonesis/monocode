@@ -396,6 +396,14 @@ export function writeChild(sessionId: string, line: string): Promise<void> {
   return invoke("harness_write", { sessionId, line });
 }
 
+export function getChildPid(sessionId: string): number | undefined {
+  return livePid.get(sessionId);
+}
+
+export function hasLiveChild(sessionId: string): boolean {
+  return livePid.has(sessionId) || ownedChildren.has(sessionId);
+}
+
 export function killChild(sessionId: string): Promise<void> {
   livePid.delete(sessionId);
   pendingExit.delete(sessionId);
