@@ -1948,6 +1948,40 @@ describe("formatShellCommandDisplay", () => {
       text: "pwd",
     });
   });
+
+  it("strips leading env unset/assignment boilerplate while preserving bare env commands", () => {
+    expect(
+      formatShellCommandDisplay(
+        "env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy .venv/bin/python probe.py",
+      ),
+    ).toEqual({
+      binary: ".venv/bin/python",
+      args: "probe.py",
+      text: ".venv/bin/python probe.py",
+    });
+
+    expect(
+      formatShellCommandDisplay(
+        "env --unset=FOO BAR=1 node scripts/check.mjs",
+      ),
+    ).toEqual({
+      binary: "node",
+      args: "scripts/check.mjs",
+      text: "node scripts/check.mjs",
+    });
+
+    expect(formatShellCommandDisplay("env")).toEqual({
+      binary: "env",
+      args: "",
+      text: "env",
+    });
+
+    expect(formatShellCommandDisplay("env -u FOO | head -n 5")).toEqual({
+      binary: "env",
+      args: "-u FOO | head -n 5",
+      text: "env -u FOO | head -n 5",
+    });
+  });
 });
 
 describe("subagent model labels", () => {

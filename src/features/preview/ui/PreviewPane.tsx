@@ -296,20 +296,49 @@ export function PreviewPane({
       }, 5000);
       if (nativeMode) {
         try {
+          const rect = containerRef.current?.getBoundingClientRect();
+          const bounds =
+            rect && rect.width >= 4 && rect.height >= 4
+              ? computeDeviceBounds(rect, device, uiScale)
+              : { x: 0, y: 0, width: 1024, height: 768 };
+          const reachable = await previewCheckReachable(currentUrlRef.current);
+          if (recheckTokenRef.current !== token) return;
+          if (!reachable) {
+            clearRecheckTimers();
+            setUnreachableUrl(currentUrlRef.current);
+            if (previewReadyRef.current) {
+              await previewSyncBounds(source.id, bounds, false).catch(
+                () => undefined,
+              );
+            }
+            updateRecheckPhase("issues");
+            const unreachableReq = activeAutoQaRequestRef.current;
+            if (unreachableReq) {
+              activeAutoQaRequestRef.current = null;
+              completeAutoQaRequest({
+                requestId: unreachableReq.requestId,
+                previewId: source.id,
+                url: currentUrlRef.current,
+                status: "error",
+                errors: [],
+                errorMessage: `Couldn't reach ${formatPreviewHost(currentUrlRef.current)}.`,
+              });
+            }
+            return;
+          }
+          setUnreachableUrl(null);
           if (!previewReadyRef.current) {
-            const rect = containerRef.current?.getBoundingClientRect();
-            const bounds =
-              rect && rect.width >= 4 && rect.height >= 4
-                ? computeDeviceBounds(rect, device, uiScale)
-                : { x: 0, y: 0, width: 1024, height: 768 };
             previewReadyRef.current = true;
             await previewOpen(
               source.id,
               currentUrlRef.current,
               bounds,
-              shouldShowNative,
+              visible && !occluded,
             );
           } else {
+            await previewSyncBounds(source.id, bounds, visible && !occluded).catch(
+              () => undefined,
+            );
             await previewNavigate(source.id, "reload");
           }
         } catch (err) {
@@ -341,10 +370,11 @@ export function PreviewPane({
       device,
       finalizeRecheck,
       nativeMode,
-      shouldShowNative,
+      occluded,
       source.id,
       uiScale,
       updateRecheckPhase,
+      visible,
     ],
   );
 
@@ -489,6 +519,7 @@ export function PreviewPane({
       void syncLayout();
     });
     observer.observe(el);
+    if (document.documentElement) observer.observe(document.documentElement);
     window.addEventListener("resize", syncLayout);
     window.addEventListener("scroll", syncLayout, true);
     void syncLayout();
@@ -514,6 +545,41 @@ export function PreviewPane({
 
     void onPreviewNavigated((payload) => {
       if (!active || payload.previewId !== source.id) return;
+      if (/^(chrome-error|edge-error):\/\//i.test(payload.url)) {
+        const failedUrl = currentUrlRef.current;
+        setUnreachableUrl(failedUrl);
+        if (previewReadyRef.current && containerRef.current) {
+          const bounds = computeDeviceBounds(
+            containerRef.current.getBoundingClientRect(),
+            device,
+            uiScale,
+          );
+          void previewSyncBounds(source.id, bounds, false).catch(
+            () => undefined,
+          );
+        }
+        if (
+          recheckPhaseRef.current === "reloading" ||
+          recheckPhaseRef.current === "settling"
+        ) {
+          clearRecheckTimers();
+          updateRecheckPhase("issues");
+          const failedReq = activeAutoQaRequestRef.current;
+          if (failedReq) {
+            activeAutoQaRequestRef.current = null;
+            completeAutoQaRequest({
+              requestId: failedReq.requestId,
+              previewId: source.id,
+              url: failedUrl,
+              status: "error",
+              errors: [],
+              errorMessage: `Couldn't reach ${formatPreviewHost(failedUrl)}.`,
+            });
+          }
+        }
+        return;
+      }
+      setUnreachableUrl(null);
       setCurrentUrl(payload.url);
       setUrlInput(payload.url);
       onUpdateUrl?.(payload.url);
@@ -558,7 +624,17 @@ export function PreviewPane({
       active = false;
       for (const unlisten of unlisteners) unlisten();
     };
-  }, [handlePageLoadSettling, nativeMode, onUpdateUrl, pushErrorPayload, source.id]);
+  }, [
+    clearRecheckTimers,
+    device,
+    handlePageLoadSettling,
+    nativeMode,
+    onUpdateUrl,
+    pushErrorPayload,
+    source.id,
+    uiScale,
+    updateRecheckPhase,
+  ]);
 
   useEffect(() => {
     if (nativeMode) return;
@@ -780,13 +856,7 @@ export function PreviewPane({
           aria-label="Reload"
           onClick={() => {
             if (nativeMode) {
-              if (unreachableUrl || !previewReadyRef.current) {
-                handleRetryReachable();
-                return;
-              }
-              void previewNavigate(source.id, "reload").catch((err) =>
-                setStatusError(err instanceof Error ? err.message : String(err)),
-              );
+              handleRetryReachable();
             } else {
               setIframeKey((k) => k + 1);
             }

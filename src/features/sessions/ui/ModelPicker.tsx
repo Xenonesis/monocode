@@ -12,6 +12,7 @@ import {
   Zap,
 } from "../../../shared/ui/icons";
 import { refreshOpenCodeCatalogDetailed } from "../../../integrations/harness/providers/opencode/opencodeCatalog";
+import { refreshAntigravityCatalogDetailed } from "../../../integrations/harness/providers/antigravity/antigravityCatalog";
 import { EffortSlider } from "./EffortSlider";
 import {
   Fragment,
@@ -1598,6 +1599,10 @@ function ModelFlyout({
   const [openCodeRefreshStatus, setOpenCodeRefreshStatus] = useState<
     { kind: "ok"; text: string } | { kind: "error"; text: string } | null
   >(null);
+  const [refreshingAntigravity, setRefreshingAntigravity] = useState(false);
+  const [antigravityRefreshStatus, setAntigravityRefreshStatus] = useState<
+    { kind: "ok"; text: string } | { kind: "error"; text: string } | null
+  >(null);
 
   const handleRefreshOpenCode = async () => {
     if (refreshingOpenCode) return;
@@ -1634,6 +1639,44 @@ function ModelFlyout({
       });
     } finally {
       setRefreshingOpenCode(false);
+    }
+  };
+
+  const handleRefreshAntigravity = async () => {
+    if (refreshingAntigravity) return;
+    setRefreshingAntigravity(true);
+    setAntigravityRefreshStatus(null);
+    try {
+      if (!source.id) {
+        const result = await refreshAntigravityCatalogDetailed();
+        if (result.ok) {
+          setAntigravityRefreshStatus({
+            kind: "ok",
+            text: `Updated ${result.count} Antigravity ${result.count === 1 ? "model" : "models"}`,
+          });
+        } else {
+          setAntigravityRefreshStatus({
+            kind: "error",
+            text: result.error ?? "Failed to refresh Antigravity models.",
+          });
+        }
+      } else {
+        await source.refresh(["antigravity"], { force: true });
+        setAntigravityRefreshStatus({
+          kind: "ok",
+          text: "Refreshed Antigravity models",
+        });
+      }
+    } catch (error) {
+      setAntigravityRefreshStatus({
+        kind: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "Failed to refresh Antigravity models.",
+      });
+    } finally {
+      setRefreshingAntigravity(false);
     }
   };
 
@@ -1856,6 +1899,20 @@ function ModelFlyout({
                 strokeWidth={1.75}
               />
             </button>
+          ) : tab === "antigravity" ? (
+            <button
+              type="button"
+              disabled={refreshingAntigravity}
+              aria-label="Refresh Antigravity models"
+              title="Refresh Antigravity models"
+              onClick={() => void handleRefreshAntigravity()}
+              className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-content/50 transition-colors hover:bg-content/[0.08] hover:text-content disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`size-3.5 ${refreshingAntigravity ? "animate-spin" : ""}`}
+                strokeWidth={1.75}
+              />
+            </button>
           ) : null}
         </div>
         {tab === "opencode" && openCodeRefreshStatus ? (
@@ -1873,6 +1930,33 @@ function ModelFlyout({
                 type="button"
                 disabled={refreshingOpenCode}
                 onClick={() => void handleRefreshOpenCode()}
+                className="shrink-0 font-medium text-content/75 underline hover:text-content disabled:opacity-50"
+              >
+                Retry
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {tab === "antigravity" && antigravityRefreshStatus ? (
+          <div
+            role={antigravityRefreshStatus.kind === "error" ? "alert" : "status"}
+            className={`flex shrink-0 items-center justify-between gap-2 border-b border-stroke px-3 py-1.5 text-[11px] ${
+              antigravityRefreshStatus.kind === "error"
+                ? "text-red-400"
+                : "text-content/55"
+            }`}
+          >
+            <span
+              className="min-w-0 truncate"
+              title={antigravityRefreshStatus.text}
+            >
+              {antigravityRefreshStatus.text}
+            </span>
+            {antigravityRefreshStatus.kind === "error" ? (
+              <button
+                type="button"
+                disabled={refreshingAntigravity}
+                onClick={() => void handleRefreshAntigravity()}
                 className="shrink-0 font-medium text-content/75 underline hover:text-content disabled:opacity-50"
               >
                 Retry

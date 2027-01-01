@@ -1,3 +1,4 @@
+import { isExecuteTool } from "../../../integrations/harness/core/preview";
 import type { FailedPrChecksSnapshot } from "../../inbox/model/githubPrChecks";
 import { buildAttentionQueue } from "../../notifications/model/attentionQueue";
 import { isSessionConversationFocused } from "../../notifications/model/approvalToast";
@@ -8,7 +9,11 @@ import {
   type Block,
   type Session,
 } from "../../sessions/model/session";
-import { isFailedStatus, toolCallLabel } from "../../sessions/model/transcriptActivity";
+import {
+  formatShellCommandDisplay,
+  isFailedStatus,
+  toolCallLabel,
+} from "../../sessions/model/transcriptActivity";
 import { leafIds, type WorkspaceTab } from "../../workspace/model/layout";
 import type {
   IslandAttentionItem,
@@ -75,6 +80,19 @@ function phaseForSession(
     return "completed";
   }
   return "idle";
+}
+
+function compactActiveToolLabel(block: Block, cwd: string): string {
+  const label = toolCallLabel(block, cwd);
+  const isExecute =
+    block.tool?.preview?.kind === "shell" ||
+    isExecuteTool(block.tool?.kind, label);
+  if (!isExecute) return label;
+  const runPrefixed = label.match(/^Run\s+([\s\S]+)$/i);
+  const commandText = runPrefixed ? runPrefixed[1] : label;
+  const shell = formatShellCommandDisplay(commandText, cwd);
+  if (!shell.text) return label;
+  return runPrefixed ? `Run ${shell.text}` : shell.text;
 }
 
 function toolPreviewText(block: Block | undefined, cwd: string): string | undefined {
@@ -158,7 +176,7 @@ export function buildIslandWorkspaceSnapshot({
         phase,
         activeToolLabel:
           phase === "running" || phase === "waiting_approval"
-            ? clipPreview(activeTool ? toolCallLabel(activeTool, session.cwd) : undefined, 120)
+            ? clipPreview(activeTool ? compactActiveToolLabel(activeTool, session.cwd) : undefined, 120)
             : undefined,
         diffStats:
           typeof diffAdded === "number" || typeof diffRemoved === "number"

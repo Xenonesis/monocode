@@ -96,4 +96,70 @@ describe("buildIslandWorkspaceSnapshot", () => {
       400,
     );
   });
+
+  it("strips leading env wrapper flags from activeToolLabel while keeping approval toolPreview raw", () => {
+    const rawCommand =
+      "env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY .venv/bin/pytest -q";
+    const session = newSession("claude", "/work/serpentx");
+    session.id = "sess-env";
+    session.blocks.push({
+      id: "b-env",
+      role: "approval",
+      text: rawCommand,
+      startedAt: 1000,
+      approval: { requestId: 7 },
+      tool: {
+        name: "bash",
+        kind: "execute",
+        title: rawCommand,
+        status: "pending",
+        preview: { kind: "shell" },
+      },
+    });
+
+    const snapshot = buildIslandWorkspaceSnapshot({
+      sessions: [session],
+      tabs: [],
+      unseenFinishedIds: new Set(),
+      activeTabId: "",
+      composerFocused: false,
+      windowFocused: false,
+      now: 1200,
+    });
+
+    expect(snapshot.sessions[0].activeToolLabel).toBe(".venv/bin/pytest -q");
+    expect(snapshot.attentionQueue[0].toolPreview).toBe(rawCommand);
+  });
+
+  it("preserves a leading Run prefix when compacting shell activeToolLabel", () => {
+    const session = newSession("claude", "/work/serpentx");
+    session.id = "sess-run";
+    session.busy = true;
+    session.blocks.push({
+      id: "b-run",
+      role: "tool",
+      text: "Run env -u HTTP_PROXY -u HTTPS_PROXY node script.mjs",
+      startedAt: 1000,
+      streaming: true,
+      tool: {
+        name: "bash",
+        kind: "execute",
+        title: "Run env -u HTTP_PROXY -u HTTPS_PROXY node script.mjs",
+        status: "in_progress",
+        preview: { kind: "shell" },
+      },
+    });
+
+    const snapshot = buildIslandWorkspaceSnapshot({
+      sessions: [session],
+      tabs: [],
+      unseenFinishedIds: new Set(),
+      activeTabId: "",
+      composerFocused: false,
+      windowFocused: false,
+      now: 1200,
+    });
+
+    expect(snapshot.sessions[0].activeToolLabel).toBe("Run node script.mjs");
+  });
 });

@@ -218,9 +218,50 @@ export type ShellCommandDisplay = {
 };
 
 /**
+ * Strips leading `env` boilerplate flags (`-u VAR`, `--unset=VAR`, `-i`,
+ * `KEY=VALUE`) when followed by an actual command, so compact single-line
+ * summaries stay focused on the executable instead of proxy/env noise.
+ */
+function stripLeadingEnvWrapper(command: string): string {
+  const envMatch = command.match(/^env\s+([\s\S]+)$/);
+  if (!envMatch) return command;
+  let rest = envMatch[1].trimStart();
+  let stripped = false;
+  while (rest.length > 0) {
+    const flagWithArg = rest.match(
+      /^(?:-u|--unset)\s+(?:"[^"]*"|'[^']*'|\S+)\s+([\s\S]+)$/,
+    );
+    if (flagWithArg) {
+      rest = flagWithArg[1].trimStart();
+      stripped = true;
+      continue;
+    }
+    const flagInline = rest.match(
+      /^(?:--unset=(?:"[^"]*"|'[^']*'|\S+)|-i|--ignore-environment)\s+([\s\S]+)$/,
+    );
+    if (flagInline) {
+      rest = flagInline[1].trimStart();
+      stripped = true;
+      continue;
+    }
+    const assignment = rest.match(
+      /^[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+([\s\S]+)$/,
+    );
+    if (assignment) {
+      rest = assignment[1].trimStart();
+      stripped = true;
+      continue;
+    }
+    break;
+  }
+  return stripped && rest.length > 0 && !rest.startsWith("|") ? rest : command;
+}
+
+/**
  * Formats a shell command for compact single-line display in the activity
  * trail: strips a redundant leading `cd <cwd> &&` (including Git Bash
- * `/c/...` form on Windows) and splits binary vs arguments so rows scan fast.
+ * `/c/...` form on Windows), strips leading `env -u ...` wrapper flags, and
+ * splits binary vs arguments so rows scan fast.
  * Always keeps the original command intact for the expanded disclosure.
  */
 export function formatShellCommandDisplay(
@@ -244,6 +285,7 @@ export function formatShellCommandDisplay(
       }
     }
   }
+  text = stripLeadingEnvWrapper(text);
   const split = text.match(/^(\S+)(?:\s+([\s\S]+))?$/);
   if (!split) return { binary: text, args: "", text };
   return {

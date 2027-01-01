@@ -645,7 +645,10 @@ class PulseIslandService : Service() {
     }
 
     val cardWidth = (screenWidth() - dp(24)).coerceAtMost(dp(360)).coerceAtLeast(dp(220))
-    val expandedY = clampY(if (chipY < 0) defaultChipY() else chipY, dp(164))
+    val (topInset, _) = verticalInsets()
+    val preferredExpandedY = (if (chipY < 0) defaultChipY() else chipY)
+      .coerceAtLeast(topInset + dp(68))
+    val expandedY = clampY(preferredExpandedY, dp(164))
 
     container.background = GradientDrawable().apply {
       setColor(Color.parseColor("#F50E1117"))

@@ -14,8 +14,34 @@ import {
 } from "./antigravityProtocol";
 
 const PROBE_ID = "monocode-antigravity-probe";
-const REQUEST_TIMEOUT_MS = 12_000;
+const INIT_TIMEOUT_MS = 15_000;
+const SESSION_TIMEOUT_MS = 45_000;
 let inflight: Promise<void> | null = null;
+
+export type AntigravityCatalogRefreshResult = {
+  ok: boolean;
+  count: number;
+  error?: string;
+};
+
+export async function refreshAntigravityCatalogDetailed(): Promise<AntigravityCatalogRefreshResult> {
+  try {
+    const models = await discoverAntigravityModels();
+    if (models.length === 0) {
+      return {
+        ok: false,
+        count: 0,
+        error: "Antigravity returned no models. Run `agy` once in Terminal to sign in.",
+      };
+    }
+    setHarnessModels("antigravity", models);
+    return { ok: true, count: models.length };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn("[pulsecode] antigravity catalog refresh failed:", message);
+    return { ok: false, count: 0, error: message };
+  }
+}
 
 export function refreshAntigravityCatalog(): Promise<void> {
   if (inflight) return inflight;
@@ -25,7 +51,7 @@ export function refreshAntigravityCatalog(): Promise<void> {
     })
     .catch((error: unknown) => {
       // Preserve the last live catalog (or startup seeds) when offline/logged out.
-      console.debug("[monocode] antigravity catalog", error);
+      console.warn("[pulsecode] antigravity catalog refresh failed:", error);
     })
     .finally(() => {
       inflight = null;
@@ -76,13 +102,13 @@ export async function discoverAntigravityModels(workingDirectory?: string) {
         },
         clientInfo: { name: "monocode", version: "0.1.0" },
       },
-      REQUEST_TIMEOUT_MS,
+      INIT_TIMEOUT_MS,
     );
     // Authentication stays in the provider's Terminal UI; never start OAuth here.
     const created = await acp.request(
       "session/new",
       { cwd, mcpServers: [] },
-      REQUEST_TIMEOUT_MS,
+      SESSION_TIMEOUT_MS,
     );
     return modelsFromSessionNew(created);
   } finally {
