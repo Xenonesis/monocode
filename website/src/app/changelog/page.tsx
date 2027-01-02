@@ -19,8 +19,30 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
-    version: "v0.3.4 — Antigravity Refresh, Preview Guards & Compact Tool Labels",
+    version: "v0.3.5 — Web Companion LAN Crypto, Relay Reliability & Daemon Fixes",
     tag: "Latest",
+    date: "2027-01-02",
+    highlights: [
+      "Added a pure-JS cryptographic fallback (HKDF-SHA-256, AES-256-GCM, and ECDH P-256) so the Web Companion works over plain HTTP LAN addresses while continuing to use native WebCrypto on HTTPS and localhost.",
+      "Kept worked-for duration labels right-aligned and unclipped when long model or provider names truncate in the transcript.",
+      "Included normalized turns data in headless conversation.read responses so mobile clients render saved conversations reliably when the desktop app is closed.",
+      "Routed Relay and WebRTC mobile sessions through the JavaScript transcript with full watch, send, stop, and recovery support, guarded image background hooks on web, and added overwrite confirmation for Web Companion hash pairing links.",
+      "Aligned macOS/Linux daemon default data directory lookup with the desktop app directory, included pulsecode-daemon in the Windows build script, preserved full file permission modes across atomic remote writes, allowed valid dot-dot-prefixed filenames at project roots, and fixed pinned website download fallbacks.",
+    ],
+    links: [
+      {
+        label: "Windows Installer",
+        href: "/api/download?platform=windows&version=0.3.5",
+      },
+      {
+        label: "Android Companion",
+        href: "/api/download?platform=android&version=0.3.5",
+      },
+    ],
+  },
+  {
+    version: "v0.3.4 — Antigravity Refresh, Preview Guards & Compact Tool Labels",
+    tag: "Release",
     date: "2027-01-02",
     highlights: [
       "Added a manual Refresh button inside the Antigravity tab of the model picker with detailed status feedback, error tooltip details, and split probe timeouts (15s initialize / 45s session discovery).",

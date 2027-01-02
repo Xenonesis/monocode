@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.5] - 2027-01-02
+
+### Added
+
+- **Plain-HTTP LAN Crypto Fallback (Web Companion)**: Added a pure-JS cryptographic fallback (`HKDF-SHA-256`, `AES-256-GCM`, and `ECDH P-256`) when `crypto.subtle` is unavailable so the Web Companion works over local HTTP LAN addresses while continuing to use native WebCrypto over HTTPS and localhost.
+
+### Fixed
+
+- **Unclipped Turn Duration Labels**: Kept `"worked for ..."` durations right-aligned and unclipped when long model or provider names truncate in the transcript.
+- **Headless Conversation Read**: Included normalized `turns` data in headless `conversation.read` responses so mobile clients render saved conversations reliably when the desktop app is closed.
+- **Mobile Relay & Pairing Reliability**: Routed Relay and WebRTC sessions through the JavaScript transcript with full watch/send/stop/recovery support, guarded Web Companion image background hooks on web, and added overwrite confirmation for Web Companion hash pairing links.
+- **Daemon & Host Fixes**: Aligned macOS/Linux daemon default data directory lookup with the desktop app directory, included `pulsecode-daemon` in the Windows build script, preserved full file permission modes across atomic remote writes, and allowed valid dot-dot-prefixed filenames at project roots.
+- **Website Download Fallback**: Fixed pinned `?version=X.Y.Z` and portable asset resolution when falling back to the release manifest.
+
 ## [0.3.4] - 2027-01-02
 
 ### Added
