@@ -345,6 +345,40 @@ describe("AgentTranscript collapsed work", () => {
     expect(markup).not.toContain("Claude Opus 5 worked for 9s");
   });
 
+  it("keeps worked-for duration unclipped when the model name is long", () => {
+    const blocks: Block[] = [
+      {
+        id: "user",
+        role: "user",
+        text: "Check this",
+        durationMs: 12_000,
+        turnModel: {
+          harness: "pi",
+          id: "pi:deepseek-v4.1-flash",
+          name: "DeepSeek V4.1 Flash 1214 (TokenRouter)",
+        },
+      },
+      { id: "answer", role: "assistant", text: "Done." },
+    ];
+    const markup = renderToStaticMarkup(
+      createElement(AgentTranscript, {
+        blocks,
+        harness: "pi",
+        model: "pi:deepseek-v4.1-flash",
+      }),
+    );
+
+    expect(markup).toContain(
+      'title="DeepSeek V4.1 Flash 1214 (TokenRouter) worked for 12s"',
+    );
+    expect(markup).toContain(
+      '<span class="min-w-0 truncate">DeepSeek V4.1 Flash 1214 (TokenRouter)</span>',
+    );
+    expect(markup).toContain(
+      '<span class="shrink-0 whitespace-nowrap">worked for 12s</span>',
+    );
+  });
+
   it("credits a Mono's turns to the Mono, whichever model ran them", () => {
     const blocks: Block[] = [
       {

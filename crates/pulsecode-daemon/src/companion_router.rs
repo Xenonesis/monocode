@@ -771,6 +771,43 @@ fn headless_conversation_read(
             }))
         })
         .collect();
+    let mut turns: Vec<Value> = Vec::new();
+    for msg in &messages {
+        let role = msg["role"].as_str().unwrap_or("");
+        let msg_id = msg["id"].as_str().unwrap_or("");
+        let text = msg["text"].as_str().unwrap_or("");
+        let at = msg["at"].as_i64().unwrap_or(updated_at);
+        if role == "user" || turns.is_empty() {
+            let mut items = Vec::new();
+            if role == "user" {
+                items.push(json!({
+                    "type": "user",
+                    "id": msg_id,
+                    "text": text,
+                    "at": at,
+                }));
+            } else {
+                items.push(json!({
+                    "type": "text",
+                    "id": msg_id,
+                    "text": text,
+                }));
+            }
+            turns.push(json!({
+                "id": msg_id,
+                "stampAt": at,
+                "items": items,
+            }));
+        } else if let Some(last) = turns.last_mut() {
+            if let Some(items) = last.get_mut("items").and_then(Value::as_array_mut) {
+                items.push(json!({
+                    "type": "text",
+                    "id": msg_id,
+                    "text": text,
+                }));
+            }
+        }
+    }
     Ok(json!({
         "id": id,
         "projectId": cwd,
@@ -779,6 +816,7 @@ fn headless_conversation_read(
         "title": title,
         "blocks": blocks,
         "messages": messages,
+        "turns": turns,
         "busy": false,
         "usageLimit": Value::Null,
         "question": Value::Null,
@@ -1268,6 +1306,7 @@ mod tests {
         .await
         .unwrap();
         assert!(conv_ok["messages"].is_array());
+        assert!(conv_ok["turns"].is_array());
         assert_eq!(conv_ok["busy"], false);
 
         assert!(dispatch_companion_rpc(

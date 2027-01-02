@@ -76,9 +76,12 @@ function MonoScreen({ monoOnly }: { monoOnly: boolean }) {
   const conversationId = mono ? monoConversationId(mono.id) : null;
   const conversation = useConversation(conversationId);
   // Where the app opens next time.
-  const { command, refresh, pairing } = useConnection();
+  const { command, refresh, pairing, transport } = useConnection();
   const canUseNativeTranscript =
-    hasNativeTranscript && Boolean(pairing?.desktop.addresses.length);
+    hasNativeTranscript &&
+    Boolean(pairing?.desktop.addresses.length) &&
+    transport !== "relay" &&
+    transport !== "webrtc";
   // The older desktop app has no profile, reset or delete for a Mono.
   const tools = useMonoTools();
   const desktop = useConnection().pairing?.desktop.fingerprint;

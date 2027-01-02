@@ -621,10 +621,16 @@ function SessionTranscript({
   busy: boolean;
   failed: boolean;
 }) {
+  const { pairing, transport } = useConnection();
+  const canUseNativeTranscript =
+    hasNativeTranscript &&
+    Boolean(pairing?.desktop.addresses.length) &&
+    transport !== "relay" &&
+    transport !== "webrtc";
   const { turns, hasOlder, loadOlder } = useConversationTurns(sessionId);
   // The latest error, for the composer; the native transcript reports its own.
   useReportSessionError(
-    hasNativeTranscript ? undefined : sessionId,
+    canUseNativeTranscript ? undefined : sessionId,
     busy ? undefined : latestSessionError(turns),
   );
   // A file the agent names opens in the file sheet, as written; the desktop
@@ -637,9 +643,6 @@ function SessionTranscript({
       }),
     [projectId, worktreePath],
   );
-  const { pairing } = useConnection();
-  const canUseNativeTranscript =
-    hasNativeTranscript && Boolean(pairing?.desktop.addresses.length);
   // Mounted with the screen, ahead of the spinner over it, so its scroll
   // view is the one iOS finds to blur under the native header.
   return (

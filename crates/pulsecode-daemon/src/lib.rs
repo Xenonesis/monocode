@@ -234,9 +234,14 @@ pub fn default_data_dir() -> PathBuf {
                 .join("Library")
                 .join("Application Support")
                 .join("com.pulsecode.desktop");
+            let legacy = PathBuf::from(&home).join(".pulsecode");
             if daemon_lock_path(&tauri_dir).is_file() || tauri_dir.join("pulsecode.db").is_file() {
                 return tauri_dir;
             }
+            if daemon_lock_path(&legacy).is_file() || legacy.join("pulsecode.db").is_file() {
+                return legacy;
+            }
+            return tauri_dir;
         }
     }
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -255,6 +260,13 @@ pub fn default_data_dir() -> PathBuf {
             if daemon_lock_path(&tauri_dir).is_file() || tauri_dir.join("pulsecode.db").is_file() {
                 return tauri_dir;
             }
+            if let Ok(home) = std::env::var("HOME") {
+                let legacy = PathBuf::from(&home).join(".pulsecode");
+                if daemon_lock_path(&legacy).is_file() || legacy.join("pulsecode.db").is_file() {
+                    return legacy;
+                }
+            }
+            return tauri_dir;
         }
     }
     if let Ok(home) = std::env::var("HOME") {

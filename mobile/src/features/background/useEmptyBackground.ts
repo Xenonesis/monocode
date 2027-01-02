@@ -91,7 +91,7 @@ export function useEmptyBackground(projectId: string) {
 
   const { image, opacity } = settings;
   useEffect(() => {
-    if (!image) return;
+    if (Platform.OS === "web" || !image) return;
     let cancelled = false;
     const source = new File(backgrounds(), image).uri;
     const key = renderKey(projectId, image);
@@ -164,7 +164,7 @@ export function useEmptyBackground(projectId: string) {
 }
 
 function removeImageFile(projectId: string, image: string | null) {
-  if (!image) return;
+  if (Platform.OS === "web" || !image) return;
   forgetRenders(renderKey(projectId, image));
   const file = new File(backgrounds(), image);
   if (file.exists) file.delete();

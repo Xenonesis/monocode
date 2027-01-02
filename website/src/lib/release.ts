@@ -146,7 +146,11 @@ export async function latestRelease(options?: {
 
   // Fallback avoids GitHub REST API unauthenticated 60 req/hr rate limits.
   try {
-    const manifestRes = await fetch(LATEST_RELEASE_MANIFEST_URL, {
+    const requestedVersion = options?.version?.trim().replace(/^v/, "");
+    const manifestUrl = requestedVersion
+      ? `https://github.com/Xenonesis/monocode/releases/download/v${requestedVersion}/latest.json`
+      : LATEST_RELEASE_MANIFEST_URL;
+    const manifestRes = await fetch(manifestUrl, {
       headers: githubHeaders("application/json"),
       ...fetchCache,
     });
@@ -161,7 +165,7 @@ export async function latestRelease(options?: {
     };
     const version = (manifest.version ?? "").trim().replace(/^v/, "");
     if (!version) return null;
-    if (options?.version && version !== options.version.trim().replace(/^v/, "")) {
+    if (requestedVersion && version !== requestedVersion) {
       return null;
     }
     const assets: { name: string; url: string; size?: number }[] = [];
@@ -171,7 +175,15 @@ export async function latestRelease(options?: {
       const name = pathname.split("/").pop();
       if (name) assets.push({ name, url });
     };
-    pushUrl(manifest.platforms?.["windows-x86_64"]?.url);
+    const windowsUrl = manifest.platforms?.["windows-x86_64"]?.url;
+    pushUrl(windowsUrl);
+    if (windowsUrl) {
+      const portableUrl = windowsUrl.replace(
+        /_x64-setup\.exe$/i,
+        "_x64-portable.zip",
+      );
+      if (portableUrl !== windowsUrl) pushUrl(portableUrl);
+    }
     pushUrl(manifest.platforms?.["darwin-aarch64"]?.url);
     pushUrl(manifest.platforms?.["darwin-x86_64"]?.url);
     pushUrl(manifest.platforms?.["linux-x86_64"]?.url);

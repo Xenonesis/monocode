@@ -1,4 +1,5 @@
 import {
+  chmod,
   cp,
   lstat,
   mkdir,
@@ -260,7 +261,13 @@ export class WorkspaceCommands {
     }
     for (const root of await this.allowedRoots()) {
       const rel = relative(root, actual);
-      if (rel === "" || (!rel.startsWith("..") && !isAbsolute(rel)))
+      if (
+        rel === "" ||
+        (rel !== ".." &&
+          !rel.startsWith("../") &&
+          !rel.startsWith("..\\") &&
+          !isAbsolute(rel))
+      )
         return { root, relative: rel };
     }
     throw new Error("Path is outside this machine’s projects");
@@ -355,6 +362,9 @@ export class WorkspaceCommands {
       encoding: "utf8",
       ...(existingMode !== null ? { mode: existingMode } : {}),
     });
+    if (existingMode !== null) {
+      await chmod(temporary, existingMode);
+    }
     await rename(temporary, path).catch(async (reason) => {
       await rm(temporary, { force: true });
       throw reason;

@@ -17,6 +17,16 @@ import type { ActivityPhasesProps } from "./ActivityTrail";
 import { ToolCall } from "./ToolCall";
 import type { Props } from "../AgentTranscript";
 
+function splitWorkingFoldTitle(
+  title: string,
+): { head: string; tail: string } | null {
+  const match = title.match(
+    /^(.+?)\s+((?:worked|working)(?:\s+for\s+.+|…)?)$/i,
+  );
+  if (!match) return null;
+  return { head: match[1], tail: match[2] };
+}
+
 /**
  * The line a turn's work folds behind: the agent's mark, and the clock —
  * ticking while the agent works, how long it took once it is done. Everything
@@ -88,9 +98,19 @@ export function WorkFoldLine({
     </span>
   );
   // While the agent runs, the clock shimmers here rather than at the bottom,
+  const workingParts =
+    !live && typeof title === "string" ? splitWorkingFoldTitle(title) : null;
   // which is now bare.
   const label = live ? (
     title
+  ) : workingParts ? (
+    <span
+      title={title as string}
+      className="flex min-w-0 flex-1 items-baseline gap-1 font-sans text-sm text-content/50 transition-colors duration-200 group-hover:text-content/80"
+    >
+      <span className="min-w-0 truncate">{workingParts.head}</span>
+      <span className="shrink-0 whitespace-nowrap">{workingParts.tail}</span>
+    </span>
   ) : (
     <span className="min-w-0 flex-1 truncate font-sans text-sm text-content/50 transition-colors duration-200 group-hover:text-content/80">
       {title}

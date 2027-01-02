@@ -434,7 +434,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     // Keep this installation's identity, so a new invitation can recover cleanly.
   }, []);
   useEffect(() => {
-    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    if (Platform.OS !== "web" || restoring || typeof window === "undefined") return;
     const rawHash = window.location.hash;
     if (!rawHash || rawHash.length < 2) return;
     const hashParams = new URLSearchParams(rawHash.slice(1));
@@ -452,14 +452,37 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     } catch {
       decoded = encoded;
     }
-    let active = true;
+    let activeEffect = true;
     queueMicrotask(() => {
-      if (active) void pair(decoded);
+      if (!activeEffect) return;
+      const current = active.current;
+      if (current) {
+        try {
+          const parsed = parseInvitation(decoded);
+          const nextFingerprint =
+            parsed.fingerprint ||
+            (parsed.relay ? `relay:${parsed.relay.room}` : undefined);
+          if (nextFingerprint && nextFingerprint !== current.desktop.fingerprint) {
+            showAlert(
+              "Switch desktop?",
+              `You are currently paired with ${current.desktop.name}. Replace this pairing?`,
+              [
+                { text: "Cancel", style: "cancel" },
+                { text: "Replace", style: "destructive", onPress: () => void pair(decoded) },
+              ],
+            );
+            return;
+          }
+        } catch {
+          // Fall through and let pair() report parse error if invalid.
+        }
+      }
+      void pair(decoded);
     });
     return () => {
-      active = false;
+      activeEffect = false;
     };
-  }, [pair]);
+  }, [pair, restoring]);
   useEffect(() => {
     if (Platform.OS === "web" || restoring) return;
     let disposed = false;

@@ -219,6 +219,11 @@ async function writeCachedTurns(desktop: string, id: string, turns: Turn[]) {
 }
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const connection = useConnection();
+  const canUseNativeTranscript =
+    hasNativeTranscript &&
+    Boolean(connection.pairing?.desktop.addresses.length) &&
+    connection.transport !== "relay" &&
+    connection.transport !== "webrtc";
   const current = useRef(connection);
   useLayoutEffect(() => {
     current.current = connection;
@@ -326,7 +331,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // land as the desktop sends them. A desktop that cannot watch, or a dropped
   // link, falls back to reading once a second until a watch opens again.
   useEffect(() => {
-    if (!watching || !desktop || hasNativeTranscript) return;
+    if (!watching || !desktop || canUseNativeTranscript) return;
     const id = watching;
     let disposed = false;
     let watchId: number | null = null;
@@ -435,7 +440,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       save();
       if (watchId !== null) void closeWatch(watchId);
     };
-  }, [watching, desktop, read, showQuestion, showUsageLimit]);
+  }, [watching, desktop, canUseNativeTranscript, read, showQuestion, showUsageLimit]);
   const mutationIds = useRef(new Map<string, string>());
   const { command, refresh, pairing, transport, catalog: connectionCatalog } = connection;
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
@@ -635,7 +640,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
     const at = Date.now();
     const id = `pending:${at}`;
-    const userCount = hasNativeTranscript
+    const userCount = canUseNativeTranscript
       ? (nativeUserCounts.current[conversationId] ?? 0)
       : countUserItems(turnsRef.current[conversationId]);
     setPending((previous) => ({
@@ -653,7 +658,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           ],
         },
         userCount,
-        ...(hasNativeTranscript && nativeLastUsers.current[conversationId]
+        ...(canUseNativeTranscript && nativeLastUsers.current[conversationId]
           ? { afterUserId: nativeLastUsers.current[conversationId]! } : {}),
       },
     }));
@@ -663,13 +668,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setPending((previous) => withoutKey(previous, conversationId));
       throw reason;
     }
-    if (hasNativeTranscript) return; // The native watch retires the local echo.
+    if (canUseNativeTranscript) return; // The native watch retires the local echo.
     await read(conversationId);
     // The read has the message; the watch may have brought it already.
     setPending((previous) =>
       previous[conversationId]?.turn.id === id ? withoutKey(previous, conversationId) : previous,
     );
-  }, [mutate, prepareAttachmentsForSend, read]);
+  }, [canUseNativeTranscript, mutate, prepareAttachmentsForSend, read]);
   // Pages in the turns before the earliest one here.
   const loadingOlder = useRef(new Set<string>());
   const loadOlder = useCallback(
@@ -716,9 +721,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const stop = useCallback(
     async (conversationId: string) => {
       await mutate("session.cancel", { conversationId });
-      if (!hasNativeTranscript) await read(conversationId);
+      if (!canUseNativeTranscript) await read(conversationId);
     },
-    [mutate, read],
+    [canUseNativeTranscript, mutate, read],
   );
   const recoverUsage = useCallback(async (conversationId: string, state: UsageLimitState, automatic?: boolean) => {
     if (usagePending.current.has(conversationId)) return;
@@ -730,9 +735,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } finally {
       usagePending.current.delete(conversationId);
       // Refresh after errors too, so a stale card can be retried with current state.
-      if (!hasNativeTranscript) void read(conversationId);
+      if (!canUseNativeTranscript) void read(conversationId);
     }
-  }, [mutate, read]);
+  }, [canUseNativeTranscript, mutate, read]);
 
   const answerQuestion = useCallback(
     async (conversationId: string, requestId: number, reply: QuestionReply) => {
