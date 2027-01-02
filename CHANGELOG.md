@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.4] - 2027-01-02
+
+### Added
+
+- **Antigravity Model Picker Refresh**: Added a manual refresh control inside the Antigravity tab of the model picker with detailed status feedback, error tooltip details, and split probe timeouts (`15s` initialize / `45s` session discovery) so newly available models can be fetched reliably.
+
+### Fixed
+
+- **Compact Shell Tool Labels**: Stripped leading `env` wrapper flags (such as `-u` / `--unset` / `-i` and inline `KEY=VAL` prefixes) from shell command labels in the transcript and Dynamic Island pill while keeping raw commands intact in approval previews.
+- **Unreachable Preview Handling**: Added reachability checks before `Re-check` and toolbar `Reload` actions in the built-in preview pane, and intercepted browser error URLs so unreachable local servers show the clean fallback state without overwriting the current URL.
+- **Android Overlay Clearance**: Increased the top-edge vertical clearance clamp for the floating Android overlay so it stays clear of top-center system call capsules.
+
 ## [0.3.3] - 2026-12-30
 
 ### Added

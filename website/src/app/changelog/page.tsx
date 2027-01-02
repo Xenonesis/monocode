@@ -19,8 +19,29 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
-    version: "v0.3.3 — CLI Control Center & Android Live Updates",
+    version: "v0.3.4 — Antigravity Refresh, Preview Guards & Compact Tool Labels",
     tag: "Latest",
+    date: "2027-01-02",
+    highlights: [
+      "Added a manual Refresh button inside the Antigravity tab of the model picker with detailed status feedback, error tooltip details, and split probe timeouts (15s initialize / 45s session discovery).",
+      "Stripped leading env wrapper flags from shell command labels in the transcript and Dynamic Island pill while preserving raw commands in approval previews.",
+      "Added reachability checks before Re-check and toolbar Reload actions in the built-in preview pane, and intercepted browser error URLs to show the clean fallback state without overwriting the current URL.",
+      "Increased the top-edge vertical clearance clamp for the floating Android overlay so it stays clear of top-center system call capsules.",
+    ],
+    links: [
+      {
+        label: "Windows Installer",
+        href: "/api/download?platform=windows&version=0.3.4",
+      },
+      {
+        label: "Android Companion",
+        href: "/api/download?platform=android&version=0.3.4",
+      },
+    ],
+  },
+  {
+    version: "v0.3.3 — CLI Control Center & Android Live Updates",
+    tag: "Release",
     date: "2026-12-30",
     highlights: [
       "Added live CLI status indicators and right-click controls (Call, Stop, Kill, Hide) to the Model Picker rail, plus a header CLI Control Center popover with uptime, PIDs, and Clean idle.",
